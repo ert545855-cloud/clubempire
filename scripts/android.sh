@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p dist
+cp index.html style.css dist/
+cp -R src assets dist/
+npm install --no-save --package-lock=false @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0
+npx --no-install cap add android
+npx --no-install cap sync android
+python3 - <<'PY'
+from pathlib import Path
+import subprocess
+import shutil
+res=Path('android/app/src/main/res')
+if shutil.which('convert'):
+    for p in res.glob('mipmap-*/*.png'):
+        if p.stem not in ('ic_launcher','ic_launcher_round','ic_launcher_foreground'):
+            continue
+        size=subprocess.check_output(['identify','-format','%wx%h',str(p)],text=True)
+        subprocess.run(['convert','-background','#101923','assets/crest.svg','-resize',size,'-gravity','center','-extent',size,str(p)],check=True)
+    for p in res.glob('mipmap-anydpi-v26/ic_launcher*.xml'):
+        p.unlink()
+PY
+cd android
+chmod +x gradlew
+./gradlew --no-daemon assembleDebug
+cp app/build/outputs/apk/debug/app-debug.apk ../ClubEmpire-alpha.apk

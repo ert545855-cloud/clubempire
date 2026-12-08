@@ -1,0 +1,9 @@
+{
+  "appId": "com.swipeverse.clubempire",
+  "appName": "Club Empire",
+  "webDir": "dist",
+  "backgroundColor": "#0b1420",
+  "server": {
+    "androidScheme": "https"
+  }
+}
