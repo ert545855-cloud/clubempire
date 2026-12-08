@@ -26,3 +26,6 @@ Optional hardware WebGL2 renderer with original skinned skeletal athlete meshes,
 
 ## Alpha 0.7
 Four selectable football formations, spatial pass/interception phases with deterministic paths, passing and interception counters, formation-driven WebGL positions, proximity avoidance and improved original low-poly facial geometry. This is still a hybrid tactical simulation, not a fully physical continuous match engine or photorealistic scanned characters.
+
+## Alpha 0.8
+Adds nine new branches with abstract head-to-head series, fictional region selection, league-tier indicator and cup/play-off qualification, three-round cup simulation, preseason camps, six commercial assets, separate personal accounts/properties/network/federation election, and WebGL rain/snow/night rendering. Regions and tiers do not yet have distinct leagues or full schedules. National teams, real transfer windows, unique motorsport/individual-sport rules, real asset models and ceremonies remain future work.
