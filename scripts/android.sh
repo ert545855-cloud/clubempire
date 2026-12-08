@@ -3,9 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf dist
 mkdir -p dist
+npm install --no-save --package-lock=false @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0
+npm run build
 cp index.html style.css dist/
 cp -R src assets dist/
-npm install --no-save --package-lock=false @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0
 npx --no-install cap add android
 npx --no-install cap sync android
 python3 - <<'PY'

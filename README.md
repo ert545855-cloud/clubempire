@@ -20,3 +20,6 @@ All six sports have interactive live score simulation; training, fitness, injuri
 
 ## Alpha 0.5
 Articulated procedural athlete limbs, crowd geometry, camera angles, illustrative ball velocity/gravity, locally synthesized crowd/whistle and optional device TTS goal commentary, persistent rival investments, negotiated transfer fee/wage/duration, academy promotions. Match score still comes from the tactical statistical engine; visuals are a representation, not a full physical football simulation. No photorealistic mesh assets yet.
+
+## Alpha 0.6
+Optional hardware WebGL2 renderer with original skinned skeletal athlete meshes, textured surfaces, lighting, shadows, instanced crowd and campus. Canvas fallback remains available. `npm install` then `npm run build` bundles the renderer offline and exports a reusable GLB athlete rig. Football live shots use a deterministic fixed-step trajectory, gravity, bounce, goal-plane and keeper checks. Other sports remain abstract simulations. This is a low-poly original implementation, not FM26-quality scanned art or a full 22-player collision/tactics solver.

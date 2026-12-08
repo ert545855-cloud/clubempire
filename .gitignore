@@ -2,3 +2,6 @@ node_modules/
 dist/
 android/
 ClubEmpire-alpha.apk
+
+src/scene-webgl.bundle.js
+assets/athlete-rig.glb

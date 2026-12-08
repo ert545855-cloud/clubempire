@@ -15,3 +15,6 @@ test('training and substitutions change state',()=>{const s=E.migrate(E.newGame(
 
 test('contract negotiation counteroffer and exact wage, academy graduation',()=>{const s=E.migrate(E.newGame({seed:123}));const p=s.market.find(x=>x.sport==='football');assert.equal(E.transferTalk(s,p.id,85,90,1).status,'counter');const cash=s.cash;assert.equal(E.transferTalk(s,p.id,120,125,4).status,'accepted');const signed=s.teams.football.roster.find(x=>x.id===p.id);assert.equal(signed.contract,4);assert.ok(s.cash<cash);s.facilities.academy=2;const youth=E.academyGraduate(s,'football');assert.equal(youth.age,17);assert.throws(()=>E.academyGraduate(s,'football'))});
 test('rival budgets persist and change during season',()=>{const s=E.migrate(E.newGame({seed:39}));for(let i=0;i<3;i++)E.advance(s);assert.ok(s.teams.football.table.slice(1).every(x=>Number.isFinite(x.budget)));});
+
+import {simulateShot} from '../src/physics.js';
+test('shot uses goal plane, goalkeeper and width',()=>{const a=simulateShot({aim:2.8,keeper:-2,reach:.6,lift:2});assert.equal(a.goal,true);const b=simulateShot({aim:0,keeper:0,reach:2,lift:1});assert.equal(b.outcome,'save');const c=simulateShot({aim:12,lift:2});assert.equal(c.goal,false);assert.ok(a.path.length>2);assert.equal(simulateShot({side:1,aim:2.8,keeper:-2,reach:.6,lift:2}).goal,true)});
