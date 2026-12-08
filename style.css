@@ -6,3 +6,5 @@
 .match-tools{display:flex;justify-content:space-between;gap:8px;margin:8px 0}.contract-form{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0}.contract-form select{padding:8px}.live-dialog .notice{margin:5px 0}.live-dialog .score strong{font-variant-numeric:tabular-nums}@media(max-width:480px){.contract-form{grid-template-columns:1fr 1fr}.contract-form label:last-child{grid-column:1/-1}}
 
 .photo-portrait{display:inline-block;flex-shrink:0;aspect-ratio:1;background-image:url('./assets/portrait-atlas.jpg');background-size:500% 100%;background-position:var(--face) center;background-repeat:no-repeat}.player-profile .photo-portrait{width:100px;height:100px}.target .photo-portrait{width:46px;height:46px}
+
+.match-analysis{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;padding:10px;background:#142d3b;border-radius:8px;margin:10px 0}.match-analysis b,.match-analysis small{display:block}.match-analysis b{color:#72e7c5}.match-analysis select{padding:6px;min-height:34px}

@@ -23,3 +23,6 @@ Articulated procedural athlete limbs, crowd geometry, camera angles, illustrativ
 
 ## Alpha 0.6
 Optional hardware WebGL2 renderer with original skinned skeletal athlete meshes, textured surfaces, lighting, shadows, instanced crowd and campus. Canvas fallback remains available. `npm install` then `npm run build` bundles the renderer offline and exports a reusable GLB athlete rig. Football live shots use a deterministic fixed-step trajectory, gravity, bounce, goal-plane and keeper checks. Other sports remain abstract simulations. This is a low-poly original implementation, not FM26-quality scanned art or a full 22-player collision/tactics solver.
+
+## Alpha 0.7
+Four selectable football formations, spatial pass/interception phases with deterministic paths, passing and interception counters, formation-driven WebGL positions, proximity avoidance and improved original low-poly facial geometry. This is still a hybrid tactical simulation, not a fully physical continuous match engine or photorealistic scanned characters.

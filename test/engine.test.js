@@ -18,3 +18,6 @@ test('rival budgets persist and change during season',()=>{const s=E.migrate(E.n
 
 import {simulateShot} from '../src/physics.js';
 test('shot uses goal plane, goalkeeper and width',()=>{const a=simulateShot({aim:2.8,keeper:-2,reach:.6,lift:2});assert.equal(a.goal,true);const b=simulateShot({aim:0,keeper:0,reach:2,lift:1});assert.equal(b.outcome,'save');const c=simulateShot({aim:12,lift:2});assert.equal(c.goal,false);assert.ok(a.path.length>2);assert.equal(simulateShot({side:1,aim:2.8,keeper:-2,reach:.6,lift:2}).goal,true)});
+
+import {lineup,phasePlay} from '../src/tactics.js';
+test('formation positions and spatial passes',()=>{for(const shape of ['4-3-3','4-2-3-1','3-5-2','4-4-2'])assert.equal(lineup(shape).length,11);const phase=phasePlay({random:()=>.7});assert.ok(phase.passes>0);assert.ok(phase.path.length>2);const s=E.migrate(E.newGame({seed:2}));E.startLive(s);E.setFormation(s,'3-5-2');E.liveStep(s,'balanced');assert.equal(s.live.formation,'3-5-2');assert.ok(s.live.passes.reduce((a,b)=>a+b,0)+s.live.tackles.reduce((a,b)=>a+b,0)>0)});

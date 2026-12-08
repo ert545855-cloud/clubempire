@@ -12,7 +12,7 @@ export function createAthlete(away=false){
  part(ell(.242,.265,.14),spine,[0,.17,0],0);
  part(ell(.12,.12,.145),spine,[0,.33,0],4);
  part(ell(.106,.14,.104),head,[0,.09,0],1);
- part(ell(.109,.065,.11),head,[0,.17,-.008],3);
+ part(ell(.109,.065,.11),head,[0,.17,-.008],3);for(const sign of [-1,1]){part(ell(.016,.009,.008),head,[sign*.043,.104,.097],4);part(ell(.008,.008,.005),head,[sign*.043,.104,.104],3);part(ell(.018,.034,.015),head,[sign*.101,.082,0],1)}part(ell(.021,.033,.031),head,[0,.076,.103],1);part(ell(.036,.007,.009),head,[0,.035,.092],3);
  part(ell(.045,.06,.05),head,[0,-.04,0],1);
  for(let side=0;side<2;side++){const s=side===0?-1:1,a=3+side*4,fo=a+1,t=a+2,sh=a+3;
  part(new T.CapsuleGeometry(.073,.16,4,8),a,[s*.035,-.11,0],0);part(new T.CapsuleGeometry(.048,.17,4,8),fo,[0,-.11,0],1);part(ell(.055,.075,.045),fo,[0,-.24,0],1);
