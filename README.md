@@ -14,3 +14,6 @@ Altı branş, sekiz tesis, kampüs haritası, karar olayları, seçim kampanyas�
 
 ## Alpha 0.3
 FM-inspired original premium interface, tactical football simulation (five-minute ticks, actual league result), squad formations, transfer profiles and negotiation, shortlist/search, cash-history chart, campus map hotspots, goals with one-time rewards, trophy room, original SVG portraits and venue art. Concept screenshots are design references, not the shipped screens; 3D and photorealistic assets are still pending. Other sports retain weekly simulation.
+
+## Alpha 0.4
+All six sports have interactive live score simulation; training, fitness, injuries, morale, substitutions. Procedural 3D perspective canvas campus and match scenes with animated block-style models (not photorealistic, not full physics). Only one branch can be played live per week; others simulate when the result is committed. No licensed assets or real athlete portraits.
