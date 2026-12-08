@@ -1,5 +1,10 @@
-# Club Empire
+# Club Empire – Alpha 0.1
+Türkçe, mobil uyumlu çok branşlı başkanlık simülasyonu. Kurgusal isimler ve özgün SVG çizimler kullanılır. Bağımlılık gerektirmez.
 
-Türkçe, mobil öncelikli, çok branşlı spor kulübü başkanlığı simülasyonu.
+## Çalıştır
+Node 22 ile npm test. Python 3 ile npm start, http://localhost:8080. Statik web sunucusuna kök klasörü yükle.
 
-İlk oynanabilir sürüm için oyun motoru, ekranlar, özgün görsel varlıklar ve testler ayrı dosyalarda geliştirilir.
+## İlk kapsam
+Üç başlangıç senaryosu; futbol, basketbol, taktik FPS ve voleybol; 10 takımlı 18 haftalık ligler; transferler, personel, kredi, sponsor, bilet geliri, 6 tesis ve inşaat süreleri; iki sezonda bir seçim, sezon ödülleri, yerel kayıt ve JSON dışa aktarım. Görseller özgün, stilize vektör illüstrasyonlardır (gerçek 3D modeller değil).
+## Sırada
+Gerçek cihaz ve tarayıcı QA, mali denge, ayrı branş bütçeleri, daha ayrıntılı e-spor kuralları, rakip yönetim AI, kongre adayları ve vaatleri, canlı maç ekranı, gerçek 3D kampüs, kayıt içe aktarımı ve bulut kayıt, Android/iOS paketleri. Scout ve mali personel seviyelerinin tüm etki mekanikleri henüz yoktur.
