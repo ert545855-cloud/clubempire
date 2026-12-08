@@ -17,3 +17,6 @@ FM-inspired original premium interface, tactical football simulation (five-minut
 
 ## Alpha 0.4
 All six sports have interactive live score simulation; training, fitness, injuries, morale, substitutions. Procedural 3D perspective canvas campus and match scenes with animated block-style models (not photorealistic, not full physics). Only one branch can be played live per week; others simulate when the result is committed. No licensed assets or real athlete portraits.
+
+## Alpha 0.5
+Articulated procedural athlete limbs, crowd geometry, camera angles, illustrative ball velocity/gravity, locally synthesized crowd/whistle and optional device TTS goal commentary, persistent rival investments, negotiated transfer fee/wage/duration, academy promotions. Match score still comes from the tactical statistical engine; visuals are a representation, not a full physical football simulation. No photorealistic mesh assets yet.
