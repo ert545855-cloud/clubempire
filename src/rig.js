@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-// Original reusable 13-bone athlete. Rigid weights per shaped body segment, skeleton-driven pose.
+// Original reusable 11-bone athlete. Rigid weights per shaped body segment, skeleton-driven pose.
 export function createAthlete(away=false){
  const bones=[],positions=[],parts=[],materials=[new T.MeshStandardMaterial({color:away?0xc03549:0x172b42,roughness:.76}),new T.MeshStandardMaterial({color:0xd2a27b,roughness:.88}),new T.MeshStandardMaterial({color:away?0xe6e8e9:0x102032,roughness:.9}),new T.MeshStandardMaterial({color:0x24201e,roughness:.95}),new T.MeshStandardMaterial({color:away?0xe9e9e3:0xe2b963,roughness:.55})];
  function bone(name,parent,x,y,z){const b=new T.Bone();b.name=name;b.position.set(x,y,z);if(parent>=0)bones[parent].add(b);bones.push(b);const base=parent>=0?positions[parent]:new T.Vector3();positions.push(base.clone().add(b.position));return bones.length-1}
