@@ -11,3 +11,6 @@ Gerçek cihaz ve tarayıcı QA, mali denge, ayrı branş bütçeleri, daha ayrı
 
 ## Alpha 0.2
 Altı branş, sekiz tesis, kampüs haritası, karar olayları, seçim kampanyası, branş yatırım öncelikleri, kayıt içe aktarma ve animasyonlu temsili maç özeti. Gerçek 3D ve tam canlı maç motoru henüz yoktur.
+
+## Alpha 0.3
+FM-inspired original premium interface, tactical football simulation (five-minute ticks, actual league result), squad formations, transfer profiles and negotiation, shortlist/search, cash-history chart, campus map hotspots, goals with one-time rewards, trophy room, original SVG portraits and venue art. Concept screenshots are design references, not the shipped screens; 3D and photorealistic assets are still pending. Other sports retain weekly simulation.
