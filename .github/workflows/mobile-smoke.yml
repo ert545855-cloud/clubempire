@@ -1,0 +1,61 @@
+name: Mobile browser smoke test
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install chromium
+      - run: |
+          python3 -m http.server 8080 >/tmp/club.log 2>&1 &
+          mkdir -p screenshots
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({args:['--no-sandbox']});
+          const page=await browser.newPage({viewport:{width:412,height:915},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+          const errors=[];page.on('pageerror',e=>errors.push(e.message));
+          await page.goto('http://localhost:8080');
+          await page.waitForSelector('#new');
+          await page.locator('#new button').click();
+          await page.locator('header').waitFor();
+          await page.screenshot({path:'screenshots/01-home.png',fullPage:true});
+          await page.locator('[data-action="live"]').first().click();
+          await page.locator('dialog[open] canvas').waitFor();
+          await page.waitForTimeout(350);
+          await page.screenshot({path:'screenshots/02-match.png'});
+          await page.locator('[data-live="audio"]').click();
+          for(let i=0;i<18;i++)await page.locator('[data-live="step"]').click();
+          await page.locator('[data-live="finish"]').click();
+          await page.waitForSelector('dialog',{state:'detached'});
+          await page.locator('nav [data-id="transfers"]').click();
+          await page.locator('#fee').selectOption('120');
+          await page.locator('#wage').selectOption('125');
+          await page.locator('#years').selectOption('4');
+          await page.screenshot({path:'screenshots/03-transfer.png',fullPage:true});
+          await page.locator('[data-action="offerTerms"]').click();
+          assert.match(await page.locator('.notice').innerText(),/Sözleşme imzalandı/);
+          await page.locator('nav [data-id="campus"]').click();
+          await page.locator('#campus3d').waitFor();
+          await page.waitForTimeout(350);
+          await page.screenshot({path:'screenshots/04-campus.png',fullPage:true});
+          for(const id of ['sports','finance','board','goals','honors']){
+            await page.locator('nav [data-id="'+id+'"]').click();
+            await page.screenshot({path:'screenshots/'+id+'.png',fullPage:true});
+          }
+          assert.deepEqual(errors,[]);
+          await browser.close();
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ClubEmpire-mobile-screens
+          path: screenshots/

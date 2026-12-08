@@ -4,3 +4,5 @@
 #campus3d,.match3d{display:block;width:100%;height:auto;border:1px solid #587a7c;border-radius:10px;background:#132b3b;aspect-ratio:680/410}.live-dialog details{padding:10px;border:1px solid #36515c;border-radius:8px;margin:8px 0}.live-dialog details label{margin:6px 0}.live-dialog summary{cursor:pointer;color:#efd08a}.live-dialog .tabs{margin-top:8px}
 
 .match-tools{display:flex;justify-content:space-between;gap:8px;margin:8px 0}.contract-form{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0}.contract-form select{padding:8px}.live-dialog .notice{margin:5px 0}.live-dialog .score strong{font-variant-numeric:tabular-nums}@media(max-width:480px){.contract-form{grid-template-columns:1fr 1fr}.contract-form label:last-child{grid-column:1/-1}}
+
+.photo-portrait{display:inline-block;flex-shrink:0;aspect-ratio:1;background-image:url('./assets/portrait-atlas.jpg');background-size:500% 100%;background-position:var(--face) center;background-repeat:no-repeat}.player-profile .photo-portrait{width:100px;height:100px}.target .photo-portrait{width:46px;height:46px}
