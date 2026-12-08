@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+rm -rf dist
 mkdir -p dist
 cp index.html style.css dist/
 cp -R src assets dist/
@@ -12,7 +13,7 @@ from pathlib import Path
 import subprocess
 import shutil
 res=Path('android/app/src/main/res')
-if shutil.which('convert'):
+if shutil.which('convert') and shutil.which('identify'):
     for p in res.glob('mipmap-*/*.png'):
         if p.stem not in ('ic_launcher','ic_launcher_round','ic_launcher_foreground'):
             continue

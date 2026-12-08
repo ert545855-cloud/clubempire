@@ -8,3 +8,6 @@ Node 22 ile npm test. Python 3 ile npm start, http://localhost:8080. Statik web 
 Üç başlangıç senaryosu; futbol, basketbol, taktik FPS ve voleybol; 10 takımlı 18 haftalık ligler; transferler, personel, kredi, sponsor, bilet geliri, 6 tesis ve inşaat süreleri; iki sezonda bir seçim, sezon ödülleri, yerel kayıt ve JSON dışa aktarım. Görseller özgün, stilize vektör illüstrasyonlardır (gerçek 3D modeller değil).
 ## Sırada
 Gerçek cihaz ve tarayıcı QA, mali denge, ayrı branş bütçeleri, daha ayrıntılı e-spor kuralları, rakip yönetim AI, kongre adayları ve vaatleri, canlı maç ekranı, gerçek 3D kampüs, kayıt içe aktarımı ve bulut kayıt, Android/iOS paketleri. Scout ve mali personel seviyelerinin tüm etki mekanikleri henüz yoktur.
+
+## Alpha 0.2
+Altı branş, sekiz tesis, kampüs haritası, karar olayları, seçim kampanyası, branş yatırım öncelikleri, kayıt içe aktarma ve animasyonlu temsili maç özeti. Gerçek 3D ve tam canlı maç motoru henüz yoktur.
