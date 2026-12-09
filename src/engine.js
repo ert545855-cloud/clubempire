@@ -27,7 +27,9 @@ import {
   teamTalk,
   summary,
 } from './football/match.js';
-import { trainWeek, applyMatch, marketValue, ensureStats } from './football/development.js';
+import { trainWeek, applyMatch, marketValue } from './football/development.js';
+import * as TR from './football/transfers.js';
+export * as TRANSFER from './football/transfers.js';
 export * as FM from './football/model.js';
 export { assistantHints, TALKS, onPitch } from './football/match.js';
 export { avgRating, marketValue } from './football/development.js';
@@ -118,6 +120,7 @@ function makeTeam(s, sp, q) {
       p.pos = SQUAD_TEMPLATE[i];
       ensureFootballer(p, i);
       delete p.pos;
+      p.contract = 1 + Math.floor(rnd(s) * 4);
       p.value = marketValue(p);
     }
     return p;
@@ -127,22 +130,40 @@ function makeTeam(s, sp, q) {
   return team;
 }
 function market(s) {
-  s.market = sports.flatMap((sp) =>
-    Array.from({ length: sp.id === 'football' ? 12 : 5 }, (_, i) => ({
+  const oldFootball = (s.market || []).filter((p) => p.sport === 'football');
+  const refreshFootball = !s.tw || !oldFootball.length || s.week === 1 || s.week === 9;
+  const make = (sp, i, free = false) => {
+    const p = {
       ...person(
         s,
         'm-' + s.season + '-' + s.week + '-' + sp.id + '-' + i,
-        rand(s, 58, Math.min(94, 83 + Math.floor((s.staff.scout - 60) / 4))),
+        rand(s, 52, Math.min(94, 83 + Math.floor((s.staff.scout - 60) / 4))),
       ),
       sport: sp.id,
-    })).map((p) => (sp.id === 'football' ? footballMarket(p) : p)),
-  );
+    };
+    return sp.id === 'football' ? footballMarket(p, free) : p;
+  };
+  const others = sports
+    .filter((sp) => sp.id !== 'football')
+    .flatMap((sp) => Array.from({ length: 5 }, (_, i) => make(sp, i)));
+  let football = oldFootball;
+  if (refreshFootball) {
+    s.market = oldFootball;
+    football = s.tw
+      ? TR.refreshMarket(s, (i, free) => make(sports[0], i, free))
+      : Array.from({ length: 26 }, (_, i) => make(sports[0], i, i % 9 === 8));
+  }
+  s.market = [...football, ...others];
 }
-function footballMarket(p) {
+function footballMarket(p, free = false) {
   p.name = fakeName(p.id + ':' + p.rating);
+  p.age = Math.max(17, Math.min(35, p.age + (free ? 3 : 0)));
   ensureFootballer(p);
-  p.value = marketValue(p);
+  TR.marketMeta(p, free);
   return p;
+}
+function ctxOf(s) {
+  return { rnd: () => rnd(s), news: (m) => news(s, m), ledger: (l, a) => ledger(s, l, a) };
 }
 function news(s, msg) {
   s.news.unshift({ season: s.season, week: s.week, msg });
@@ -194,6 +215,7 @@ export function newGame({
   s.teams.football = makeTeam(s, sports[0], mode === 'found' ? 48 : mode === 'crisis' ? 53 : 65);
   if (mode === 'career') s.teams.basketball = makeTeam(s, sports[1], 59);
   market(s);
+  if (s.teams.football) TR.initTransfers(s);
   news(s, 'Yönetim göreve başladı.');
   return s;
 }
@@ -350,7 +372,7 @@ function finish(s) {
       else if (p.age < 25)
         p.rating = clamp(p.rating + rand(s, 0, 2) + Math.floor(s.facilities.academy / 2), 35, 95);
       if (!p.attrs && p.age > 33) p.rating = clamp(p.rating - rand(s, 0, 2), 35, 95);
-      if (p.contract <= 0) {
+      if (p.contract <= 0 && !p.attrs) {
         p.contract = 1;
         p.wage = r(p.wage * 1.05);
       }
@@ -382,6 +404,8 @@ function finish(s) {
   }
   s.season++;
   s.week = 1;
+  if (s.teams.football?.tactic) TR.seasonTransfers(s, ctxOf(s));
+  if (s.teams.football?.tactic) youthIntake(s);
   market(s);
 }
 export function advance(s) {
@@ -430,6 +454,7 @@ export function advance(s) {
   if (s.week % 3 === 0) rivalTurn(s);
   if (!s.pending && s.week % 3 === 0) createEvent(s);
   empireWeek(s);
+  if (s.teams.football?.tactic) TR.transferWeek(s, ctxOf(s));
   if (s.week === 18) finish(s);
   else {
     ++s.week;
@@ -535,7 +560,12 @@ export function migrate(s) {
     t.tactic ??= newTactic(t.roster, FORMATIONS[t.formation] ? t.formation : '4-3-3');
     validateTactic(t.tactic, t.roster);
   }
-  for (const p of s.market) if (p.sport === 'football') ensureFootballer(p);
+  for (const p of s.market)
+    if (p.sport === 'football') {
+      ensureFootballer(p);
+      if (!p.club) TR.marketMeta(p);
+    }
+  if (s.teams.football) TR.initTransfers(s);
   if (s.live && (s.live.sport || 'football') === 'football' && s.live.engine !== 'fm') s.live = null;
   for (const t of Object.values(s.teams)) {
     t.form ??= [];
@@ -1310,4 +1340,58 @@ export function livePlay(s, minutes) {
 export function slotAbility(s, playerId, pos) {
   const p = s.teams.football?.roster.find((x) => x.id === playerId);
   return p ? abilityAt(p, pos) : 0;
+}
+
+// ---- transfer system wrappers (side effects routed through the career's news/ledger/random) ------
+export const transferBid = (s, id, bid) => TR.makeBid(s, id, bid);
+export const transferAcceptCounter = (s, dealId) => TR.acceptCounter(s, dealId);
+export const transferTerms = (s, dealId, terms) => TR.offerTerms(s, dealId, terms);
+export const transferWithdraw = (s, dealId) => TR.withdraw(s, dealId);
+export const scoutPlayer = (s, id) => TR.assignScout(s, id);
+export const scoutCancel = (s, id) => TR.cancelScout(s, id);
+export const incomingOffer = (s, id, action, pct) => {
+  const r = TR.respondIncoming(s, id, action, pct);
+  if (r.status === 'sold' && s.teams.football?.tactic)
+    validateTactic(s.teams.football.tactic, s.teams.football.roster);
+  return r;
+};
+export const transferList = (s, id) => TR.toggleTransferList(s, id);
+export const renewContract = (s, id, terms) => TR.renewContract(s, id, terms);
+export const budgetShift = (s, dir) => TR.shiftBudget(s, dir);
+export const budgetRequest = (s) => TR.boardRequest(s, () => rnd(s));
+export function medicalDecision(s, dealId, proceed) {
+  const d = s.tw?.deals.find((x) => x.id === dealId);
+  if (!d || d.stage !== 'medicalIssue') throw Error('Bekleyen sağlık kararı yok.');
+  if (!proceed) return TR.withdraw(s, dealId);
+  d.medicalRisk = true;
+  d.stage = 'medical';
+  d.history.unshift({
+    season: s.season,
+    week: s.week,
+    text: 'Risk kabul edildi; transfer hafta sonunda tamamlanacak.',
+  });
+}
+
+/** FM-style yearly youth intake: academy level decides how many and how talented. */
+function youthIntake(s) {
+  const t = s.teams.football,
+    lvl = s.facilities.academy || 0,
+    n = Math.min(25 - t.roster.length, 2 + (lvl >= 3 ? 1 : 0));
+  const names = [];
+  for (let i = 0; i < n; i++) {
+    const p = person(s, 'yi-' + s.season + '-' + i, 40 + lvl * 4);
+    p.name = fakeName(p.id + ':' + s.seed);
+    p.age = 16 + rand(s, 0, 1);
+    p.contract = 3;
+    p.wage = r(p.wage * 0.4);
+    ensureFootballer(p);
+    p.potential = clamp(p.rating + 10 + lvl * 4 + rand(s, 0, 14), p.rating, 95);
+    p.value = marketValue(p);
+    p.fitness = 95;
+    p.injury = 0;
+    TR.initTransfers(s);
+    t.roster.push(p);
+    names.push(p.name);
+  }
+  if (names.length) news(s, 'Altyapıdan yeni sezonun genç oyuncuları: ' + names.join(', ') + '.');
 }

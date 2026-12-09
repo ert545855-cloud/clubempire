@@ -25,6 +25,7 @@ import { openLive } from './screens/live.js';
 import { squad, player, tactics, matchday } from './screens/football.js';
 import { openMatchCentre, showReport, weekSummary } from './screens/matchcentre.js';
 import { settings } from './screens/settings.js';
+import { footballTransfers, readBid, readTerms, readRenewal } from './screens/market.js';
 import { mountScene } from './scene.js';
 
 const root = document.querySelector('#app');
@@ -34,7 +35,8 @@ const SCREENS = {
   squad,
   player,
   tactics,
-  transfers,
+  transfers: () =>
+    app.selected === 'football' && app.s.teams.football?.tactic ? footballTransfers() : transfers(),
   sports: sport,
   finance,
   campus,
@@ -169,6 +171,15 @@ function layout(content) {
     ' / 18</small><h1>' +
     esc(s.club) +
     '</h1></div></div>' +
+    (s.tw
+      ? '<span class="window-chip ' +
+        (E.TRANSFER.windowState(s).open ? 'open' : '') +
+        '">' +
+        (E.TRANSFER.windowState(s).open
+          ? 'Transfer dönemi · ' + E.TRANSFER.windowState(s).weeksLeft + ' hf'
+          : 'Transfer kapalı') +
+        '</span>'
+      : '') +
     '<div class="cash"><small>Kasa</small><b class="' +
     (s.cash < 0 ? 'negative' : '') +
     '">' +
@@ -387,7 +398,102 @@ root.addEventListener('click', async (e) => {
         return go('transfers');
       case 'profile':
         app.marketPlayer = id;
-        return go('transfers');
+        if (app.selected === 'football') app.trTab = 'market';
+        app.page = 'transfers';
+        break;
+      case 'trTab':
+        app.trTab = id;
+        app.renewPlayer = null;
+        break;
+      case 'trFilter': {
+        const [k, v] = split(id);
+        app.trFilter[k] = v;
+        break;
+      }
+      case 'scout':
+        E.scoutPlayer(s, id);
+        app.message = 'Scout yola çıktı; rapor her hafta güncellenecek.';
+        break;
+      case 'scoutCancel':
+        E.scoutCancel(s, id);
+        break;
+      case 'bid': {
+        const d = E.transferBid(s, id, readBid());
+        app.message =
+          d.stage === 'terms'
+            ? 'Serbest oyuncu: doğrudan menajerle görüşebilirsin.'
+            : 'Teklif gönderildi. Kulüp gelecek hafta yanıt verecek.';
+        break;
+      }
+      case 'withdraw':
+        E.transferWithdraw(s, id);
+        break;
+      case 'acceptCounter':
+        E.transferAcceptCounter(s, id);
+        app.message = 'Kulüple anlaşıldı. Şimdi menajerle kişisel şartlar.';
+        break;
+      case 'terms': {
+        const r = E.transferTerms(s, id, readTerms());
+        app.message = {
+          accepted: 'Menajer kabul etti! Sağlık kontrolü bu hafta yapılacak.',
+          thinking: 'Menajer düşünmek için bir hafta istedi.',
+          counter: 'Menajer teklifi yetersiz buldu: ' + r.tip + '.',
+          collapsed: 'Menajer görüşmeleri bıraktı.',
+        }[r.status];
+        break;
+      }
+      case 'medical': {
+        const [d, ok] = split(id);
+        E.medicalDecision(s, d, ok === '1');
+        break;
+      }
+      case 'incoming': {
+        const [oid, act, pct] = id.split(':');
+        const r = E.incomingOffer(s, oid, act, Number(pct));
+        app.message =
+          r.status === 'sold'
+            ? 'Oyuncu satıldı: ' + r.fee + ' Mn €.'
+            : r.status === 'countered'
+              ? 'Karşı teklif iletildi; yanıt gelecek hafta.'
+              : 'Teklif reddedildi.';
+        break;
+      }
+      case 'transferList':
+        app.message = E.transferList(s, id)
+          ? 'Oyuncu transfer listesine kondu.'
+          : 'Oyuncu listeden çıkarıldı.';
+        break;
+      case 'renewOpen':
+        app.trTab = 'contracts';
+        app.renewPlayer = id;
+        app.selected = 'football';
+        app.page = 'transfers';
+        break;
+      case 'renewClose':
+        app.renewPlayer = null;
+        break;
+      case 'renew': {
+        const r = E.renewContract(s, id, readRenewal());
+        app.message =
+          r.status === 'accepted'
+            ? 'Sözleşme uzatıldı.'
+            : r.status === 'collapsed'
+              ? 'Oyuncu bu sezon sözleşme konuşmak istemiyor.'
+              : 'Oyuncu daha iyi şartlar bekliyor (yaklaşık ' + r.demand.wage + ' Mn €/hf).';
+        if (r.status === 'accepted') app.renewPlayer = null;
+        break;
+      }
+      case 'budgetShift':
+        E.budgetShift(s, id);
+        break;
+      case 'budgetRequest': {
+        const r = E.budgetRequest(s);
+        app.message = r.ok
+          ? 'Yönetim ' + r.add + ' Mn € ek transfer bütçesi verdi.'
+          : 'Yönetim ek bütçe talebini reddetti.';
+        break;
+      }
+
       case 'player':
         app.player = id;
         return go('player');
@@ -555,7 +661,24 @@ root.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('tr[data-action]')) e.target.click();
 });
 
+/** Club Empire is a landscape game: ask phone players in portrait to rotate (they can opt out). */
+function rotateHint() {
+  const el = document.createElement('div');
+  el.className = 'rotate-hint';
+  el.setAttribute('role', 'dialog');
+  el.innerHTML =
+    '<div><i aria-hidden="true">⟳</i><h2>Telefonunu yatay çevir</h2><p>Club Empire yatay ekranda oynanır: taktik tahtası, maç merkezi ve transfer görüşmeleri yan yana açılır.</p><button class="btn ghost" type="button">Dikey ekranda devam et</button></div>';
+  el.querySelector('button').addEventListener('click', () => setSetting('allowPortrait', '1'));
+  document.body.append(el);
+  const lock = () => {
+    if (matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)
+      screen.orientation?.lock?.('landscape').catch(() => {});
+  };
+  addEventListener('pointerdown', lock, { once: true });
+}
+
 boot();
+rotateHint();
 render();
 if ('serviceWorker' in navigator && location.protocol !== 'file:')
   navigator.serviceWorker.register('./sw.js').catch(() => {});

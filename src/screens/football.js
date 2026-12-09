@@ -279,10 +279,30 @@ export function player() {
         Math.round(p.fitness ?? 90) +
         '</dd><dt>Moral</dt><dd>' +
         moraleWord(p.morale) +
-        '</dd></dl>' +
+        (p.wantsOut ? ' <span class="tag bad">Ayrılmak istiyor</span>' : '') +
+        (p.listed ? ' <span class="tag">Transfer listesinde</span>' : '') +
+        '</dd><dt>Uyruk</dt><dd>' +
+        esc(p.nation || '') +
+        (p.caps ? ' · ' + p.caps + ' milli maç' + (p.intGoals ? ', ' + p.intGoals + ' gol' : '') : '') +
+        '</dd>' +
+        (p.promise
+          ? '<dt>Rol sözü</dt><dd>' +
+            esc(E.TRANSFER.ROLES_PROMISE.find(([k]) => k === p.promise.role)?.[1] || '') +
+            (p.promise.broken ? ' <span class="tag bad">Tutulmadı</span>' : '') +
+            '</dd>'
+          : '') +
+        (p.release ? '<dt>Serbest kalma</dt><dd>' + money(p.release) + '</dd>' : '') +
+        '</dl>' +
         positionMap(p) +
         '<div class="row">' +
-        btn('sellPlayer', 'Sat · ' + money(p.value * 0.8), p.id, 'danger') +
+        btn('renewOpen', 'Sözleşme yenile', p.id, 'ghost') +
+        btn(
+          'transferList',
+          p.listed ? 'Transfer listesinden çıkar' : 'Transfer listesine koy',
+          p.id,
+          'ghost',
+        ) +
+        btn('sellPlayer', 'Hemen sat · ' + money(p.value * 0.8), p.id, 'danger') +
         '</div>',
     ) +
     card('Özellikler', attributeGrid(p), 'span2') +
@@ -345,11 +365,11 @@ export function tactics() {
           '<button type="button" class="token ' +
           (p ? suitability(p, slot.pos) : 'empty') +
           (sel === i ? ' sel' : '') +
-          '" style="left:' +
+          '" style="--x:' +
           coords[i].x +
-          '%;top:' +
-          (100 - coords[i].y) +
-          '%" data-action="slot" data-id="' +
+          ';--y:' +
+          coords[i].y +
+          '" data-action="slot" data-id="' +
           i +
           '">' +
           '<span class="shirt-no">' +

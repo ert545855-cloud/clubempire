@@ -534,6 +534,8 @@ table.mini tr.ours td {
 }
 .token {
   position: absolute;
+  left: calc(var(--x) * 1%);
+  top: calc((100 - var(--y)) * 1%);
   transform: translate(-50%, -50%);
   z-index: 1;
   display: grid;
@@ -1193,4 +1195,475 @@ label.btn.import input,
 :root[data-theme='light'] .more-grid button {
   background: var(--panel-2);
   color: var(--text);
+}
+
+/* Transfer centre */
+.window-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 14px;
+}
+.window-banner.open {
+  border-color: var(--pos);
+  background: color-mix(in srgb, var(--pos) 9%, var(--panel));
+}
+.window-banner > span {
+  color: var(--muted);
+}
+.window-chip {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.window-chip.open {
+  border-color: var(--pos);
+  color: var(--pos);
+}
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--gold);
+  color: #1a1408;
+  font-size: 11px;
+  font-style: normal;
+  margin-left: 4px;
+}
+.filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.filterbar input {
+  flex: 1 1 180px;
+  width: auto;
+}
+.market-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.9fr) minmax(0, 1.3fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .market-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.market-list {
+  max-height: 78vh;
+  overflow: auto;
+}
+.market-list .target small {
+  display: block;
+}
+.market-list .target .tag {
+  margin-top: 3px;
+}
+.unknown {
+  font-family: var(--num);
+  font-size: 22px;
+  color: var(--muted);
+}
+.know {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.know span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.know progress {
+  flex: 1 1 100px;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.agent {
+  padding: 10px 12px;
+  border-left: 3px solid var(--gold);
+  background: var(--panel-2);
+  border-radius: 0 10px 10px 0;
+  margin: 8px 0;
+}
+.agent p {
+  margin: 4px 0 0;
+}
+.waiting {
+  color: var(--muted);
+  font-style: italic;
+}
+.history {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--muted);
+  max-height: 180px;
+  overflow: auto;
+}
+.history li {
+  margin-bottom: 4px;
+}
+.history li:first-child {
+  color: var(--text);
+}
+.line.offer {
+  flex-wrap: wrap;
+}
+table.mini tr.warn td {
+  background: color-mix(in srgb, var(--neg) 8%, transparent);
+}
+.player-panel details summary {
+  cursor: pointer;
+  color: var(--muted);
+  margin: 12px 0 6px;
+}
+
+/* Portrait phones: ask to rotate (Club Empire is a landscape game) */
+.rotate-hint {
+  display: none;
+}
+@media (orientation: portrait) and (max-width: 700px) and (pointer: coarse) {
+  :root:not([data-portrait='ok']) .rotate-hint {
+    display: grid;
+    place-items: center;
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    padding: 30px;
+    text-align: center;
+    background: radial-gradient(ellipse at 50% 30%, #173829, #071018 70%);
+    color: #eef4ef;
+  }
+  .rotate-hint i {
+    display: inline-block;
+    font-style: normal;
+    font-size: 64px;
+    color: var(--gold);
+    animation: turn 2.4s ease-in-out infinite;
+  }
+  .rotate-hint h2 {
+    margin: 12px 0 8px;
+  }
+  .rotate-hint p {
+    color: #b9cbc1;
+    margin-bottom: 18px;
+  }
+}
+@keyframes turn {
+  0%,
+  35% {
+    transform: rotate(0);
+  }
+  65%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rotate-hint i {
+    animation: none;
+  }
+}
+
+/* Landscape phones and small tablets lying on their side */
+@media (orientation: landscape) and (max-height: 560px) {
+  .shell {
+    display: grid !important;
+    grid-template-columns: 84px minmax(0, 1fr) !important;
+  }
+  aside {
+    display: flex !important;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    padding: 8px 4px calc(8px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left));
+    gap: 4px;
+    overflow-y: auto;
+  }
+  aside .brand {
+    margin: 0 0 6px;
+    justify-content: center;
+  }
+  aside .brand b,
+  .nav-group > small,
+  aside .version {
+    display: none;
+  }
+  aside .brand img {
+    width: 34px;
+  }
+  aside nav {
+    gap: 6px;
+  }
+  aside .nav-group button {
+    display: grid;
+    justify-items: center;
+    gap: 0;
+    padding: 5px 2px;
+    font-size: 10px;
+    line-height: 1.15;
+    text-align: center;
+  }
+  aside .nav-group button i {
+    font-size: 17px;
+  }
+  .tabbar-mobile {
+    display: none !important;
+  }
+  header {
+    padding: 6px 12px 6px 14px !important;
+    gap: 10px !important;
+    min-height: 0;
+  }
+  .club-title > img {
+    width: 30px !important;
+    height: 34px !important;
+  }
+  .club-title h1 {
+    font-size: 16px !important;
+  }
+  .club-title small {
+    font-size: 11px !important;
+  }
+  header .btn {
+    max-width: none !important;
+    padding: 8px 12px !important;
+    font-size: 13px !important;
+  }
+  .content {
+    padding: 10px 14px calc(14px + env(safe-area-inset-bottom)) !important;
+    gap: 10px !important;
+  }
+  footer {
+    padding-bottom: 12px !important;
+  }
+  .page-head h1 {
+    font-size: 22px;
+  }
+  .hero {
+    min-height: 120px !important;
+  }
+  .two {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .toasts {
+    bottom: 14px;
+  }
+  /* Horizontal pitch: our goal on the left, attacking to the right */
+  .tactic-grid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+  .tactic-grid > div {
+    max-height: calc(100dvh - 70px);
+    overflow: auto;
+  }
+  .pitch {
+    aspect-ratio: 88 / 60;
+    background: repeating-linear-gradient(90deg, var(--turf) 0 10%, var(--turf-2) 10% 20%);
+  }
+  .token {
+    left: calc(var(--y) * 1%);
+    top: calc(var(--x) * 1%);
+    width: clamp(64px, 15%, 90px);
+    padding: 3px 3px 4px;
+    font-size: 11px;
+  }
+  .token small {
+    display: none;
+  }
+  .pitch-lines {
+    inset: -2px auto -2px 50%;
+    width: 0;
+    height: auto;
+    border-width: 0 0 0 2px;
+  }
+  .pitch-lines:before {
+    width: auto;
+    height: 30%;
+    left: 0;
+    top: 35%;
+    transform: translateX(-50%);
+  }
+  .pitch:before,
+  .pitch:after {
+    top: 22%;
+    bottom: 22%;
+    height: auto;
+    width: 13%;
+  }
+  .pitch:before {
+    left: -2px;
+    right: auto;
+  }
+  .pitch:after {
+    right: -2px;
+    left: auto;
+  }
+  .market-grid,
+  .profile-grid {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr);
+  }
+  .profile-grid .span2 {
+    grid-row: span 2;
+  }
+  .market-list,
+  .player-panel {
+    max-height: calc(100dvh - 120px);
+    overflow: auto;
+  }
+  .attrs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .attrs > div:last-child {
+    grid-column: auto;
+  }
+  /* Match centre side by side */
+  dialog.sheet.match-centre {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: 8px 10px calc(6px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    overflow: hidden;
+  }
+  dialog.sheet.match-centre[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'head tabs'
+      'stage body'
+      'talk body'
+      'ctrl ctrl';
+    column-gap: 12px;
+  }
+  .mc-head {
+    grid-area: head;
+  }
+  .mc-head .scoreboard {
+    padding: 6px 10px;
+  }
+  .mc-head .scoreboard strong {
+    font-size: 30px;
+  }
+  .mc-stage {
+    grid-area: stage;
+    margin-top: 6px;
+  }
+  .mc-stage canvas {
+    max-height: calc(100dvh - 150px);
+    object-fit: contain;
+  }
+  .mc-talk {
+    grid-area: talk;
+    overflow: auto;
+  }
+  .match-centre .tabbar {
+    grid-area: tabs;
+    margin: 0;
+    align-self: end;
+  }
+  .mc-body {
+    grid-area: body;
+    max-height: none;
+    min-height: 0;
+    overflow: auto;
+  }
+  .mc-controls {
+    grid-area: ctrl;
+    position: static;
+    padding: 6px 0 0;
+    margin-top: 6px;
+  }
+  .mc-controls .btn {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  dialog.sheet {
+    max-height: calc(100dvh - 16px);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .page-head p {
+    display: none;
+  }
+  .page-head h1 {
+    font-size: 20px;
+    margin: 0;
+  }
+  .card,
+  .metric {
+    padding: 12px !important;
+  }
+  .window-banner {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .tabbar {
+    margin: 6px 0 4px;
+  }
+  .tabbar button {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .seg button {
+    padding: 4px 9px;
+    font-size: 12px;
+    min-height: 30px;
+  }
+  .ins {
+    grid-template-columns: 118px 1fr;
+    padding: 4px 0;
+  }
+  .tactic-bar {
+    gap: 10px;
+  }
+  .tactic-bar label {
+    min-width: 110px;
+  }
+  input,
+  select {
+    min-height: 36px !important;
+    padding: 6px 9px !important;
+  }
+  .meter b {
+    font-size: 16px;
+  }
+  .sport-tabs .btn {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .metric strong {
+    font-size: 20px !important;
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .toasts {
+    left: auto;
+    right: 14px;
+    transform: none;
+    width: min(340px, calc(100vw - 120px));
+  }
 }

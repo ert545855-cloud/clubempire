@@ -21,6 +21,17 @@ export function settings() {
           st.theme,
         ) +
         '</div>' +
+        '<div class="ins"><span>Ekran yönü</span>' +
+        segmented(
+          'setting',
+          'allowPortrait',
+          [
+            ['', 'Yalnız yatay'],
+            ['1', 'Dikeye de izin ver'],
+          ],
+          app.settings.allowPortrait || '',
+        ) +
+        '</div>' +
         '<div class="ins"><span>Yazı boyutu</span>' +
         segmented(
           'setting',

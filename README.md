@@ -52,5 +52,22 @@ Adds nine new branches with abstract head-to-head series, fictional region selec
 **Geliştirme**
 - `npm run format` (Prettier), CI'da format ve sözdizimi kontrolü; mobil duman testi yeni ekranları dolaşır.
 
+## Alfa 0.10 – Yatay ekran ve uğraştıran transfer sistemi
+**Yatay ekran**
+- Oyun yatay oynanır: PWA manifesti ve Android paketi yatay ekrana kilitli; telefon dikey tutulursa "telefonunu çevir" ekranı çıkar (Ayarlar'dan dikeye izin verilebilir).
+- Yatay telefonlarda kompakt yan menü, yatay taktik sahası (kale solda, hücum sağa), yan yana maç merkezi (3D sahne + olaylar/istatistik), iki sütunlu transfer ve profil ekranları.
+
+**Transfer sistemi** (`src/football/transfers.js`)
+- Transfer dönemleri: yaz (1–4. hafta) ve kış (9–10. hafta). Dönem kapanınca bitmemiş görüşmeler çöker.
+- Scout ağı: oyuncu özellikleri scout izledikçe daralan aralıklarla görünür; %60'ta scout notu, %70'te karakter (hırs, sadakat, profesyonellik, sakatlık eğilimi). Scout sayısı scout ekibi seviyesine bağlı; scout başına haftalık masraf.
+- Kulüp pazarlığı: bonservis, taksit (1–3 sezon), 10 maç bonusu, sonraki satıştan pay ve takas oyuncusu. Kulüp **gelecek hafta** yanıt verir: kabul, karşı teklif ya da ret. Kilit oyuncular için çok daha fazla istenir; çok düşük teklifler kulübü kızdırır, üç başarısız denemede görüşme dönem boyunca kapanır.
+- Menajerle kişisel şartlar: maaş, süre, imza parası, menajer ücreti, serbest kalma maddesi ve kadro rolü sözü. Menajerin sabrı 3; bazen düşünmek için bir hafta ister.
+- Sağlık kontrolü sakatlık riski çıkarabilir; riski alıp almamak senin kararın.
+- Rakip kulüpler görüşmenin ortasında araya girebilir; teklifini yükseltmezsen oyuncu rakibe gider. Yapay zekâ kulüpler piyasadan kendi transferlerini yapar.
+- Yönetimin ayırdığı ayrı transfer ve maaş bütçesi, aralarında aktarım, yönetimden ek bütçe talebi, satışların %50'si bütçeye döner, taksit ödemeleri sezon başında.
+- Oyuncularına gelen teklifler: kabul, %10/%25/%50 fazlasını isteme ya da ret. Transfer listesi, ayrılmak isteyen oyuncular, ödenince reddedilemeyen serbest kalma maddeleri.
+- Sözleşmeler: sezon sonunda biten sözleşmeler yenilenmezse oyuncu bedelsiz ayrılır ve serbest oyuncu piyasasına düşer. Tutulmayan rol sözleri moral çöküşü ve ayrılık isteği getirir.
+- Her sezon altyapıdan genç oyuncu alımı; milli aralar (6. ve 13. hafta): milli takım çağrıları, yorgunluk, sakatlık riski, milli maç ve gol sayısı.
+
 **Henüz yok**
-- İngilizce dil seçeneği, futbol dışı branşlarda FM seviyesinde motor, transfer dönemleri ve AI kulüpler arası transferler, milli takımlar, bulut kayıt.
+- İngilizce dil seçeneği, futbol dışı branşlarda FM seviyesinde motor, kiralık oyuncular, bulut kayıt (hangi servisin kullanılacağına karar verilmeli).

@@ -110,6 +110,7 @@ export function applySettings() {
   const r = document.documentElement;
   r.dataset.theme = app.settings.theme;
   r.dataset.text = app.settings.text;
+  r.dataset.portrait = app.settings.allowPortrait ? 'ok' : '';
   document
     .querySelector('meta[name="theme-color"]')
     ?.setAttribute('content', app.settings.theme === 'light' ? '#eef2ee' : '#0b1420');
