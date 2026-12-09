@@ -12,7 +12,7 @@ import {
   bestPosition,
   familiarity,
 } from './model.js';
-import { marketValue } from './development.js';
+import { marketValue, trainWeek } from './development.js';
 
 export const WINDOWS = [
   { id: 'summer', name: 'Yaz', from: 1, to: 4 },
@@ -113,6 +113,7 @@ export function marketMeta(p, freeAgent = false) {
           : r() < 0.6
             ? 'rotation'
             : 'backup';
+  p.loanListed ??= !freeAgent && (p.age <= 22 || ['backup', 'rotation'].includes(p.importance)) && r() < 0.5;
   p.value = marketValue(p);
   return p;
 }
@@ -127,6 +128,7 @@ export function initTransfers(s) {
   t.blocked ??= {};
   t.log ??= [];
   t.seq ??= 1;
+  t.loanedOut ??= [];
   if (!t.budget || t.budget.season !== s.season) setSeasonBudget(s);
   for (const p of s.teams.football?.roster || []) {
     p.nation ??= nationOf(p);
@@ -315,6 +317,12 @@ export function acceptCounter(s, dealId) {
   const d = s.tw.deals.find((x) => x.id === dealId);
   if (!d || d.stage !== 'counter') throw Error('Kabul edilecek karşı teklif yok.');
   requireWindow(s);
+  if (d.kind === 'loan') {
+    d.loan.wagePct = d.counter.wagePct;
+    d.stage = 'player';
+    log(s, d, 'Kulübün maaş şartını kabul ettin. Şimdi oyuncuyu ikna etmelisin.');
+    return;
+  }
   const fee = d.counter.fee,
     upfront = r3(fee * UPFRONT[d.counter.installments ?? d.bid.installments]);
   if (upfront > remainingTransfer(s)) throw Error('Karşı teklifin peşinatı bütçeyi aşıyor.');
@@ -335,6 +343,7 @@ export function acceptCounter(s, dealId) {
 
 // ---- club decision (resolved at the end of the week) -------------------------------------------
 function clubDecision(s, d, ctx) {
+  if (d.kind === 'loan') return loanDecision(s, d, ctx);
   const p = s.market.find((x) => x.id === d.player);
   if (!p) return collapse(s, d, 'Oyuncu artık piyasada değil.', ctx);
   const asking = askingPrice(s, p, d),
@@ -449,7 +458,7 @@ function termsScore(s, p, d, terms) {
 }
 export function offerTerms(s, dealId, terms) {
   const d = s.tw.deals.find((x) => x.id === dealId);
-  if (!d || d.stage !== 'terms') throw Error('Kişisel şart görüşmesi yok.');
+  if (!d || d.stage !== 'terms' || d.kind === 'loan') throw Error('Kişisel şart görüşmesi yok.');
   requireWindow(s);
   const p = s.market.find((x) => x.id === d.player);
   const clean = {
@@ -505,6 +514,7 @@ export function offerTerms(s, dealId, terms) {
 
 // ---- completion ------------------------------------------------------------------------------------
 function complete(s, d, ctx) {
+  if (d.kind === 'loan') return completeLoan(s, d, ctx);
   const p = s.market.find((x) => x.id === d.player);
   const team = s.teams.football;
   if (!p || !team) return collapse(s, d, 'Transfer tamamlanamadı.', ctx);
@@ -572,6 +582,12 @@ export function respondIncoming(s, offerId, action, askPct = 0) {
   const team = s.teams.football,
     p = team.roster.find((x) => x.id === o.player);
   if (!p) throw Error('Oyuncu kadroda değil.');
+  if (o.kind === 'loan' && action === 'accept') {
+    requireWindow(s);
+    loanOut(s, p, o);
+    return { status: 'loaned' };
+  }
+  if (o.kind === 'loan' && action === 'counter') throw Error('Kiralık tekliflerinde pazarlık yapılmaz.');
   if (action === 'reject') {
     o.status = 'rejected';
     if (p.wantsOut || (p.traits?.ambition ?? 10) >= 15) p.morale = clamp((p.morale ?? 70) - 12, 10, 100);
@@ -588,6 +604,7 @@ export function respondIncoming(s, offerId, action, askPct = 0) {
 }
 export function sellPlayer(s, p, club, fee, o = null, ctx = null) {
   const team = s.teams.football;
+  if (p.loan) throw Error(p.name + ' kiralık oyuncu; satılamaz.');
   if (team.roster.length <= 16) throw Error('Kadroda en az 16 oyuncu kalmalı.');
   team.roster = team.roster.filter((x) => x.id !== p.id);
   if (o) o.status = 'accepted';
@@ -610,6 +627,7 @@ export function sellPlayer(s, p, club, fee, o = null, ctx = null) {
 export function toggleTransferList(s, id) {
   const p = s.teams.football?.roster.find((x) => x.id === id);
   if (!p) throw Error('Oyuncu bulunamadı.');
+  if (p.loan) throw Error('Kiralık oyuncu transfer listesine konamaz.');
   p.listed = !p.listed;
   if (p.listed) p.morale = clamp((p.morale ?? 70) - (p.wantsOut ? -10 : 8), 10, 100);
   return p.listed;
@@ -634,6 +652,7 @@ export function renewalDemand(s, p) {
 export function renewContract(s, id, terms) {
   const p = s.teams.football?.roster.find((x) => x.id === id);
   if (!p) throw Error('Oyuncu bulunamadı.');
+  if (p.loan) throw Error(p.name + ' kiralık oyuncu; sözleşmesi ' + p.loan.from + ' kulübünde.');
   initTransfers(s);
   if (p.renewTalks?.season === s.season && p.renewTalks.patience <= 0)
     throw Error(p.name + ' bu sezon sözleşme konuşmak istemiyor.');
@@ -674,8 +693,8 @@ export function renewContract(s, id, terms) {
 export const committed = (s) =>
   r3(
     s.tw.deals
-      .filter((d) => ['terms', 'agent', 'medical'].includes(d.stage))
-      .reduce((a, d) => a + d.bid.fee * UPFRONT[d.bid.installments], 0),
+      .filter((d) => ['terms', 'agent', 'medical', 'player'].includes(d.stage))
+      .reduce((a, d) => a + (d.kind === 'loan' ? d.loan.fee : d.bid.fee * UPFRONT[d.bid.installments]), 0),
   );
 export const remainingTransfer = (s) => r3(s.tw.budget.transfer - committed(s));
 export function shiftBudget(s, dir) {
@@ -749,7 +768,7 @@ export function transferWeek(s, ctx) {
       } else complete(s, d, ctx);
     }
     // Rival interest can hijack slow negotiations
-    if (['club', 'counter', 'open', 'terms', 'agent'].includes(d.stage) && w.open) {
+    if (['club', 'counter', 'open', 'terms', 'agent'].includes(d.stage) && w.open && d.kind !== 'loan') {
       const p = s.market.find((x) => x.id === d.player);
       if (!p) continue;
       if (d.rival && d.rival.week < weekIndex(s)) {
@@ -833,6 +852,7 @@ export function transferWeek(s, ctx) {
       ctx.news(p.name + ' kulüpten ayrılmak istediğini açıkladı.');
     }
   if (s.week === 9 || s.week === 18) checkPromises(s, ctx);
+  loanWeek(s, ctx);
   if (INTERNATIONAL_BREAKS.includes(s.week)) internationalBreak(s, ctx);
   if (s.week === 12)
     for (const p of team.roster)
@@ -864,7 +884,9 @@ function aiBids(s, ctx) {
   const team = s.teams.football;
   const avg = team.roster.reduce((a, p) => a + p.rating, 0) / team.roster.length;
   for (const p of team.roster) {
+    if (p.loan) continue;
     if (s.tw.incoming.some((o) => o.player === p.id && ['pending', 'countered'].includes(o.status))) continue;
+    if (loanInterest(s, p, avg, ctx)) continue;
     const chance = clamp(
       0.03 +
         (p.listed ? 0.3 : 0) +
@@ -916,6 +938,13 @@ function checkPromises(s, ctx) {
     if ((p.stats?.apps || 0) / played < need * 0.7) {
       p.promise.broken = true;
       p.morale = clamp((p.morale ?? 70) - 22, 5, 100);
+      if (p.loan) {
+        ctx.news(
+          p.loan.from + ', söz verilen süreyi alamayan ' + p.name + ' için kiralık anlaşmasını feshetti.',
+        );
+        returnLoanee(s, p, ctx);
+        continue;
+      }
       ctx.news(
         p.name +
           ': "Bana verilen ' +
@@ -1006,4 +1035,361 @@ export function refreshMarket(s, make) {
   for (let i = 0; kept.length + fresh.length < 26 && i < 40; i++) fresh.push(make(i, i % 9 === 8));
   return [...kept, ...fresh];
 }
-export { POSITIONS, fakeName, ensureFootballer };
+
+// ---- loans ----------------------------------------------------------------------------------------
+export const LOAN_SHARES = [25, 50, 75, 100];
+export const loanDurations = (s) =>
+  windowState(s).id === 'summer'
+    ? [
+        ['half', 'Devre arasına kadar'],
+        ['season', 'Sezon sonuna kadar'],
+      ]
+    : [['season', 'Sezon sonuna kadar']];
+const loanEnd = (duration) => (duration === 'half' ? 8 : 18);
+export const loanDurationLabel = (l) =>
+  l.until?.week === 8 || l.duration === 'half' ? 'devre arasına kadar' : 'sezon sonuna kadar';
+
+/** Loan offer for a market player: duration, wage share, loan fee, option/obligation to buy, playing time. */
+export function makeLoanBid(s, id, loan) {
+  const t = initTransfers(s);
+  requireWindow(s);
+  const p = s.market.find((x) => x.id === id);
+  if (!p) throw Error('Oyuncu bulunamadı.');
+  if (p.club === 'Serbest') throw Error('Serbest oyuncu kiralanamaz; doğrudan sözleşme teklif et.');
+  if (t.blocked[id] === windowKey(s))
+    throw Error(p.club + ' bu dönem ' + p.name + ' için görüşmeyi reddediyor.');
+  const clean = {
+    duration: loan.duration,
+    wagePct: Number(loan.wagePct),
+    fee: r3(Number(loan.fee) || 0),
+    option: loan.option ? r3(Number(loan.option)) : null,
+    obligation: !!loan.obligation && !!loan.option,
+    role: loan.role || 'rotation',
+  };
+  if (!loanDurations(s).some(([k]) => k === clean.duration))
+    throw Error('Bu dönemde bu süreyle kiralık yapılamaz.');
+  if (!LOAN_SHARES.includes(clean.wagePct)) throw Error('Maaş payı geçersiz.');
+  if (!ROLES_PROMISE.some(([k]) => k === clean.role)) throw Error('Rol sözü geçersiz.');
+  if (clean.fee > remainingTransfer(s)) throw Error('Kiralama bedeli transfer bütçesini aşıyor.');
+  if (footballWages(s) + (p.wage * clean.wagePct) / 100 > s.tw.budget.wage)
+    throw Error('Maaş bütçesi bu kiralığı karşılamıyor; maaş payını düşür ya da bütçe aktar.');
+  if (s.teams.football.roster.length >= 25) throw Error('Kadro 25 kişi sınırında.');
+  let d = activeDeal(s, id);
+  if (d && (d.kind !== 'loan' || !['open', 'counter'].includes(d.stage)))
+    throw Error('Bu oyuncu için zaten bir görüşme var.');
+  if (!d) {
+    d = {
+      id: 'd' + t.seq++,
+      kind: 'loan',
+      player: id,
+      club: p.club,
+      stage: 'open',
+      attempts: 0,
+      patience: 2,
+      history: [],
+      started: weekIndex(s),
+    };
+    t.deals.unshift(d);
+  }
+  d.loan = clean;
+  d.bid = { fee: clean.fee, installments: 0 };
+  d.stage = 'club';
+  log(
+    s,
+    d,
+    p.club +
+      ' kulübüne kiralama teklifi: ' +
+      loanDurationLabel(clean) +
+      ', maaşın %' +
+      clean.wagePct +
+      "'i bizden" +
+      (clean.fee ? ', ' + clean.fee + ' Mn € kiralama bedeli' : '') +
+      (clean.option
+        ? ', ' + clean.option + ' Mn € ' + (clean.obligation ? 'zorunlu satın alma' : 'satın alma opsiyonu')
+        : '') +
+      '. Yanıt gelecek hafta.',
+  );
+  return d;
+}
+function loanDecision(s, d, ctx) {
+  const p = s.market.find((x) => x.id === d.player);
+  if (!p) return collapse(s, d, 'Oyuncu artık piyasada değil.', ctx);
+  if (p.importance === 'key') {
+    s.tw.blocked[p.id] = windowKey(s);
+    return collapse(s, d, p.club + ': "' + p.name + ' kilit oyuncumuz, kiralık vermeyiz."', ctx);
+  }
+  const L = d.loan;
+  let sc = { first: 0.45, rotation: 0.75, backup: 0.9 }[p.importance] ?? 0.7;
+  sc += p.loanListed ? 0.2 : 0;
+  sc += (L.wagePct - 50) / 100;
+  sc += Math.min(0.2, (L.fee / Math.max(0.1, p.value * 0.08)) * 0.1);
+  if (L.option) {
+    const ratio = L.option / Math.max(0.1, askingPrice(s, p));
+    sc += ratio >= 1 ? 0.12 : ratio >= 0.8 ? 0 : -0.15;
+  }
+  if (L.obligation) sc += 0.1;
+  if (p.age <= 22) sc += ROLE_ORDER.indexOf(L.role) >= ROLE_ORDER.indexOf('rotation') ? 0.1 : -0.2;
+  if (sc >= 1) {
+    d.stage = 'player';
+    log(s, d, p.club + ' kiralamayı onayladı. Şimdi oyuncuyu süre sözüyle ikna et.');
+    ctx.news(p.club + ', ' + p.name + ' için kiralık teklifimizi kabul etti.');
+    return;
+  }
+  if (sc >= 0.82 && L.wagePct < 100) {
+    const want = Math.min(100, L.wagePct + 25);
+    d.counter = { wagePct: want, text: 'maaşın %' + want + "'ini sizin ödemeniz şartıyla" };
+    d.stage = 'counter';
+    log(s, d, p.club + ' karşı teklif verdi: ' + d.counter.text + '.');
+    return;
+  }
+  d.attempts++;
+  if (d.attempts >= 3) {
+    s.tw.blocked[p.id] = windowKey(s);
+    return collapse(s, d, p.club + ' kiralık görüşmesini kapattı.', ctx);
+  }
+  d.stage = 'open';
+  log(
+    s,
+    d,
+    p.club +
+      ' kiralık teklifini reddetti' +
+      (p.age <= 22 ? ' (genç oyuncuya düzenli forma süresi istiyorlar)' : '') +
+      '. Kalan deneme: ' +
+      (3 - d.attempts) +
+      '.',
+  );
+}
+export function loanPlayerTerms(s, dealId, role) {
+  const d = s.tw.deals.find((x) => x.id === dealId);
+  if (!d || d.kind !== 'loan' || d.stage !== 'player') throw Error('Oyuncu onayı beklenmiyor.');
+  requireWindow(s);
+  const p = s.market.find((x) => x.id === d.player);
+  if (!ROLES_PROMISE.some(([k]) => k === role)) throw Error('Rol sözü geçersiz.');
+  d.loan.role = role;
+  const sc =
+    interest(s, p) / 100 + (ROLE_ORDER.indexOf(role) - ROLE_ORDER.indexOf(expectedRole(s, p))) * 0.22 + 0.55;
+  if (sc >= 0.9) {
+    d.stage = 'medical';
+    log(s, d, p.name + ' kiralık gelmeyi kabul etti. Sağlık kontrolü bu hafta.');
+    return { status: 'accepted' };
+  }
+  d.patience--;
+  if (d.patience <= 0) {
+    collapse(s, d, p.name + ' kiralık olarak gelmek istemedi.');
+    return { status: 'collapsed' };
+  }
+  log(s, d, p.name + ' bu rolle gelmek istemiyor; daha fazla forma süresi bekliyor.');
+  return { status: 'counter' };
+}
+function completeLoan(s, d, ctx) {
+  const p = s.market.find((x) => x.id === d.player),
+    team = s.teams.football;
+  if (!p) return collapse(s, d, 'Kiralık tamamlanamadı.', ctx);
+  if (team.roster.length >= 25)
+    return collapse(s, d, 'Kadro 25 kişi sınırında; ' + p.name + ' kaydedilemedi.', ctx);
+  if (d.loan.fee) {
+    if (s.cash < d.loan.fee) return collapse(s, d, 'Kasa kiralama bedelini karşılamıyor.', ctx);
+    ctx.ledger(p.name + ' kiralama bedeli (' + p.club + ')', -d.loan.fee);
+    s.tw.budget.transfer = r3(s.tw.budget.transfer - d.loan.fee);
+  }
+  const player = {
+    ...p,
+    wage: r3((p.wage * d.loan.wagePct) / 100),
+    loan: {
+      from: p.club,
+      duration: d.loan.duration,
+      until: { season: s.season, week: loanEnd(d.loan.duration) },
+      wagePct: d.loan.wagePct,
+      fullWage: p.wage,
+      option: d.loan.option,
+      obligation: d.loan.obligation,
+      contract: p.contract,
+      importance: p.importance,
+      loanListed: p.loanListed,
+    },
+    promise: { role: d.loan.role, season: s.season, broken: false },
+    fitness: 92,
+    morale: 75,
+    joined: { season: s.season, week: s.week, fee: 0, from: p.club, loan: true },
+  };
+  delete player.club;
+  delete player.importance;
+  delete player.loanListed;
+  team.roster.push(player);
+  s.market = s.market.filter((x) => x.id !== p.id);
+  s.shortlist = (s.shortlist || []).filter((x) => x !== p.id);
+  d.stage = 'done';
+  log(s, d, p.name + ' kiralık olarak kadromuzda (' + loanDurationLabel(player.loan) + ').');
+  ctx.news('Resmi: ' + p.name + ', ' + p.club + "'dan " + loanDurationLabel(player.loan) + ' kiralandı.');
+}
+function makePermanent(s, p, ctx, label) {
+  ctx.ledger(p.name + ' ' + label + ' (' + p.loan.from + ')', -p.loan.option);
+  s.tw.budget.transfer = r3(s.tw.budget.transfer - p.loan.option);
+  p.wage = p.loan.fullWage;
+  p.contract = 3;
+  p.joined = { season: s.season, week: s.week, fee: p.loan.option, from: p.loan.from };
+  ctx.news(p.name + ' ' + p.loan.option + ' Mn € bedelle kalıcı olarak kadromuza katıldı.');
+  delete p.loan;
+}
+export function exerciseOption(s, id, ctx) {
+  const p = s.teams.football?.roster.find((x) => x.id === id);
+  if (!p?.loan?.option) throw Error('Bu kiralıkta satın alma opsiyonu yok.');
+  requireWindow(s);
+  if (p.loan.option > remainingTransfer(s)) throw Error('Opsiyon bedeli transfer bütçesini aşıyor.');
+  if (s.cash < p.loan.option) throw Error('Kasa opsiyon bedelini karşılamıyor.');
+  makePermanent(s, p, ctx, 'satın alma opsiyonu');
+}
+function returnLoanee(s, p, ctx) {
+  const team = s.teams.football;
+  team.roster = team.roster.filter((x) => x.id !== p.id);
+  if (team.tactic) team.tactic.slots.forEach((sl) => sl.player === p.id && (sl.player = null));
+  const back = {
+    ...p,
+    sport: 'football',
+    club: p.loan.from,
+    importance: p.loan.importance,
+    loanListed: p.loan.loanListed,
+    contract: p.loan.contract,
+    wage: p.loan.fullWage,
+    promise: null,
+  };
+  delete back.loan;
+  s.market.push(back);
+  ctx.news(p.name + ' kiralık süresi bitti ve ' + back.club + ' kulübüne döndü.');
+}
+
+// Our own players on loan elsewhere.
+export function toggleLoanList(s, id) {
+  const p = s.teams.football?.roster.find((x) => x.id === id);
+  if (!p) throw Error('Oyuncu bulunamadı.');
+  if (p.loan) throw Error('Kiralık oyuncuyu tekrar kiraya veremezsin.');
+  p.loanList = !p.loanList;
+  return p.loanList;
+}
+function loanInterest(s, p, avg, ctx) {
+  const young = p.age <= 21 && (p.stats?.apps || 0) < 2 && s.week >= 2 && p.rating < avg;
+  const chance = p.loanList ? 0.45 : young ? 0.06 : 0;
+  if (!chance || ctx.rnd() > chance) return false;
+  const club = CLUBS[Math.floor(ctx.rnd() * CLUBS.length)];
+  const summer = windowState(s).id === 'summer';
+  const offer = {
+    id: 'o' + s.tw.seq++,
+    kind: 'loan',
+    player: p.id,
+    club,
+    duration: summer && ctx.rnd() < 0.5 ? 'half' : 'season',
+    wagePct: [50, 75, 100][Math.floor(ctx.rnd() * 3)],
+    fee: ctx.rnd() < 0.3 ? r3(0.1 + ctx.rnd() * 0.4) : 0,
+    recall: ctx.rnd() < 0.6,
+    level: Math.round(50 + ctx.rnd() * 28),
+    fee0: 0,
+    status: 'pending',
+    season: s.season,
+    week: s.week,
+  };
+  offer.fee0 = offer.fee;
+  offer.feeLabel = offer.fee;
+  s.tw.incoming.unshift(offer);
+  ctx.news(club + ', ' + p.name + ' için kiralık teklif yaptı.');
+  return true;
+}
+function loanOut(s, p, o) {
+  const team = s.teams.football;
+  if (team.roster.length <= 16) throw Error('Kadroda en az 16 oyuncu kalmalı.');
+  team.roster = team.roster.filter((x) => x.id !== p.id);
+  if (team.tactic) team.tactic.slots.forEach((sl) => sl.player === p.id && (sl.player = null));
+  p.loanList = false;
+  o.status = 'accepted';
+  s.tw.loanedOut.push({
+    player: p,
+    club: o.club,
+    until: { season: s.season, week: loanEnd(o.duration) },
+    duration: o.duration,
+    wagePct: o.wagePct,
+    recall: o.recall,
+    level: o.level,
+    apps: 0,
+    goals: 0,
+    ratingSum: 0,
+    start: p.rating,
+  });
+  if (o.fee) {
+    s.cash = r3(s.cash + o.fee);
+    s.ledger.unshift({
+      season: s.season,
+      week: s.week,
+      label: p.name + ' kiralama geliri (' + o.club + ')',
+      amount: o.fee,
+    });
+  }
+  s.news.unshift({
+    season: s.season,
+    week: s.week,
+    msg: p.name + ', ' + o.club + ' kulübüne ' + loanDurationLabel(o) + ' kiralandı.',
+  });
+  for (const x of s.tw.incoming) if (x.player === p.id && x.status === 'pending') x.status = 'expired';
+}
+export function recallLoan(s, id, ctx) {
+  const t = initTransfers(s),
+    e = t.loanedOut.find((x) => x.player.id === id);
+  if (!e) throw Error('Kiralık oyuncu bulunamadı.');
+  if (!e.recall) throw Error('Bu kiralıkta geri çağırma maddesi yok.');
+  if (windowState(s).id !== 'winter' || !windowState(s).open)
+    throw Error('Geri çağırma yalnız kış transfer döneminde yapılabilir.');
+  bringBack(s, e, ctx, true);
+}
+function bringBack(s, e, ctx, recalled = false) {
+  const team = s.teams.football,
+    p = e.player;
+  s.tw.loanedOut = s.tw.loanedOut.filter((x) => x !== e);
+  const avg = e.apps ? (e.ratingSum / e.apps).toFixed(2) : '–';
+  (p.loanHistory ??= []).unshift({ season: s.season, club: e.club, apps: e.apps, goals: e.goals, avg });
+  p.fitness = clamp(p.fitness ?? 90, 60, 100);
+  p.morale = clamp((p.morale ?? 70) + (e.apps >= 6 ? 6 : -4), 10, 100);
+  team.roster.push(p);
+  ctx.news(
+    p.name +
+      (recalled ? ' kiralıktan geri çağrıldı' : ' kiralıktan döndü') +
+      ' (' +
+      e.club +
+      ': ' +
+      e.apps +
+      ' maç, ' +
+      e.goals +
+      ' gol, ort. ' +
+      avg +
+      '; güç ' +
+      e.start +
+      ' → ' +
+      p.rating +
+      ').',
+  );
+}
+function loanWeek(s, ctx) {
+  const t = s.tw,
+    team = s.teams.football;
+  let share = 0;
+  for (const e of [...t.loanedOut]) {
+    const p = e.player;
+    share += (p.wage * (100 - e.wagePct)) / 100;
+    if (!p.injury && ctx.rnd() < clamp(0.55 + (p.rating - e.level) * 0.04, 0.1, 0.95)) {
+      e.apps++;
+      const rt = clamp(6.2 + ctx.rnd() * 1.4 + (p.rating - e.level) * 0.02, 5, 9.5);
+      e.ratingSum = Math.round((e.ratingSum + rt) * 10) / 10;
+      if (['ST', 'AMC', 'AMR', 'AML'].includes(bestPosition(p)) && ctx.rnd() < 0.3) e.goals++;
+      p.fitness = clamp((p.fitness ?? 90) - 8, 50, 100);
+      // Match experience: an extra development roll on top of training at the loan club.
+      trainWeek({ roster: [p], training: 'balanced', coach: e.level }, { academy: 2 }, ctx.rnd);
+    }
+    p.fitness = clamp((p.fitness ?? 90) + 10, 40, 100);
+    trainWeek({ roster: [p], training: 'balanced', coach: e.level }, { academy: 1 }, ctx.rnd);
+    if (p.injury) p.injury--;
+    if (e.until.season === s.season && s.week >= e.until.week) bringBack(s, e, ctx);
+  }
+  if (share > 0) ctx.ledger('Kiralıktaki oyuncuların maaş payı', -r3(share));
+  for (const p of [...team.roster])
+    if (p.loan && p.loan.until.season === s.season && s.week >= p.loan.until.week) {
+      if (p.loan.obligation && p.loan.option) makePermanent(s, p, ctx, 'zorunlu satın alma');
+      else returnLoanee(s, p, ctx);
+    }
+}

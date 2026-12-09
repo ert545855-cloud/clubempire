@@ -69,5 +69,10 @@ Adds nine new branches with abstract head-to-head series, fictional region selec
 - Sözleşmeler: sezon sonunda biten sözleşmeler yenilenmezse oyuncu bedelsiz ayrılır ve serbest oyuncu piyasasına düşer. Tutulmayan rol sözleri moral çöküşü ve ayrılık isteği getirir.
 - Her sezon altyapıdan genç oyuncu alımı; milli aralar (6. ve 13. hafta): milli takım çağrıları, yorgunluk, sakatlık riski, milli maç ve gol sayısı.
 
+**Kiralık oyuncular**
+- Kiralık alma: pazardaki oyuncuya "Kirala" ile süre (devre arasına ya da sezon sonuna kadar), maaş payı (%25–100), kiralama bedeli, satın alma opsiyonu ya da zorunlu satın alma ve forma süresi sözü teklif edilir. Kulüp gelecek hafta yanıt verir, sonra oyuncu ikna edilir ve sağlık kontrolüyle kiralık tamamlanır. Kilit oyuncular kiralık verilmez; gençler için kulüpler forma süresi ister.
+- Kiralık oyuncu satılamaz, sözleşmesi yenilenemez; süre bitince kulübüne döner. Opsiyon transfer döneminde kullanılabilir, zorunlu alım süre sonunda otomatik gerçekleşir. Söz verilen forma süresi tutulmazsa kulüp oyuncuyu geri çağırır.
+- Kiraya verme: kiralık listesine konan oyunculara (ve az oynayan gençlere) teklif gelir. Kiralıktaki oyuncu orada oynar, gelişir, maaşın bizim payı ödenir; süre sonunda maç, gol ve ortalama reytingiyle döner. Geri çağırma maddesi varsa kış döneminde geri çağrılabilir.
+
 **Henüz yok**
-- İngilizce dil seçeneği, futbol dışı branşlarda FM seviyesinde motor, kiralık oyuncular, bulut kayıt (hangi servisin kullanılacağına karar verilmeli).
+- İngilizce dil seçeneği, futbol dışı branşlarda FM seviyesinde motor, bulut kayıt (hangi servisin kullanılacağına karar verilmeli).

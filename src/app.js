@@ -25,7 +25,7 @@ import { openLive } from './screens/live.js';
 import { squad, player, tactics, matchday } from './screens/football.js';
 import { openMatchCentre, showReport, weekSummary } from './screens/matchcentre.js';
 import { settings } from './screens/settings.js';
-import { footballTransfers, readBid, readTerms, readRenewal } from './screens/market.js';
+import { footballTransfers, readBid, readTerms, readRenewal, readLoan } from './screens/market.js';
 import { mountScene } from './scene.js';
 
 const root = document.querySelector('#app');
@@ -425,6 +425,34 @@ root.addEventListener('click', async (e) => {
             : 'Teklif gönderildi. Kulüp gelecek hafta yanıt verecek.';
         break;
       }
+      case 'dealMode':
+        app.dealMode = split(id)[1];
+        break;
+      case 'loanBid':
+        E.loanBid(s, id, readLoan());
+        app.message = 'Kiralama teklifi gönderildi. Kulüp gelecek hafta yanıt verecek.';
+        break;
+      case 'loanPlayer': {
+        const r = E.loanPlayer(s, id, document.getElementById('lp-role')?.value);
+        app.message = {
+          accepted: 'Oyuncu ikna oldu! Sağlık kontrolü bu hafta.',
+          counter: 'Oyuncu daha fazla forma süresi istiyor.',
+          collapsed: 'Oyuncu kiralık gelmeyi reddetti.',
+        }[r.status];
+        break;
+      }
+      case 'loanOption':
+        E.loanOption(s, id);
+        app.message = 'Opsiyon kullanıldı; oyuncu artık kalıcı olarak bizim.';
+        break;
+      case 'loanRecall':
+        E.loanRecall(s, id);
+        break;
+      case 'loanList':
+        app.message = E.loanList(s, id)
+          ? 'Oyuncu kiralık listesine kondu.'
+          : 'Oyuncu kiralık listesinden çıkarıldı.';
+        break;
       case 'withdraw':
         E.transferWithdraw(s, id);
         break;
@@ -451,11 +479,13 @@ root.addEventListener('click', async (e) => {
         const [oid, act, pct] = id.split(':');
         const r = E.incomingOffer(s, oid, act, Number(pct));
         app.message =
-          r.status === 'sold'
-            ? 'Oyuncu satıldı: ' + r.fee + ' Mn €.'
-            : r.status === 'countered'
-              ? 'Karşı teklif iletildi; yanıt gelecek hafta.'
-              : 'Teklif reddedildi.';
+          r.status === 'loaned'
+            ? 'Oyuncu kiraya verildi.'
+            : r.status === 'sold'
+              ? 'Oyuncu satıldı: ' + r.fee + ' Mn €.'
+              : r.status === 'countered'
+                ? 'Karşı teklif iletildi; yanıt gelecek hafta.'
+                : 'Teklif reddedildi.';
         break;
       }
       case 'transferList':

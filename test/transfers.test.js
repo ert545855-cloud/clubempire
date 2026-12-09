@@ -142,3 +142,90 @@ test('window close collapses unfinished deals and budgets reset each season', ()
   while (s.season === 1) week(s);
   assert.equal(s.tw.budget.season, season + 1);
 });
+
+test('loan in: club approval, playing-time promise, return at the end of the loan', () => {
+  const s = E.newGame({ seed: 91 });
+  s.tw.budget.wage = 9;
+  const p =
+    s.market.find((x) => x.sport === 'football' && x.club !== 'Serbest' && x.importance === 'backup') ||
+    target(s);
+  p.importance = 'backup';
+  p.loanListed = true;
+  const d = E.loanBid(s, p.id, { duration: 'half', wagePct: 100, fee: 0.2, role: 'important' });
+  assert.equal(d.kind, 'loan');
+  week(s);
+  assert.equal(d.stage, 'player', d.history[0].text);
+  const r = E.loanPlayer(s, d.id, 'star');
+  assert.equal(r.status, 'accepted');
+  week(s);
+  const loaned = s.teams.football.roster.find((x) => x.id === p.id);
+  assert.ok(loaned?.loan, d.history[0].text);
+  assert.equal(loaned.wage, loaned.loan.fullWage);
+  assert.throws(() => E.sell(s, 'football', p.id), /kiralık/);
+  assert.throws(() => E.renewContract(s, p.id, { wage: 1, years: 2, role: 'star' }), /kiralık/);
+  while (s.week <= 8 && s.teams.football.roster.some((x) => x.id === p.id)) week(s);
+  assert.ok(!s.teams.football.roster.some((x) => x.id === p.id));
+  assert.ok(s.market.some((x) => x.id === p.id && x.club === d.club && !x.loan));
+});
+
+test('loan in: key players are not loaned and options can be exercised', () => {
+  const s = E.newGame({ seed: 92 });
+  s.cash = 200;
+  s.tw.budget = { ...s.tw.budget, transfer: 100, wage: 9 };
+  const key = s.market.find((x) => x.sport === 'football' && x.club !== 'Serbest');
+  key.importance = 'key';
+  const d = E.loanBid(s, key.id, { duration: 'season', wagePct: 100, role: 'star' });
+  week(s);
+  assert.equal(d.stage, 'collapsed');
+  const p = s.market.find((x) => x.sport === 'football' && x.club !== 'Serbest' && x.id !== key.id);
+  p.importance = 'rotation';
+  p.loanListed = true;
+  const d2 = E.loanBid(s, p.id, {
+    duration: 'season',
+    wagePct: 100,
+    fee: 0.5,
+    option: TR.askingPrice(s, p) * 1.1,
+    role: 'important',
+  });
+  week(s);
+  assert.equal(d2.stage, 'player', d2.history[0].text);
+  E.loanPlayer(s, d2.id, 'star');
+  week(s);
+  const cash = s.cash;
+  E.loanOption(s, p.id);
+  const signed = s.teams.football.roster.find((x) => x.id === p.id);
+  assert.ok(signed && !signed.loan && signed.contract === 3);
+  assert.ok(s.cash < cash);
+});
+
+test('loan out: player plays elsewhere, we share wages, he returns with experience', () => {
+  const s = E.newGame({ seed: 93 });
+  const p = s.teams.football.roster[15];
+  p.age = 19;
+  p.potential = 90;
+  E.loanList(s, p.id);
+  s.tw.incoming.push({
+    id: 'lo1',
+    kind: 'loan',
+    player: p.id,
+    club: 'Tuna Spor',
+    duration: 'half',
+    wagePct: 75,
+    fee: 0.2,
+    recall: true,
+    level: 55,
+    status: 'pending',
+  });
+  const cash = s.cash;
+  E.incomingOffer(s, 'lo1', 'accept');
+  assert.ok(!s.teams.football.roster.some((x) => x.id === p.id));
+  assert.equal(s.tw.loanedOut.length, 1);
+  assert.equal(s.cash, Math.round((cash + 0.2) * 1000) / 1000);
+  assert.throws(() => E.loanRecall(s, p.id), /kış/);
+  while (s.week <= 8) week(s);
+  const back = s.teams.football.roster.find((x) => x.id === p.id);
+  assert.ok(back, 'player returned');
+  assert.equal(back.loanHistory[0].club, 'Tuna Spor');
+  assert.ok(back.loanHistory[0].apps > 0);
+  assert.equal(s.tw.loanedOut.length, 0);
+});

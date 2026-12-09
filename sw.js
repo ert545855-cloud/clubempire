@@ -1,5 +1,5 @@
 // Offline support: network-first so updates arrive immediately, with the cached app shell as offline fallback.
-const CACHE = 'clubempire-0.10.0';
+const CACHE = 'clubempire-0.10.1';
 const SHELL = [
   "./",
   "./index.html",

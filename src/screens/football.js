@@ -36,11 +36,12 @@ const condBar = (v) =>
   Math.round(v) +
   '%"></i></span>';
 const status = (p) =>
-  p.injury
+  (p.loan ? '<span class="tag">Kiralık · ' + esc(p.loan.from) + '</span> ' : '') +
+  (p.injury
     ? '<span class="tag bad">Sakat ' + p.injury + ' hf</span>'
     : p.suspended
       ? '<span class="tag bad">Cezalı</span>'
-      : '';
+      : '');
 const moraleWord = (m = 70) =>
   m >= 85 ? 'Çok iyi' : m >= 70 ? 'İyi' : m >= 55 ? 'Normal' : m >= 40 ? 'Düşük' : 'Çok düşük';
 const noFootball = () =>
@@ -295,14 +296,22 @@ export function player() {
         '</dl>' +
         positionMap(p) +
         '<div class="row">' +
-        btn('renewOpen', 'Sözleşme yenile', p.id, 'ghost') +
-        btn(
-          'transferList',
-          p.listed ? 'Transfer listesinden çıkar' : 'Transfer listesine koy',
-          p.id,
-          'ghost',
-        ) +
-        btn('sellPlayer', 'Hemen sat · ' + money(p.value * 0.8), p.id, 'danger') +
+        (p.loan
+          ? ''
+          : btn('renewOpen', 'Sözleşme yenile', p.id, 'ghost') +
+            btn(
+              'transferList',
+              p.listed ? 'Transfer listesinden çıkar' : 'Transfer listesine koy',
+              p.id,
+              'ghost',
+            ) +
+            btn(
+              'loanList',
+              p.loanList ? 'Kiralık listesinden çıkar' : 'Kiralık listesine koy',
+              p.id,
+              'ghost',
+            )) +
+        (p.loan ? '' : btn('sellPlayer', 'Hemen sat · ' + money(p.value * 0.8), p.id, 'danger')) +
         '</div>',
     ) +
     card('Özellikler', attributeGrid(p), 'span2') +

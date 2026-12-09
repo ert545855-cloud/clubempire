@@ -13,6 +13,7 @@ const TABS = [
   ['offers', 'Gelen teklifler'],
   ['contracts', 'Sözleşmeler'],
   ['scouts', 'Scout ağı'],
+  ['loans', 'Kiralıklar'],
   ['budget', 'Bütçe'],
 ];
 const STAGE = {
@@ -23,6 +24,7 @@ const STAGE = {
   agent: ['Menajer düşünüyor', 'wait'],
   medical: ['Sağlık kontrolü', 'wait'],
   medicalIssue: ['Sağlık riski: karar ver', 'act'],
+  player: ['Oyuncu onayı bekleniyor', 'act'],
   done: ['Tamamlandı', 'ok'],
   collapsed: ['Çöktü', 'bad'],
 };
@@ -43,6 +45,43 @@ const range = (v, k) => {
     '–' +
     money(Math.round(v * (1 + w) * 10) / 10).replace(' Mn €', '') +
     ' Mn €'
+  );
+};
+const loanForm = (p, d) => {
+  const s = app.s,
+    L = d?.loan;
+  return (
+    '<div class="form-grid">' +
+    sel('l-dur', 'Süre', T.loanDurations(s), L?.duration || T.loanDurations(s).at(-1)[0]) +
+    sel(
+      'l-pct',
+      'Maaşın bizim ödeyeceğimiz kısmı',
+      T.LOAN_SHARES.map((v) => [v, '%' + v + ' (' + money(r2((p.wage * v) / 100)) + '/hf)']),
+      L?.wagePct || 50,
+    ) +
+    num('l-fee', 'Kiralama bedeli (Mn €)', L?.fee ?? 0, 0.05) +
+    num('l-opt', 'Satın alma opsiyonu (Mn €, boş = yok)', L?.option ?? '', 0.1) +
+    sel(
+      'l-obl',
+      'Opsiyon',
+      [
+        ['0', 'İsteğe bağlı'],
+        ['1', 'Zorunlu satın alma'],
+      ],
+      L?.obligation ? '1' : '0',
+    ) +
+    sel(
+      'l-role',
+      'Forma süresi sözü',
+      T.ROLES_PROMISE.map(([k, l]) => [k, l]),
+      L?.role || 'rotation',
+    ) +
+    '</div><div class="row">' +
+    btn('loanBid', 'Kiralama teklifi gönder', p.id, 'gold') +
+    (d && !['done', 'collapsed'].includes(d.stage)
+      ? btn('withdraw', 'Görüşmeden çekil', d.id, 'ghost')
+      : '') +
+    '</div><p class="hint">Kulüp gelecek hafta yanıt verir. Genç oyuncular için kulüpler düzenli forma süresi ister; kilit oyuncular kiralık verilmez. Söz verilen süre tutulmazsa kulüp oyuncuyu geri çağırır.</p>'
   );
 };
 const tag = (text, cls = '') => '<span class="tag ' + cls + '">' + esc(text) + '</span>';
@@ -123,7 +162,7 @@ export function footballTransfers() {
             : 0;
     return n ? ' <i class="count">' + n + '</i>' : '';
   };
-  const body = { market, deals, offers, contracts, scouts, budget }[app.trTab]();
+  const body = { market, deals, offers, contracts, scouts, loans, budget }[app.trTab]();
   return (
     '<div class="page-head"><div><h1>Transfer merkezi</h1><p>Scout et, kulüple pazarlık yap, menajeri ikna et, sağlık kontrolünü geç.</p></div></div>' +
     '<div class="tabs sport-tabs">' +
@@ -203,7 +242,8 @@ function market() {
         ' · ' +
         T.interestLabel(T.interest(s, p)) +
         '</small>' +
-        (d ? stageTag(d) : scouting ? tag('Scout izliyor') : '') +
+        (d ? (d.kind === 'loan' ? tag('Kiralık') : '') + stageTag(d) : scouting ? tag('Scout izliyor') : '') +
+        (p.loanListed ? tag('Kiralık listesinde') : '') +
         '</div><strong>' +
         (k >= 40 ? stars(p.rating, ref()) : '<span class="unknown" title="Scout raporu gerekli">?</span>') +
         '</strong></button>'
@@ -434,9 +474,46 @@ function dealPanel(p, d) {
   const s = app.s;
   const w = T.windowState(s);
   let html = '';
+  const loanMode =
+    p.club !== 'Serbest' &&
+    (d && !['done', 'collapsed'].includes(d.stage) ? d.kind === 'loan' : app.dealMode === 'loan');
+  const form = (deal) => (loanMode ? loanForm(p, deal) : bidForm(p, deal));
+  const modes =
+    p.club !== 'Serbest'
+      ? segmented(
+          'dealMode',
+          'mode',
+          [
+            ['buy', 'Bonservisle al'],
+            ['loan', 'Kirala'],
+          ],
+          loanMode ? 'loan' : 'buy',
+        )
+      : '';
   if (!d || ['done', 'collapsed'].includes(d.stage))
-    html = w.open ? bidForm(p, null) : '<p class="hint">Teklif yalnızca transfer döneminde yapılabilir.</p>';
-  else if (d.stage === 'open') html = bidForm(p, d);
+    html = w.open
+      ? modes + form(null)
+      : '<p class="hint">Teklif yalnızca transfer döneminde yapılabilir.</p>';
+  else if (d.stage === 'open') html = form(d);
+  else if (d.stage === 'player')
+    html =
+      '<div class="agent"><b>Oyuncu ikna edilmeli</b><p>' +
+      esc(p.name) +
+      ' kiralık gelmek için forma süresi güvencesi istiyor. Beklenen rol: ' +
+      T.ROLES_PROMISE.find(([k]) => k === T.expectedRole(s, p))[1] +
+      '. Kalan şans: ' +
+      d.patience +
+      '.</p></div><div class="form-grid">' +
+      sel(
+        'lp-role',
+        'Rol sözü',
+        T.ROLES_PROMISE.map(([k, l]) => [k, l]),
+        d.loan.role,
+      ) +
+      '</div><div class="row">' +
+      btn('loanPlayer', 'Oyuncuya sun', d.id, 'gold') +
+      btn('withdraw', 'Görüşmeden çekil', d.id, 'ghost') +
+      '</div>';
   else if (d.stage === 'club' || d.stage === 'agent' || d.stage === 'medical')
     html =
       '<p class="waiting">' +
@@ -454,7 +531,7 @@ function dealPanel(p, d) {
       '</p></div><div class="row">' +
       btn('acceptCounter', 'Karşı teklifi kabul et', d.id, 'gold') +
       '</div><h3>ya da yeni teklif</h3>' +
-      bidForm(p, d);
+      form(d);
   else if (d.stage === 'terms')
     html =
       (d.rival
@@ -505,7 +582,11 @@ function deals() {
           '<small>' +
           esc(d.club) +
           ' · ' +
-          (d.bid?.fee ? money(d.bid.fee) : 'serbest') +
+          (d.kind === 'loan'
+            ? 'kiralık, maaşın %' + d.loan.wagePct + "'i"
+            : d.bid?.fee
+              ? money(d.bid.fee)
+              : 'serbest') +
           ' · ' +
           esc(d.history[0]?.text || '') +
           '</small></div>' +
@@ -531,6 +612,26 @@ function offers() {
             .map((o) => {
               const p = team.roster.find((x) => x.id === o.player);
               if (!p) return '';
+              if (o.kind === 'loan')
+                return (
+                  '<div class="line offer"><div><b>' +
+                  esc(o.club) +
+                  ' → ' +
+                  esc(p.name) +
+                  ' (kiralık)</b><small>' +
+                  T.loanDurationLabel(o) +
+                  ' · maaşın %' +
+                  o.wagePct +
+                  "'ini onlar öder" +
+                  (o.fee ? ' · ' + money(o.fee) + ' kiralama bedeli' : '') +
+                  (o.recall ? ' · kışın geri çağırma hakkı' : '') +
+                  ' · kulüp seviyesi ' +
+                  o.level +
+                  '</small></div><div class="row">' +
+                  btn('incoming', 'Kiraya ver', o.id + ':accept', 'gold') +
+                  btn('incoming', 'Reddet', o.id + ':reject', 'danger') +
+                  '</div></div>'
+                );
               return (
                 '<div class="line offer"><div><b>' +
                 esc(o.club) +
@@ -694,6 +795,110 @@ function scouts() {
         : '<p class="hint">Şu anda izlenen oyuncu yok.</p>'),
   );
 }
+function loans() {
+  const s = app.s,
+    team = s.teams.football;
+  const ins = team.roster.filter((p) => p.loan);
+  const outs = s.tw.loanedOut;
+  const avg = team.roster.reduce((a, p) => a + p.rating, 0) / team.roster.length;
+  // Loan candidates: young players, fringe players and anyone already on the list.
+  const listable = team.roster.filter((p) => !p.loan && (p.loanList || p.age <= 23 || p.rating < avg - 5));
+  const w = T.windowState(s);
+  return (
+    card(
+      'Kiraladığımız oyuncular',
+      ins.length
+        ? ins
+            .map(
+              (p) =>
+                '<div class="line"><div><b>' +
+                esc(p.name) +
+                '</b> ' +
+                (p.promise?.broken ? tag('Söz tutulmadı', 'bad') : '') +
+                '<small>' +
+                esc(p.loan.from) +
+                ' · ' +
+                T.loanDurationLabel(p.loan) +
+                ' · maaşın %' +
+                p.loan.wagePct +
+                "'i bizde · " +
+                (p.stats?.apps || 0) +
+                ' maç · söz: ' +
+                (T.ROLES_PROMISE.find(([k]) => k === p.promise?.role)?.[1] || '–') +
+                (p.loan.option
+                  ? ' · ' + (p.loan.obligation ? 'zorunlu alım ' : 'opsiyon ') + money(p.loan.option)
+                  : '') +
+                '</small></div>' +
+                (p.loan.option && !p.loan.obligation && w.open
+                  ? btn('loanOption', 'Opsiyonu kullan', p.id, 'gold')
+                  : '') +
+                btn('player', 'Profil', p.id, 'ghost') +
+                '</div>',
+            )
+            .join('')
+        : '<p>Kiralık oyuncu yok. Oyuncu pazarında bir oyuncu seçip "Kirala" ile teklif yapabilirsin.</p>',
+    ) +
+    card(
+      'Kiraya verdiklerimiz',
+      outs.length
+        ? outs
+            .map(
+              (e) =>
+                '<div class="line"><div><b>' +
+                esc(e.player.name) +
+                '</b><small>' +
+                esc(e.club) +
+                ' (seviye ' +
+                e.level +
+                ') · ' +
+                T.loanDurationLabel(e) +
+                ' · ' +
+                e.apps +
+                ' maç, ' +
+                e.goals +
+                ' gol' +
+                (e.apps ? ', ort. ' + (e.ratingSum / e.apps).toFixed(2) : '') +
+                ' · güç ' +
+                e.start +
+                ' → ' +
+                e.player.rating +
+                ' · maaşın %' +
+                (100 - e.wagePct) +
+                "'i bizde</small></div>" +
+                (e.recall ? btn('loanRecall', 'Geri çağır', e.player.id, 'ghost') : '') +
+                '</div>',
+            )
+            .join('')
+        : '<p>Kiraya verilmiş oyuncu yok.</p>',
+    ) +
+    card(
+      'Kiralık listesi',
+      '<p class="hint">Listeye koyduğun oyunculara transfer dönemlerinde kiralık teklifleri gelir. Gençler başka kulüpte oynayarak daha hızlı gelişir.</p>' +
+        listable
+          .sort((a, b) => a.age - b.age)
+          .map(
+            (p) =>
+              '<div class="line"><div><b>' +
+              esc(p.name) +
+              '</b><small>' +
+              posLabel(p) +
+              ' · ' +
+              p.age +
+              ' yaş · ' +
+              (p.stats?.apps || 0) +
+              ' maç</small></div>' +
+              btn(
+                'loanList',
+                p.loanList ? 'Listeden çıkar' : 'Kiralık listesine koy',
+                p.id,
+                p.loanList ? 'gold' : 'ghost',
+              ) +
+              '</div>',
+          )
+          .join(''),
+    )
+  );
+}
 function budget() {
   const s = app.s,
     b = s.tw.budget;
@@ -775,4 +980,15 @@ export function readTerms() {
 export function readRenewal() {
   const v = (id) => document.getElementById(id)?.value;
   return { wage: Number(v('r-wage')), years: Number(v('r-years')), role: v('r-role') };
+}
+export function readLoan() {
+  const v = (id) => document.getElementById(id)?.value;
+  return {
+    duration: v('l-dur'),
+    wagePct: Number(v('l-pct')),
+    fee: Number(v('l-fee')) || 0,
+    option: v('l-opt') ? Number(v('l-opt')) : null,
+    obligation: v('l-obl') === '1',
+    role: v('l-role'),
+  };
 }

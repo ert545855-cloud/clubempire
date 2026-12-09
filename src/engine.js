@@ -491,6 +491,7 @@ export function sell(s, id, player) {
     t = s.teams[id],
     p = t?.roster.find((x) => x.id === player);
   if (!p || t.roster.length <= sp.min) throw Error('Minimum kadro sınırı.');
+  if (p.loan) throw Error(p.name + ' kiralık oyuncu; satılamaz.');
   t.roster = t.roster.filter((x) => x.id !== player);
   ledger(s, p.name + ' satışı', r(p.value * 0.8));
 }
@@ -1359,6 +1360,11 @@ export const transferList = (s, id) => TR.toggleTransferList(s, id);
 export const renewContract = (s, id, terms) => TR.renewContract(s, id, terms);
 export const budgetShift = (s, dir) => TR.shiftBudget(s, dir);
 export const budgetRequest = (s) => TR.boardRequest(s, () => rnd(s));
+export const loanBid = (s, id, loan) => TR.makeLoanBid(s, id, loan);
+export const loanPlayer = (s, dealId, role) => TR.loanPlayerTerms(s, dealId, role);
+export const loanOption = (s, id) => TR.exerciseOption(s, id, ctxOf(s));
+export const loanRecall = (s, id) => TR.recallLoan(s, id, ctxOf(s));
+export const loanList = (s, id) => TR.toggleLoanList(s, id);
 export function medicalDecision(s, dealId, proceed) {
   const d = s.tw?.deals.find((x) => x.id === dealId);
   if (!d || d.stage !== 'medicalIssue') throw Error('Bekleyen sağlık kararı yok.');
