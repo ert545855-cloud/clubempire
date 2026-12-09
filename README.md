@@ -29,3 +29,28 @@ Four selectable football formations, spatial pass/interception phases with deter
 
 ## Alpha 0.8
 Adds nine new branches with abstract head-to-head series, fictional region selection, league-tier indicator and cup/play-off qualification, three-round cup simulation, preseason camps, six commercial assets, separate personal accounts/properties/network/federation election, and WebGL rain/snow/night rendering. Regions and tiers do not yet have distinct leagues or full schedules. National teams, real transfer windows, unique motorsport/individual-sport rules, real asset models and ceremonies remain future work.
+
+## Alfa 0.9 – FM tarzı futbol motoru ve yeni arayüz
+**Oynanış**
+- Her futbolcuda Football Manager tarzı 1–20 özellikler: 13 teknik, 14 zihinsel, 8 fiziksel ve 9 kalecilik özelliği; mevki uyumu, potansiyel ve tercih edilen ayak.
+- 8 diziliş, her mevki için rol ve görev (Savunma / Destek / Hücum), 12 takım talimatı (mentalite, pas stili, tempo, genişlik, hücum yönü, pres, savunma hattı, müdahale, top kazanınca/kaybedince, ofsayt taktiği, zaman geçirme) ve taktik uyumu.
+- Dakika dakika maç motoru (`src/football/match.js`): paslar, uzun toplar, çalımlar, ara pasları, ortalar, şutlar, xG, kaleci kurtarışları, kornerler, serbest vuruşlar, penaltılar, ofsaytlar, kartlar, sakatlıklar, yorgunluk, ev sahibi avantajı, moral, hava durumu, oyuncu reytingleri ve maçın oyuncusu.
+- Rakip teknik direktör yapay zekâsı (mentalite ve oyuncu değişiklikleri), devre arası takım konuşması ve yardımcı antrenör önerileri.
+- Hızlı sonuç ile canlı maç aynı motoru kullanır; lig sonucu her zaman motorun skorudur.
+- Haftalık antrenman gelişimi, yaş düşüşü, piyasa değeri, sezon ve kariyer istatistikleri, kırmızı kart cezası, maç sakatlıkları.
+- Ayar değerleri (`TUNE`) yüzlerce maçlık simülasyonla ayarlandı: maç başına ortalama yaklaşık 3 gol, takım başına yaklaşık 15 şut, beraberlik oranı yaklaşık %22. Kontrol testleri `test/football.test.js` içindedir.
+
+**Arayüz**
+- `src/app.js` ekranlara bölündü: `src/ui/` (yardımcılar, durum, kayıt) ve `src/screens/` (her ekran ayrı dosya).
+- Yeni ekranlar: Kadro, Oyuncu profili, Taktik tahtası, Maç günü, Maç merkezi, Maç raporu, Haftalık özet, Ayarlar.
+- Mobilde 5 sekmeli alt menü ve “Daha fazla” paneli; masaüstünde gruplanmış yan menü.
+- Tarayıcı `confirm/alert` pencereleri yerine uygulama içi onay pencereleri ve bildirim balonları (`aria-live`).
+- Açık/koyu tema, yazı boyutu, maç hızı ayarları.
+- 3 kayıt yuvası, her hafta öncesi otomatik yedek ve “geçen haftaya dön”.
+- PWA: `manifest.webmanifest` ve çevrimdışı çalışma için `sw.js`.
+
+**Geliştirme**
+- `npm run format` (Prettier), CI'da format ve sözdizimi kontrolü; mobil duman testi yeni ekranları dolaşır.
+
+**Henüz yok**
+- İngilizce dil seçeneği, futbol dışı branşlarda FM seviyesinde motor, transfer dönemleri ve AI kulüpler arası transferler, milli takımlar, bulut kayıt.

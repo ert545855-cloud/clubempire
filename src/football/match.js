@@ -21,7 +21,16 @@ import { phasePlay } from '../tactics.js';
 import { tacticalShot } from '../physics.js';
 
 /** Engine tuning knobs (exported so calibration tests can verify realism). */
-export const TUNE = { contest: 0.007, edge: 0.02, finish: 0.018, pressure: 0.005, actions: 11, advance: 0.07, shot: 0.65, xg: 0.8 };
+export const TUNE = {
+  contest: 0.007,
+  edge: 0.02,
+  finish: 0.018,
+  pressure: 0.005,
+  actions: 11,
+  advance: 0.07,
+  shot: 0.65,
+  xg: 0.8,
+};
 const rnd = (m) => {
   m.seed = (Math.imul(m.seed, 1664525) + 1013904223) >>> 0;
   return m.seed / 4294967296;
@@ -113,7 +122,23 @@ function snapshot(p, slot, status) {
     rt: 6.3,
     yellow: 0,
     injured: false,
-    st: { min: 0, goals: 0, assists: 0, shots: 0, onTarget: 0, xg: 0, passes: 0, passAtt: 0, keyPasses: 0, dribbles: 0, tackles: 0, interceptions: 0, fouls: 0, saves: 0, offsides: 0 },
+    st: {
+      min: 0,
+      goals: 0,
+      assists: 0,
+      shots: 0,
+      onTarget: 0,
+      xg: 0,
+      passes: 0,
+      passAtt: 0,
+      keyPasses: 0,
+      dribbles: 0,
+      tackles: 0,
+      interceptions: 0,
+      fouls: 0,
+      saves: 0,
+      offsides: 0,
+    },
   };
 }
 
@@ -122,7 +147,9 @@ function buildTeam(t, home) {
   const tactic = validateTactic(structuredClone(t.tactic), roster);
   const xi = new Set(tactic.slots.map((s) => s.player));
   const byId = new Map(roster.map((p) => [p.id, p]));
-  const players = tactic.slots.filter((s) => byId.has(s.player)).map((s) => snapshot(byId.get(s.player), s, 'pitch'));
+  const players = tactic.slots
+    .filter((s) => byId.has(s.player))
+    .map((s) => snapshot(byId.get(s.player), s, 'pitch'));
   const bench = roster
     .filter((p) => !xi.has(p.id) && !p.injury && !p.suspended)
     .sort((a, b) => b.rating - a.rating)
@@ -144,8 +171,23 @@ function buildTeam(t, home) {
 }
 
 const emptyStats = () => ({
-  shots: 0, onTarget: 0, xg: 0, passes: 0, passAtt: 0, possession: 0, tackles: 0, interceptions: 0,
-  fouls: 0, corners: 0, offsides: 0, yellow: 0, red: 0, saves: 0, bigChances: 0, dribbles: 0, crosses: 0,
+  shots: 0,
+  onTarget: 0,
+  xg: 0,
+  passes: 0,
+  passAtt: 0,
+  possession: 0,
+  tackles: 0,
+  interceptions: 0,
+  fouls: 0,
+  corners: 0,
+  offsides: 0,
+  yellow: 0,
+  red: 0,
+  saves: 0,
+  bigChances: 0,
+  dribbles: 0,
+  crosses: 0,
 });
 
 /**
@@ -182,7 +224,11 @@ export function createMatch({ teams, home = 0, seed = 1, weather = 'clear' }) {
 export const onPitch = (t) => t.players.filter((p) => p.status === 'pitch');
 const gkOf = (t) => onPitch(t).find((p) => p.pos === 'GK') || onPitch(t)[0];
 const label = (m) =>
-  m.clock > 90 ? '90+' + (m.clock - 90) : m.half === 1 && m.clock > 45 ? '45+' + (m.clock - 45) : String(m.clock);
+  m.clock > 90
+    ? '90+' + (m.clock - 90)
+    : m.half === 1 && m.clock > 45
+      ? '45+' + (m.clock - 45)
+      : String(m.clock);
 
 function teamEdge(m, side) {
   const t = m.teams[side],
@@ -218,7 +264,7 @@ function chooseCarrier(m, side, zone, lane, exclude) {
     const g = group(p.pos),
       r = roleFor(p.pos, p.role).mods;
     let w = ATTACK_ZONE[g][zone] * laneWeight(p, lane, t.ins.width) * (zone >= 2 ? dutyMod(p, 'attack') : 1);
-    if (zone >= 2) w *= 0.6 + 0.4 * ((r.shoot || 1) + (r.create || 1) + (r.dribble || 1)) / 3;
+    if (zone >= 2) w *= 0.6 + (0.4 * ((r.shoot || 1) + (r.create || 1) + (r.dribble || 1))) / 3;
     if (zone <= 1) w *= r.build || 1;
     return w * (0.7 + (p.attrs.offTheBall || 8) / 40);
   });
@@ -284,12 +330,19 @@ function aiTactics(m, t, kickoff = false) {
     t.ins.timeWasting = 'on';
   }
   if (prev !== t.ins.mentality)
-    event(m, side, 'tactic', t.name + (MENTALITY_VALUE[t.ins.mentality] > MENTALITY_VALUE[prev] ? ' risk alıp öne çıkıyor.' : ' skoru korumaya çekildi.'));
+    event(
+      m,
+      side,
+      'tactic',
+      t.name +
+        (MENTALITY_VALUE[t.ins.mentality] > MENTALITY_VALUE[prev]
+          ? ' risk alıp öne çıkıyor.'
+          : ' skoru korumaya çekildi.'),
+    );
 }
 function aiSubs(m, t) {
   const side = m.teams.indexOf(t);
-  for (const p of onPitch(t))
-    if (p.injured) autoSub(m, side, p, true);
+  for (const p of onPitch(t)) if (p.injured) autoSub(m, side, p, true);
   if (!t.ai || t.subs >= 5 || ![60, 70, 78, 85].includes(m.clock)) return;
   const tired = onPitch(t)
     .filter((p) => p.pos !== 'GK' && (p.cond < 72 || p.rt < 6.1 || (p.yellow && p.attrs.aggression > 13)))
@@ -315,10 +368,16 @@ function doSub(m, side, out, inc, injury = false) {
   inc.fam = familiarity({ positions: inc.positions }, out.pos);
   out.status = 'off';
   t.subs++;
-  event(m, side, 'sub', t.name + ': ' + inc.name + ' oyuna girdi, ' + out.name + ' çıktı' + (injury ? ' (sakatlık).' : '.'), {
-    in: inc.id,
-    out: out.id,
-  });
+  event(
+    m,
+    side,
+    'sub',
+    t.name + ': ' + inc.name + ' oyuna girdi, ' + out.name + ' çıktı' + (injury ? ' (sakatlık).' : '.'),
+    {
+      in: inc.id,
+      out: out.id,
+    },
+  );
 }
 
 // ---- action resolution --------------------------------------------------------------------------
@@ -346,7 +405,15 @@ function turnover(m, side, zone, reason, defender) {
     (stretched || rnd(m) < 0.25)
       ? 2
       : 0;
-  m.ball = { team: opp, zone: newZone, lane: 2 - m.ball.lane, carrier: defender?.id || null, passer: null, counter, setup: null };
+  m.ball = {
+    team: opp,
+    zone: newZone,
+    lane: 2 - m.ball.lane,
+    carrier: defender?.id || null,
+    passer: null,
+    counter,
+    setup: null,
+  };
 }
 
 function contest(m, side, A, D, base, lo = 0.03, hi = 0.97) {
@@ -361,7 +428,16 @@ function shoot(m, side, shooter, kind, quality = 0) {
     zone = m.ball.zone,
     lane = m.ball.lane;
   const gk = gkOf(opp);
-  const keys = kind === 'long' ? K.longShot : kind === 'freekick' ? K.freeKick : kind === 'penalty' ? K.penalty : kind === 'header' ? ['heading', 'composure', 'jumping'] : K.finish;
+  const keys =
+    kind === 'long'
+      ? K.longShot
+      : kind === 'freekick'
+        ? K.freeKick
+        : kind === 'penalty'
+          ? K.penalty
+          : kind === 'header'
+            ? ['heading', 'composure', 'jumping']
+            : K.finish;
   const shotSkill = skill(shooter, keys);
   let xg;
   if (kind === 'penalty') xg = 0.78;
@@ -369,10 +445,16 @@ function shoot(m, side, shooter, kind, quality = 0) {
   else if (kind === 'long') xg = 0.028 + (shooter.attrs.longShots - 10) * 0.002;
   else if (kind === 'header') xg = 0.065 + quality;
   else if (kind === 'oneOnOne') xg = 0.36 + quality;
-  else xg = (lane === 1 ? 0.105 : 0.065) + quality + (t.ins.passing === 'short' ? 0.02 : 0) + (t.ins.tempo === 'low' ? 0.01 : 0);
+  else
+    xg =
+      (lane === 1 ? 0.105 : 0.065) +
+      quality +
+      (t.ins.passing === 'short' ? 0.02 : 0) +
+      (t.ins.tempo === 'low' ? 0.01 : 0);
   if (kind !== 'penalty' && kind !== 'freekick') {
     const blocker = chooseDefender(m, 1 - side, Math.max(zone, 2), lane, K.block);
-    const pressure = (skill(blocker, K.block) - skill(shooter, ['offTheBall', 'composure', 'anticipation'])) * TUNE.pressure;
+    const pressure =
+      (skill(blocker, K.block) - skill(shooter, ['offTheBall', 'composure', 'anticipation'])) * TUNE.pressure;
     xg = xg - pressure;
   }
   xg = clamp(xg * (kind === 'penalty' ? 1 : TUNE.xg), 0.01, 0.9);
@@ -404,9 +486,18 @@ function shoot(m, side, shooter, kind, quality = 0) {
     long: 'uzaktan',
     freekick: 'serbest vuruştan',
     penalty: 'penaltıdan',
-    oneOnOne: 'kaleciyle karşı karşıya',
+    oneOnOne: 'kaleciyle karşı karşıya kalınca',
     open: 'ceza sahasından',
     cutback: 'geri pasa vurarak',
+  }[kind];
+  const goalLine = {
+    header: ' kafayla ağları buldu',
+    long: ' ceza sahası dışından müthiş bir vuruşla ağları sarstı',
+    freekick: ' serbest vuruşu doğrudan ağlara gönderdi',
+    penalty: ' penaltıyı gole çevirdi',
+    oneOnOne: ' kaleciyle karşı karşıya kaldı ve affetmedi',
+    open: ' ceza sahasından ağları sarstı',
+    cutback: ' geri pası tek vuruşla ağlara gönderdi',
   }[kind];
   if (outcome === 'goal') {
     m.score[side]++;
@@ -424,7 +515,12 @@ function shoot(m, side, shooter, kind, quality = 0) {
       m,
       side,
       'goal',
-      'GOL! ' + shooter.name + ' ' + how + ' ağları buldu' + (passer && kind !== 'penalty' ? ' (asist: ' + passer.name + ')' : '') + '. ' + teamScore(m),
+      'GOL! ' +
+        shooter.name +
+        goalLine +
+        (passer && kind !== 'penalty' ? ' (asist: ' + passer.name + ')' : '') +
+        '. ' +
+        teamScore(m),
       { player: shooter.id, assist: passer?.id || null, xg: Math.round(xg * 100) / 100, kind },
     );
     m.lastShot = { side, outcome, xg };
@@ -455,12 +551,23 @@ function shoot(m, side, shooter, kind, quality = 0) {
         { player: shooter.id, xg: Math.round(xg * 100) / 100 },
       );
     if (rnd(m) < 0.3) return corner(m, side);
-    m.ball = { team: 1 - side, zone: 0, lane: 1, carrier: gk?.id || null, passer: null, counter: 0, setup: null };
+    m.ball = {
+      team: 1 - side,
+      zone: 0,
+      lane: 1,
+      carrier: gk?.id || null,
+      passer: null,
+      counter: 0,
+      setup: null,
+    };
     return;
   }
   if (xg >= 0.3) {
     rate(shooter, -0.25);
-    event(m, side, 'miss', shooter.name + ' ' + how + ' büyük fırsatı kaçırdı!', { player: shooter.id, xg: Math.round(xg * 100) / 100 });
+    event(m, side, 'miss', shooter.name + ' ' + how + ' büyük fırsatı kaçırdı!', {
+      player: shooter.id,
+      xg: Math.round(xg * 100) / 100,
+    });
   } else rate(shooter, -0.02);
   if (outcome === 'blocked') {
     const r2 = rnd(m);
@@ -470,27 +577,61 @@ function shoot(m, side, shooter, kind, quality = 0) {
       return;
     }
   }
-  m.ball = { team: 1 - side, zone: 0, lane: 1, carrier: gk?.id || null, passer: null, counter: 0, setup: null };
+  m.ball = {
+    team: 1 - side,
+    zone: 0,
+    lane: 1,
+    carrier: gk?.id || null,
+    passer: null,
+    counter: 0,
+    setup: null,
+  };
 }
 function teamScore(m) {
   return m.teams[0].name + ' ' + m.score[0] + '–' + m.score[1] + ' ' + m.teams[1].name;
 }
 function corner(m, side) {
   m.stats[side].corners++;
-  m.ball = { team: side, zone: 3, lane: rnd(m) < 0.5 ? 0 : 2, carrier: null, passer: null, counter: 0, setup: 'corner' };
+  m.ball = {
+    team: side,
+    zone: 3,
+    lane: rnd(m) < 0.5 ? 0 : 2,
+    carrier: null,
+    passer: null,
+    counter: 0,
+    setup: 'corner',
+  };
 }
 function aerial(m, side, deliverer, deliverKeys, base, kindQuality) {
   const opp = 1 - side;
   const delivery = contest(m, side, skill(deliverer, deliverKeys), 10, base, 0.1, 0.8);
   if (rnd(m) > delivery) return false;
-  const target = pick(m, onPitch(m.teams[side]).filter((p) => p.id !== deliverer.id && p.pos !== 'GK'), (p) =>
-    (group(p.pos) === 'st' ? 2.2 : group(p.pos) === 'def' && m.ball.setup === 'corner' ? 1.4 : group(p.pos) === 'att' ? 1.1 : 0.5) *
-    (p.attrs.heading + p.attrs.jumping) * (roleFor(p.pos, p.role).mods.aerial || 1),
+  const target = pick(
+    m,
+    onPitch(m.teams[side]).filter((p) => p.id !== deliverer.id && p.pos !== 'GK'),
+    (p) =>
+      (group(p.pos) === 'st'
+        ? 2.2
+        : group(p.pos) === 'def' && m.ball.setup === 'corner'
+          ? 1.4
+          : group(p.pos) === 'att'
+            ? 1.1
+            : 0.5) *
+      (p.attrs.heading + p.attrs.jumping) *
+      (roleFor(p.pos, p.role).mods.aerial || 1),
   );
   const marker = chooseDefender(m, opp, 3, 1, K.airDef);
   const gk = gkOf(m.teams[opp]);
   const claim = gk ? skill(gk, K.claim) : 6;
-  const win = contest(m, side, skill(target, K.aerial), skill(marker, K.airDef) * 0.7 + claim * 0.3, 0.29, 0.08, 0.65);
+  const win = contest(
+    m,
+    side,
+    skill(target, K.aerial),
+    skill(marker, K.airDef) * 0.7 + claim * 0.3,
+    0.29,
+    0.08,
+    0.65,
+  );
   if (rnd(m) < win) {
     m.ball.passer = deliverer.id;
     shoot(m, side, target, 'header', kindQuality);
@@ -506,7 +647,11 @@ function foul(m, side, victim, offender, zone) {
   offender.st.fouls++;
   rate(offender, -0.04);
   const harsh = t.ins.tackling === 'hard' ? 0.06 : t.ins.tackling === 'stayOn' ? -0.04 : 0;
-  const cardP = 0.07 + offender.attrs.aggression * 0.0065 + harsh + (m.clock > 75 && t.ins.timeWasting === 'on' ? 0.04 : 0);
+  const cardP =
+    0.07 +
+    offender.attrs.aggression * 0.0065 +
+    harsh +
+    (m.clock > 75 && t.ins.timeWasting === 'on' ? 0.04 : 0);
   const booked = offender.yellow ? 0.45 : 1;
   if (rnd(m) < 0.0018 + harsh * 0.02) sendOff(m, 1 - side, offender, 'doğrudan kırmızı kart');
   else if (rnd(m) < cardP * booked) {
@@ -521,13 +666,23 @@ function foul(m, side, victim, offender, zone) {
     event(m, side, 'injury', victim.name + ' sert müdahale sonrası sakatlandı.', { player: victim.id });
   }
   if (zone === 3 && rnd(m) < 0.22) {
-    const taker = onPitch(m.teams[side]).reduce((a, b) => (skill(b, K.penalty) > skill(a, K.penalty) ? b : a));
-    event(m, side, 'penalty', 'Penaltı! ' + offender.name + ', ' + victim.name + "'ı ceza sahasında düşürdü.", { player: victim.id });
+    const taker = onPitch(m.teams[side]).reduce((a, b) =>
+      skill(b, K.penalty) > skill(a, K.penalty) ? b : a,
+    );
+    event(
+      m,
+      side,
+      'penalty',
+      'Penaltı! ' + victim.name + ' ceza sahasında düşürüldü, faul ' + offender.name + ' tarafından.',
+      { player: victim.id },
+    );
     m.ball.passer = null;
     return shoot(m, side, taker, 'penalty');
   }
   if (zone >= 2 && m.ball.lane === 1 && rnd(m) < 0.22) {
-    const taker = onPitch(m.teams[side]).reduce((a, b) => (skill(b, K.freeKick) > skill(a, K.freeKick) ? b : a));
+    const taker = onPitch(m.teams[side]).reduce((a, b) =>
+      skill(b, K.freeKick) > skill(a, K.freeKick) ? b : a,
+    );
     m.ball.passer = null;
     return shoot(m, side, taker, 'freekick');
   }
@@ -541,11 +696,19 @@ function sendOff(m, side, p, why) {
   p.status = 'sent';
   m.stats[side].red++;
   rate(p, -1.5);
-  event(m, side, 'red', p.name + ' ' + why + ' gördü! ' + m.teams[side].name + ' ' + onPitch(m.teams[side]).length + ' kişi.', { player: p.id });
+  event(
+    m,
+    side,
+    'red',
+    p.name + ' ' + why + ' gördü! ' + m.teams[side].name + ' ' + onPitch(m.teams[side]).length + ' kişi.',
+    { player: p.id },
+  );
   if (p.pos === 'GK') {
     const t = m.teams[side];
     const benchGk = t.players.find((x) => x.status === 'bench' && x.positions?.GK);
-    const victim = onPitch(t).filter((x) => x.pos !== 'GK').sort((a, b) => a.rt - b.rt)[0];
+    const victim = onPitch(t)
+      .filter((x) => x.pos !== 'GK')
+      .sort((a, b) => a.rt - b.rt)[0];
     if (benchGk && victim && t.subs < 5) doSub(m, side, victim, benchGk);
     else if (victim) {
       victim.pos = 'GK';
@@ -567,7 +730,14 @@ function action(m) {
   // Set pieces
   if (m.ball.setup === 'corner' || m.ball.setup === 'freekick') {
     const taker = onPitch(t).reduce((a, b) => (skill(b, K.corner) > skill(a, K.corner) ? b : a));
-    const res = aerial(m, side, taker, m.ball.setup === 'corner' ? K.corner : K.freeKick, 0.62, m.ball.setup === 'corner' ? 0 : 0.01);
+    const res = aerial(
+      m,
+      side,
+      taker,
+      m.ball.setup === 'corner' ? K.corner : K.freeKick,
+      0.62,
+      m.ball.setup === 'corner' ? 0 : 0.01,
+    );
     if (res === null) {
       if (rnd(m) < 0.12) return corner(m, side);
       return turnover(m, side, 3, 'clear', null);
@@ -585,7 +755,13 @@ function action(m) {
   if (rnd(m) < 0.3) {
     const lanes = [0, 1, 2];
     m.ball.lane = pick(m, lanes, (l) =>
-      (focus === 'left' && l === 0) || (focus === 'right' && l === 2) || (focus === 'center' && l === 1) ? 2 : ins.width === 'wide' && l !== 1 ? 1.4 : ins.width === 'narrow' && l === 1 ? 1.5 : 1,
+      (focus === 'left' && l === 0) || (focus === 'right' && l === 2) || (focus === 'center' && l === 1)
+        ? 2
+        : ins.width === 'wide' && l !== 1
+          ? 1.4
+          : ins.width === 'narrow' && l === 1
+            ? 1.5
+            : 1,
     );
   }
   const lane = m.ball.lane,
@@ -595,22 +771,36 @@ function action(m) {
   const deep = opp.ins.line === 'deep',
     high = opp.ins.line === 'high';
   let options;
-  if (zone === 0) options = { pass: 0.76 - passStyle * 0.12, long: 0.16 + passStyle * 0.14, dribble: 0.06 * (mods.dribble || 1) };
+  if (zone === 0)
+    options = {
+      pass: 0.76 - passStyle * 0.12,
+      long: 0.16 + passStyle * 0.14,
+      dribble: 0.06 * (mods.dribble || 1),
+    };
   else if (zone === 1)
     options = {
       pass: 0.56 - passStyle * 0.1,
       long: 0.1 + passStyle * 0.08,
       dribble: 0.12 * (mods.dribble || 1),
-      through: (0.07 + (carrier.attrs.vision - 10) * 0.006) * (mods.create || 1) * (high ? 1.3 : deep ? 0.7 : 1) + counterBoost * 0.12,
+      through:
+        (0.07 + (carrier.attrs.vision - 10) * 0.006) * (mods.create || 1) * (high ? 1.3 : deep ? 0.7 : 1) +
+        counterBoost * 0.12,
       longShot: 0.004,
     };
   else if (zone === 2)
     options = {
       pass: 0.34 - mv * 0.03,
       dribble: 0.16 * (mods.dribble || 1) + counterBoost * 0.05,
-      through: (0.07 + (carrier.attrs.vision - 10) * 0.005) * (mods.create || 1) * (high ? 1.35 : deep ? 0.65 : 1) + counterBoost * 0.12,
-      cross: (wide ? 0.12 : 0.015) * (mods.cross || 1) * (ins.width === 'wide' ? 1.3 : ins.width === 'narrow' ? 0.7 : 1) * (deep ? 1.2 : 1),
-      longShot: (0.012 + (carrier.attrs.longShots - 10) * 0.002 + mv * 0.003) * (mods.shoot || 1) * (deep ? 1.3 : 1),
+      through:
+        (0.07 + (carrier.attrs.vision - 10) * 0.005) * (mods.create || 1) * (high ? 1.35 : deep ? 0.65 : 1) +
+        counterBoost * 0.12,
+      cross:
+        (wide ? 0.12 : 0.015) *
+        (mods.cross || 1) *
+        (ins.width === 'wide' ? 1.3 : ins.width === 'narrow' ? 0.7 : 1) *
+        (deep ? 1.2 : 1),
+      longShot:
+        (0.012 + (carrier.attrs.longShots - 10) * 0.002 + mv * 0.003) * (mods.shoot || 1) * (deep ? 1.3 : 1),
     };
   else
     options = {
@@ -625,19 +815,48 @@ function action(m) {
   const kind = pick(m, kinds, (k) => options[k]);
   const press = opp.ins.press === 'high' ? 1 : opp.ins.press === 'low' ? -1 : 0;
   const weather = m.weather === 'rain' ? -0.02 : m.weather === 'snow' ? -0.04 : 0;
-  const dUnit = unitDefence(m, 1 - side, zone) - (counterBoost ? 1.6 : 0) + (MENTALITY_VALUE[opp.ins.mentality] || 0) * -0.25;
+  const dUnit =
+    unitDefence(m, 1 - side, zone) -
+    (counterBoost ? 1.6 : 0) +
+    (MENTALITY_VALUE[opp.ins.mentality] || 0) * -0.25;
 
   if (kind === 'pass') {
     const def = chooseDefender(m, 1 - side, zone, lane, K.intercept);
-    const base = (zone === 3 ? 0.76 : zone === 2 ? 0.85 : zone === 1 ? 0.915 : 0.945) - (zone <= 1 ? press * 0.03 : 0) + (ins.passing === 'short' ? 0.025 : 0) + (tempo < 0 ? 0.015 : 0) - (zone >= 1 && opp.ins.line === 'high' ? 0.02 : 0) + weather - mv * 0.012;
-    const p = contest(m, side, skill(carrier, K.pass), dUnit * 0.5 + skill(def, K.intercept) * 0.5, base, 0.35, 0.97);
+    const base =
+      (zone === 3 ? 0.76 : zone === 2 ? 0.85 : zone === 1 ? 0.915 : 0.945) -
+      (zone <= 1 ? press * 0.03 : 0) +
+      (ins.passing === 'short' ? 0.025 : 0) +
+      (tempo < 0 ? 0.015 : 0) -
+      (zone >= 1 && opp.ins.line === 'high' ? 0.02 : 0) +
+      weather -
+      mv * 0.012;
+    const p = contest(
+      m,
+      side,
+      skill(carrier, K.pass),
+      dUnit * 0.5 + skill(def, K.intercept) * 0.5,
+      base,
+      0.35,
+      0.97,
+    );
     st.passAtt++;
     carrier.st.passAtt++;
     if (rnd(m) < p) {
       st.passes++;
       carrier.st.passes++;
       if (zone >= 2) rate(carrier, 0.003);
-      const adv = clamp(TUNE.advance + mv * 0.02 + tempo * 0.035 + (carrier.attrs.vision - 10) * 0.008 + (press > 0 && zone <= 1 ? 0.05 : 0) + counterBoost * 0.18 - (zone === 2 ? 0.06 : 0) + (ins.passing === 'short' && zone === 2 ? 0.03 : 0), 0.04, 0.6);
+      const adv = clamp(
+        TUNE.advance +
+          mv * 0.02 +
+          tempo * 0.035 +
+          (carrier.attrs.vision - 10) * 0.008 +
+          (press > 0 && zone <= 1 ? 0.05 : 0) +
+          counterBoost * 0.18 -
+          (zone === 2 ? 0.06 : 0) +
+          (ins.passing === 'short' && zone === 2 ? 0.03 : 0),
+        0.04,
+        0.6,
+      );
       const next = chooseCarrier(m, side, zone === 3 ? 3 : rnd(m) < adv ? zone + 1 : zone, lane, carrier.id);
       if (zone < 3 && rnd(m) < adv) m.ball.zone = zone + 1;
       else if (zone === 2 && rnd(m) < 0.14 - mv * 0.02) m.ball.zone = 1; // recycle possession
@@ -661,13 +880,26 @@ function action(m) {
     const target = chooseCarrier(m, side, Math.min(zone + 2, 2), lane, carrier.id);
     const def = chooseDefender(m, 1 - side, 2, lane, K.airDef);
     const deliver = skill(carrier, K.long);
-    const p = contest(m, side, (deliver + skill(target, ['heading', 'strength', 'firstTouch', 'jumping'])) / 2, skill(def, K.airDef), 0.47 + weather, 0.15, 0.85);
+    const p = contest(
+      m,
+      side,
+      (deliver + skill(target, ['heading', 'strength', 'firstTouch', 'jumping'])) / 2,
+      skill(def, K.airDef),
+      0.47 + weather,
+      0.15,
+      0.85,
+    );
     st.passAtt++;
     carrier.st.passAtt++;
     if (rnd(m) < p) {
       st.passes++;
       carrier.st.passes++;
-      m.ball = { ...m.ball, zone: Math.min(zone + (zone === 0 ? 2 : 1), 3), carrier: target.id, passer: carrier.id };
+      m.ball = {
+        ...m.ball,
+        zone: Math.min(zone + (zone === 0 ? 2 : 1), 3),
+        carrier: target.id,
+        passer: carrier.id,
+      };
       return;
     }
     rate(def, 0.04);
@@ -676,7 +908,15 @@ function action(m) {
   }
   if (kind === 'dribble') {
     const def = chooseDefender(m, 1 - side, zone, lane, K.tackle);
-    const p = contest(m, side, skill(carrier, K.dribble), dUnit * 0.4 + skill(def, K.tackle) * 0.6, 0.5 + weather, 0.15, 0.85);
+    const p = contest(
+      m,
+      side,
+      skill(carrier, K.dribble),
+      dUnit * 0.4 + skill(def, K.tackle) * 0.6,
+      0.5 + weather,
+      0.15,
+      0.85,
+    );
     if (rnd(m) < p) {
       st.dribbles++;
       carrier.st.dribbles++;
@@ -686,7 +926,10 @@ function action(m) {
       if (zone === 3 && rnd(m) < 0.35) return shoot(m, side, carrier, 'open', 0.04);
       return;
     }
-    const foulP = 0.17 + def.attrs.aggression * 0.008 + (opp.ins.tackling === 'hard' ? 0.06 : opp.ins.tackling === 'stayOn' ? -0.06 : 0);
+    const foulP =
+      0.17 +
+      def.attrs.aggression * 0.008 +
+      (opp.ins.tackling === 'hard' ? 0.06 : opp.ins.tackling === 'stayOn' ? -0.06 : 0);
     if (rnd(m) < foulP) return foul(m, side, carrier, def, zone);
     rate(carrier, -0.03);
     def.st.tackles++;
@@ -697,7 +940,14 @@ function action(m) {
   if (kind === 'through') {
     const runner = chooseCarrier(m, side, 3, lane, carrier.id);
     const def = chooseDefender(m, 1 - side, 3, lane, K.track);
-    const offsideP = clamp(0.09 + (opp.ins.offsideTrap === 'on' ? 0.09 : 0) + (high ? 0.04 : 0) - (runner.attrs.anticipation - 10) * 0.006, 0.02, 0.3);
+    const offsideP = clamp(
+      0.09 +
+        (opp.ins.offsideTrap === 'on' ? 0.09 : 0) +
+        (high ? 0.04 : 0) -
+        (runner.attrs.anticipation - 10) * 0.006,
+      0.02,
+      0.3,
+    );
     st.passAtt++;
     carrier.st.passAtt++;
     if (rnd(m) < offsideP) {
@@ -705,7 +955,15 @@ function action(m) {
       runner.st.offsides++;
       return turnover(m, side, zone, 'dead', null);
     }
-    const p = contest(m, side, (skill(carrier, K.through) + skill(runner, K.run)) / 2, dUnit * 0.4 + skill(def, K.track) * 0.6, 0.1 + (high ? 0.05 : deep ? -0.04 : 0) + counterBoost * 0.1, 0.03, 0.35);
+    const p = contest(
+      m,
+      side,
+      (skill(carrier, K.through) + skill(runner, K.run)) / 2,
+      dUnit * 0.4 + skill(def, K.track) * 0.6,
+      0.1 + (high ? 0.05 : deep ? -0.04 : 0) + counterBoost * 0.1,
+      0.03,
+      0.35,
+    );
     if (rnd(m) < p) {
       st.passes++;
       carrier.st.passes++;
@@ -753,7 +1011,10 @@ function fatigue(m) {
     const press = t.ins.press === 'high' ? 0.06 : t.ins.press === 'low' ? -0.04 : 0,
       tempo = t.ins.tempo === 'high' ? 0.04 : t.ins.tempo === 'low' ? -0.03 : 0;
     for (const p of onPitch(t)) {
-      const load = (p.pos === 'GK' ? 0.05 : 0.3 + press + tempo) * (1.4 - p.attrs.stamina / 25) * (p.role === 'bwm' || p.role === 'pf' || p.role === 'cwb' ? 1.12 : 1);
+      const load =
+        (p.pos === 'GK' ? 0.05 : 0.3 + press + tempo) *
+        (1.4 - p.attrs.stamina / 25) *
+        (p.role === 'bwm' || p.role === 'pf' || p.role === 'cwb' ? 1.12 : 1);
       p.cond = clamp(p.cond - load, 25, 100);
       p.st.min++;
       if (rnd(m) < 0.00003 * (1 + (100 - p.cond) / 25)) {
@@ -770,7 +1031,8 @@ function minute(m) {
   let n = budget;
   while (n-- > 0) {
     const holder = m.teams[m.ball.team];
-    if (holder.ins.timeWasting === 'on' && m.score[m.ball.team] > m.score[1 - m.ball.team] && rnd(m) < 0.25) n--;
+    if (holder.ins.timeWasting === 'on' && m.score[m.ball.team] > m.score[1 - m.ball.team] && rnd(m) < 0.25)
+      n--;
     action(m);
     if (m.score.reduce((a, b) => a + b, 0) !== (m._goals || 0)) {
       m._goals = m.score[0] + m.score[1];
@@ -784,7 +1046,7 @@ function minute(m) {
   }
   const s0 = m.stats[0].possession,
     s1 = m.stats[1].possession;
-  m.momentum.push(Math.round(((m.ball.team === 0 ? 1 : -1) * 30 + ((s0 - s1) / Math.max(1, s0 + s1)) * 40)));
+  m.momentum.push(Math.round((m.ball.team === 0 ? 1 : -1) * 30 + ((s0 - s1) / Math.max(1, s0 + s1)) * 40));
   if (m.momentum.length > 40) m.momentum.shift();
 }
 
@@ -801,7 +1063,15 @@ function halfTime(m) {
       teamTalk(m, side, diff < 0 ? 'demand' : diff > 0 ? 'calm' : 'encourage', true);
     }
   }
-  m.ball = { team: m.home === 0 ? 1 : 0, zone: 1, lane: 1, carrier: null, passer: null, counter: 0, setup: null };
+  m.ball = {
+    team: m.home === 0 ? 1 : 0,
+    zone: 1,
+    lane: 1,
+    carrier: null,
+    passer: null,
+    counter: 0,
+    setup: null,
+  };
 }
 
 function fullTime(m) {
@@ -814,14 +1084,20 @@ function fullTime(m) {
     for (const p of t.players) {
       if (p.st.min === 0) continue;
       p.rt += won ? 0.25 : lost ? -0.2 : 0;
-      if (clean && (p.pos === 'GK' || group(p.pos) === 'def') && p.st.min >= 60) p.rt += p.pos === 'GK' ? 0.5 : 0.3;
+      if (clean && (p.pos === 'GK' || group(p.pos) === 'def') && p.st.min >= 60)
+        p.rt += p.pos === 'GK' ? 0.5 : 0.3;
       p.rt = Math.round(clamp(p.rt, 3, 10) * 10) / 10;
     }
   });
   const all = m.teams.flatMap((t, side) => t.players.filter((p) => p.st.min > 0).map((p) => ({ p, side })));
   const motm = all.reduce((x, y) => (y.p.rt > x.p.rt ? y : x));
   m.motm = { id: motm.p.id, side: motm.side, name: motm.p.name, rating: motm.p.rt };
-  event(m, 0, 'full', 'Maç sona erdi: ' + teamScore(m) + '. Maçın oyuncusu: ' + motm.p.name + ' (' + motm.p.rt.toFixed(1) + ')');
+  event(
+    m,
+    0,
+    'full',
+    'Maç sona erdi: ' + teamScore(m) + '. Maçın oyuncusu: ' + motm.p.name + ' (' + motm.p.rt.toFixed(1) + ')',
+  );
   m.result = a > b ? 'W' : a < b ? 'L' : 'D';
 }
 
@@ -833,17 +1109,24 @@ function updateVisual(m, before) {
       tries = 0;
     do {
       const r = tacticalShot(shot.side, clamp(shot.xg * 1.4, 0.05, 0.95), rand);
-      if ((r.goal && shot.outcome === 'goal') || (!r.goal && shot.outcome !== 'goal') || tries > 25) path = r.path;
+      if ((r.goal && shot.outcome === 'goal') || (!r.goal && shot.outcome !== 'goal') || tries > 25)
+        path = r.path;
     } while (!path && ++tries < 30);
     m.play = { side: shot.side, goal: shot.outcome === 'goal', shot: true, serial: m.clock, path };
   } else {
     const side = m.ball.team,
-      phase = phasePlay({ side, shape: lineupShape(m.teams[side].formation), plan: MENTALITY_VALUE[m.teams[side].ins.mentality] > 0 ? 'attack' : 'balanced', random: rand });
+      phase = phasePlay({
+        side,
+        shape: lineupShape(m.teams[side].formation),
+        plan: MENTALITY_VALUE[m.teams[side].ins.mentality] > 0 ? 'attack' : 'balanced',
+        random: rand,
+      });
     m.play = { side, goal: false, shot: false, serial: m.clock, path: phase.path };
   }
   m.lastShot = null;
 }
-const lineupShape = (f) => (['4-3-3', '4-2-3-1', '3-5-2', '4-4-2', '4-1-4-1', '5-3-2', '3-4-3', '4-3-1-2'].includes(f) ? f : '4-3-3');
+const lineupShape = (f) =>
+  ['4-3-3', '4-2-3-1', '3-5-2', '4-4-2', '4-1-4-1', '5-3-2', '3-4-3', '4-3-1-2'].includes(f) ? f : '4-3-3';
 
 /** Mirrors engine state into the fields the existing UI, 3D scene and save format expect. */
 function syncLegacy(m) {
@@ -948,7 +1231,15 @@ export function teamTalk(m, side, kind, silent = false) {
   t.talkDone = true;
   t.morale = clamp(t.morale + fit * 20, 20, 100);
   if (!silent)
-    event(m, side, 'talk', 'Takım konuşması: "' + TALKS[kind] + '" — oyuncular ' + (fit > 0.2 ? 'çok olumlu tepki verdi.' : fit > 0 ? 'motive oldu.' : 'tepkili görünüyor.'));
+    event(
+      m,
+      side,
+      'talk',
+      'Takım konuşması: "' +
+        TALKS[kind] +
+        '" — oyuncular ' +
+        (fit > 0.2 ? 'çok olumlu tepki verdi.' : fit > 0 ? 'motive oldu.' : 'tepkili görünüyor.'),
+    );
 }
 
 /** Assistant manager feedback in the style of FM's touchline advice. */
@@ -959,12 +1250,24 @@ export function assistantHints(m, side = 0) {
     t = m.teams[side];
   const tired = onPitch(t).filter((p) => p.cond < 65);
   if (tired.length) tips.push(tired.map((p) => p.name).join(', ') + ' yoruldu; değişiklik düşünülebilir.');
-  if (o.xg > s.xg + 0.6) tips.push('Rakip net pozisyonlar buluyor; mentaliteyi düşürmek ya da savunma hattını geri çekmek düşünülebilir.');
-  if (s.possession > o.possession * 1.4 && s.shots < 4 && m.clock > 30) tips.push('Topa sahibiz ama şut üretemiyoruz; daha direkt pas ve hücum genişliği deneyin.');
-  if (o.crosses > 8 && o.crosses > s.crosses * 1.5) tips.push('Rakip kanatlardan çok orta açıyor; bekleri savunma görevine almak işe yarayabilir.');
-  if (s.passAtt && s.passes / s.passAtt < 0.72) tips.push('Pas isabeti düşük (%' + Math.round((s.passes / s.passAtt) * 100) + '); kısa pas ve düşük tempo topu daha iyi tutar.');
-  if (onPitch(t).some((p) => p.yellow && p.attrs.aggression > 12)) tips.push('Sarı kartlı agresif bir oyuncumuz var; ikinci sarı riskine dikkat.');
-  if (m.score[side] < m.score[1 - side] && m.clock > 60 && MENTALITY_VALUE[t.ins.mentality] < 1) tips.push('Gerideyiz; mentaliteyi Hücum seviyesine çıkarmak gerekebilir.');
+  if (o.xg > s.xg + 0.6)
+    tips.push(
+      'Rakip net pozisyonlar buluyor; mentaliteyi düşürmek ya da savunma hattını geri çekmek düşünülebilir.',
+    );
+  if (s.possession > o.possession * 1.4 && s.shots < 4 && m.clock > 30)
+    tips.push('Topa sahibiz ama şut üretemiyoruz; daha direkt pas ve hücum genişliği deneyin.');
+  if (o.crosses > 8 && o.crosses > s.crosses * 1.5)
+    tips.push('Rakip kanatlardan çok orta açıyor; bekleri savunma görevine almak işe yarayabilir.');
+  if (s.passAtt && s.passes / s.passAtt < 0.72)
+    tips.push(
+      'Pas isabeti düşük (%' +
+        Math.round((s.passes / s.passAtt) * 100) +
+        '); kısa pas ve düşük tempo topu daha iyi tutar.',
+    );
+  if (onPitch(t).some((p) => p.yellow && p.attrs.aggression > 12))
+    tips.push('Sarı kartlı agresif bir oyuncumuz var; ikinci sarı riskine dikkat.');
+  if (m.score[side] < m.score[1 - side] && m.clock > 60 && MENTALITY_VALUE[t.ins.mentality] < 1)
+    tips.push('Gerideyiz; mentaliteyi Hücum seviyesine çıkarmak gerekebilir.');
   if (!tips.length) tips.push('Plan işliyor, böyle devam.');
   return tips;
 }
@@ -976,16 +1279,39 @@ export function summary(m) {
     stats: m.stats.map((s, i) => ({
       ...s,
       xg: Math.round(s.xg * 100) / 100,
-      possessionPct: Math.round((s.possession / Math.max(1, m.stats[0].possession + m.stats[1].possession)) * 100),
+      possessionPct: Math.round(
+        (s.possession / Math.max(1, m.stats[0].possession + m.stats[1].possession)) * 100,
+      ),
       passPct: s.passAtt ? Math.round((s.passes / s.passAtt) * 100) : 0,
       side: i,
     })),
     players: m.teams.map((t) =>
       t.players
         .filter((p) => p.st.min > 0)
-        .map((p) => ({ id: p.id, name: p.name, pos: p.pos, rating: Math.round(p.rt * 10) / 10, ...p.st, xg: Math.round(p.st.xg * 100) / 100, yellow: p.yellow, red: p.status === 'sent', injured: p.injured, cond: Math.round(p.cond) })),
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          pos: p.pos,
+          rating: Math.round(p.rt * 10) / 10,
+          ...p.st,
+          xg: Math.round(p.st.xg * 100) / 100,
+          yellow: p.yellow,
+          red: p.status === 'sent',
+          injured: p.injured,
+          cond: Math.round(p.cond),
+        })),
     ),
-    goals: m.events.filter((e) => e.type === 'goal').reverse().map((e) => ({ side: e.side, minute: e.minute, player: e.player, kind: e.kind, assist: e.assist, text: e.text })),
+    goals: m.events
+      .filter((e) => e.type === 'goal')
+      .reverse()
+      .map((e) => ({
+        side: e.side,
+        minute: e.minute,
+        player: e.player,
+        kind: e.kind,
+        assist: e.assist,
+        text: e.text,
+      })),
     motm: m.motm || null,
     formations: m.teams.map((t) => t.formation),
   };

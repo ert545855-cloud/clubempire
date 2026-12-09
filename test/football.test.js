@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
-import { aiSquad, ensureFootballer, abilityAt, FORMATIONS, autoPick, familiarity } from '../src/football/model.js';
+import {
+  aiSquad,
+  ensureFootballer,
+  abilityAt,
+  FORMATIONS,
+  autoPick,
+  familiarity,
+} from '../src/football/model.js';
 import { createMatch, playToEnd, playMinutes, summary, assistantHints } from '../src/football/match.js';
 
 test('generated attributes match the requested ability', () => {

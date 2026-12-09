@@ -15,6 +15,7 @@ import {
   aiSquad,
   bestPosition,
   abilityAt,
+  fakeName,
 } from './football/model.js';
 import {
   createMatch,
@@ -30,6 +31,7 @@ import { trainWeek, applyMatch, marketValue, ensureStats } from './football/deve
 export * as FM from './football/model.js';
 export { assistantHints, TALKS, onPitch } from './football/match.js';
 export { avgRating, marketValue } from './football/development.js';
+export { summary as matchSummary } from './football/match.js';
 export const sports = [
   ['football', 'Futbol', '⚽', 11, 25, 9, 'stadium'],
   ['basketball', 'Basketbol', '🏀', 5, 15, 4, 'arena'],
@@ -112,6 +114,7 @@ function makeTeam(s, sp, q) {
   const roster = Array.from({ length: football ? 20 : sp.min + 3 }, (_, i) => {
     const p = person(s, sp.id + '-' + i, football && i >= 11 ? q - 4 : q);
     if (football) {
+      p.name = fakeName(p.id + ':' + s.seed);
       p.pos = SQUAD_TEMPLATE[i];
       ensureFootballer(p, i);
       delete p.pos;
@@ -136,6 +139,7 @@ function market(s) {
   );
 }
 function footballMarket(p) {
+  p.name = fakeName(p.id + ':' + p.rating);
   ensureFootballer(p);
   p.value = marketValue(p);
   return p;
@@ -197,15 +201,15 @@ export const strength = (t) =>
   t.tactic
     ? Math.round(xiStrength(t) + ((t.morale ?? 65) - 65) * 0.08)
     : Math.round(
-    (t.roster.reduce(
-      (a, p) => a + p.rating - (p.injury ? 12 : 0) - Math.max(0, 70 - (p.fitness ?? 90)) * 0.15,
-      0,
-    ) /
-      t.roster.length) *
-      0.85 +
-      t.coach * 0.15 +
-      ((t.morale ?? 65) - 65) * 0.08,
-  );
+        (t.roster.reduce(
+          (a, p) => a + p.rating - (p.injury ? 12 : 0) - Math.max(0, 70 - (p.fitness ?? 90)) * 0.15,
+          0,
+        ) /
+          t.roster.length) *
+          0.85 +
+          t.coach * 0.15 +
+          ((t.morale ?? 65) - 65) * 0.08,
+      );
 export const standings = (t) =>
   [...t.table].sort(
     (a, b) => b.pts - a.pts || b.f - b.a - (a.f - a.a) || b.f - a.f || a.name.localeCompare(b.name),
@@ -885,17 +889,26 @@ function recover(s, sp, t) {
     }
     if (p.attrs)
       p.fitness = clamp(
-        Math.round(p.fitness + 12 + p.attrs.naturalFitness * 0.4 + s.facilities.medical * 1.5 + (mode === 'rest' ? 6 : mode === 'intense' ? -4 : 0)),
+        Math.round(
+          p.fitness +
+            12 +
+            p.attrs.naturalFitness * 0.4 +
+            s.facilities.medical * 1.5 +
+            (mode === 'rest' ? 6 : mode === 'intense' ? -4 : 0),
+        ),
         40,
         mode === 'intense' ? 96 : 100,
       );
     else
       p.fitness = clamp(
-        p.fitness + (mode === 'rest' ? 7 : mode === 'intense' ? -5 : 1) + Math.floor(s.facilities.medical / 2),
+        p.fitness +
+          (mode === 'rest' ? 7 : mode === 'intense' ? -5 : 1) +
+          Math.floor(s.facilities.medical / 2),
         40,
         100,
       );
-    if (!p.attrs && mode === 'intense' && p.age <= 25 && rnd(s) < 0.09) p.rating = clamp(p.rating + 1, 35, 95);
+    if (!p.attrs && mode === 'intense' && p.age <= 25 && rnd(s) < 0.09)
+      p.rating = clamp(p.rating + 1, 35, 95);
     if (rnd(s) < (mode === 'intense' ? 0.018 : 0.006) * (1 - s.facilities.medical * 0.1)) {
       p.injury = rand(s, 1, 3);
       news(s, sp.name + ': ' + p.name + ' sakatlandı (' + p.injury + ' hafta).');
@@ -903,7 +916,8 @@ function recover(s, sp, t) {
   }
   if (t.tactic) {
     for (const c of trainWeek(t, { academy: s.facilities.academy }, () => rnd(s)))
-      if (c.to > c.from) t.progress = [{ ...c, season: s.season, week: s.week }, ...(t.progress || [])].slice(0, 12);
+      if (c.to > c.from)
+        t.progress = [{ ...c, season: s.season, week: s.week }, ...(t.progress || [])].slice(0, 12);
     for (const p of t.roster) if (p.attrs) p.value = marketValue(p);
   }
 }
@@ -1028,6 +1042,7 @@ export function academyGraduate(s, id) {
   const p = person(s, 'y-' + s.season + '-' + id, 45 + s.facilities.academy * 5);
   p.age = 17;
   if (id === 'football') {
+    p.name = fakeName(p.id + ':' + s.seed);
     ensureFootballer(p);
     p.potential = clamp(p.rating + 14 + s.facilities.academy * 4 + rand(s, 0, 10), p.rating, 95);
     p.value = marketValue(p);
@@ -1044,7 +1059,8 @@ export function setFormation(s, shape) {
   if (!Object.hasOwn(FORMATIONS, shape)) throw Error('Geçersiz diziliş.');
   const t = s.teams.football;
   if (!t) throw Error('Futbol branşı yok.');
-  const live = s.live && (s.live.sport || 'football') === 'football' && s.live.engine === 'fm' && !s.live.finished;
+  const live =
+    s.live && (s.live.sport || 'football') === 'football' && s.live.engine === 'fm' && !s.live.finished;
   if (live) changeFormation(s.live, 0, shape);
   else if (t.tactic && t.tactic.formation !== shape) {
     t.tactic.slots = autoPick(t.roster, shape, t.tactic.slots);
@@ -1192,14 +1208,29 @@ function opponentSquad(s, o) {
   return sq;
 }
 function footballMatch(s, t, o, home, assistant) {
-  const ours = { name: s.club, roster: t.roster, tactic: t.tactic, morale: t.morale ?? 65, ai: assistant, assistant };
+  const ours = {
+    name: s.club,
+    roster: t.roster,
+    tactic: t.tactic,
+    morale: t.morale ?? 65,
+    ai: assistant,
+    assistant,
+  };
   const m = createMatch({
     teams: [ours, opponentSquad(s, o)],
     home: home ? 0 : 1,
     seed: Math.floor(rnd(s) * 4294967296),
     weather: ['clear', 'rain', 'snow', 'night'][(s.week + s.season) % 4],
   });
-  Object.assign(m, { sport: 'football', season: s.season, week: s.week, opponent: o.name, plan: t.plan || 'balanced', substitutions: [], camera: 0 });
+  Object.assign(m, {
+    sport: 'football',
+    season: s.season,
+    week: s.week,
+    opponent: o.name,
+    plan: t.plan || 'balanced',
+    substitutions: [],
+    camera: 0,
+  });
   return m;
 }
 function quickMatch(s, t, o, home) {
@@ -1215,7 +1246,10 @@ export function setInstruction(s, key, value) {
   const t = footballTeam(s);
   if (!INSTRUCTIONS[key]?.options.some(([v]) => v === value)) throw Error('Geçersiz talimat.');
   t.tactic.instructions[key] = value;
-  if (key === 'mentality') t.plan = { veryDefensive: 'defend', defensive: 'defend', attacking: 'attack', veryAttacking: 'attack' }[value] || 'balanced';
+  if (key === 'mentality')
+    t.plan =
+      { veryDefensive: 'defend', defensive: 'defend', attacking: 'attack', veryAttacking: 'attack' }[value] ||
+      'balanced';
   if (s.live?.engine === 'fm' && !s.live.finished) matchInstructions(s.live, 0, { [key]: value });
 }
 export function setSlotPlayer(s, index, playerId) {
@@ -1258,7 +1292,10 @@ export function opponentPreview(s) {
     strength: Math.round(xi.reduce((a, p) => a + p.rating, 0) / xi.length),
     ours: xiStrength(t),
     home: fixtures(s.week).find((p) => p.includes(0))[0] === 0,
-    key: [...xi].sort((a, b) => b.rating - a.rating).slice(0, 3).map((p) => ({ name: p.name, pos: POSITIONS[bestPosition(p)].label, rating: p.rating })),
+    key: [...xi]
+      .sort((a, b) => b.rating - a.rating)
+      .slice(0, 3)
+      .map((p) => ({ name: p.name, pos: POSITIONS[bestPosition(p)].label, rating: p.rating })),
   };
 }
 export function liveTalk(s, kind) {

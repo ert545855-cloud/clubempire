@@ -5,7 +5,7 @@ rm -rf dist
 mkdir -p dist
 npm install --no-save --package-lock=false @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0
 npm run build
-cp index.html style.css dist/
+cp index.html style.css ui.css manifest.webmanifest sw.js dist/
 cp -R src assets dist/
 npx --no-install cap add android
 npx --no-install cap sync android

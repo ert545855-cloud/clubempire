@@ -64,7 +64,7 @@ h1 span {
   color: var(--gold);
 }
 aside button,
-nav button {
+.tabbar-mobile button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -76,7 +76,7 @@ nav button {
   font-weight: 700;
 }
 aside button.active,
-nav button.active {
+.tabbar-mobile button.active {
   color: var(--gold);
   background: #23344a;
 }
@@ -349,7 +349,7 @@ footer {
   color: var(--muted);
   padding: 15px;
 }
-nav {
+.tabbar-mobile {
   display: none;
 }
 .start {
@@ -482,7 +482,7 @@ select {
     font-size: 11px;
     padding: 7px 4px;
   }
-  nav {
+  .tabbar-mobile {
     display: flex;
     position: fixed;
     bottom: 0;
@@ -494,7 +494,7 @@ select {
     justify-content: space-around;
     padding: 5px 3px calc(5px + env(safe-area-inset-bottom));
   }
-  nav button {
+  .tabbar-mobile button {
     flex-direction: column;
     gap: 0;
     font-size: 10px;
@@ -1046,13 +1046,13 @@ progress {
   scroll-margin-top: 90px;
 }
 aside button.active,
-nav button.active {
+.tabbar-mobile button.active {
   background: linear-gradient(#5c4b31, #24313b);
   color: #ffe2a0;
   border: 1px solid #b7975b;
 }
 aside button,
-nav button {
+.tabbar-mobile button {
   border: 1px solid transparent;
 }
 .version {
@@ -1091,12 +1091,12 @@ nav button {
   .branch-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  nav {
+  .tabbar-mobile {
     justify-content: flex-start;
     overflow-x: auto;
     scrollbar-width: none;
   }
-  nav button {
+  .tabbar-mobile button {
     flex: 1 0 57px;
     min-height: 49px;
     justify-content: center;
@@ -1230,7 +1230,7 @@ nav button {
   min-height: 34px;
 }
 
-nav button {
+.tabbar-mobile button {
   flex-shrink: 0;
 }
 aside {

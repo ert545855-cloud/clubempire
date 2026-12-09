@@ -103,45 +103,144 @@ export const POSITIONS = {
 const W = (o) => o;
 export const POSITION_WEIGHTS = {
   GK: W({
-    reflexes: 5, handling: 4, oneOnOnes: 4, aerialReach: 3, commandOfArea: 3, positioning: 3,
-    communication: 2, kicking: 2, throwing: 1, rushingOut: 2, agility: 3, concentration: 2,
-    decisions: 2, composure: 1, anticipation: 1,
+    reflexes: 5,
+    handling: 4,
+    oneOnOnes: 4,
+    aerialReach: 3,
+    commandOfArea: 3,
+    positioning: 3,
+    communication: 2,
+    kicking: 2,
+    throwing: 1,
+    rushingOut: 2,
+    agility: 3,
+    concentration: 2,
+    decisions: 2,
+    composure: 1,
+    anticipation: 1,
   }),
   DC: W({
-    marking: 5, tackling: 5, heading: 4, positioning: 5, strength: 3, jumping: 3, anticipation: 3,
-    concentration: 3, decisions: 2, bravery: 2, pace: 2, composure: 2, passing: 1,
+    marking: 5,
+    tackling: 5,
+    heading: 4,
+    positioning: 5,
+    strength: 3,
+    jumping: 3,
+    anticipation: 3,
+    concentration: 3,
+    decisions: 2,
+    bravery: 2,
+    pace: 2,
+    composure: 2,
+    passing: 1,
   }),
   DR: W({
-    tackling: 4, marking: 3, positioning: 3, pace: 3, acceleration: 3, stamina: 3, workRate: 3,
-    crossing: 2, anticipation: 2, teamwork: 2, concentration: 2, passing: 1, dribbling: 1,
+    tackling: 4,
+    marking: 3,
+    positioning: 3,
+    pace: 3,
+    acceleration: 3,
+    stamina: 3,
+    workRate: 3,
+    crossing: 2,
+    anticipation: 2,
+    teamwork: 2,
+    concentration: 2,
+    passing: 1,
+    dribbling: 1,
   }),
   WBR: W({
-    crossing: 3, pace: 3, acceleration: 3, stamina: 4, workRate: 3, tackling: 2, dribbling: 2,
-    offTheBall: 2, teamwork: 2, marking: 1, passing: 1, technique: 1,
+    crossing: 3,
+    pace: 3,
+    acceleration: 3,
+    stamina: 4,
+    workRate: 3,
+    tackling: 2,
+    dribbling: 2,
+    offTheBall: 2,
+    teamwork: 2,
+    marking: 1,
+    passing: 1,
+    technique: 1,
   }),
   DM: W({
-    tackling: 4, positioning: 4, anticipation: 3, passing: 3, decisions: 3, teamwork: 3, workRate: 2,
-    concentration: 3, strength: 2, stamina: 2, marking: 2, composure: 1,
+    tackling: 4,
+    positioning: 4,
+    anticipation: 3,
+    passing: 3,
+    decisions: 3,
+    teamwork: 3,
+    workRate: 2,
+    concentration: 3,
+    strength: 2,
+    stamina: 2,
+    marking: 2,
+    composure: 1,
   }),
   MC: W({
-    passing: 5, vision: 3, decisions: 3, firstTouch: 3, technique: 2, teamwork: 3, workRate: 2,
-    stamina: 3, anticipation: 2, composure: 2, tackling: 2, offTheBall: 1,
+    passing: 5,
+    vision: 3,
+    decisions: 3,
+    firstTouch: 3,
+    technique: 2,
+    teamwork: 3,
+    workRate: 2,
+    stamina: 3,
+    anticipation: 2,
+    composure: 2,
+    tackling: 2,
+    offTheBall: 1,
   }),
   MR: W({
-    crossing: 3, pace: 3, acceleration: 3, stamina: 3, workRate: 3, passing: 2, dribbling: 2,
-    teamwork: 2, technique: 2, offTheBall: 2,
+    crossing: 3,
+    pace: 3,
+    acceleration: 3,
+    stamina: 3,
+    workRate: 3,
+    passing: 2,
+    dribbling: 2,
+    teamwork: 2,
+    technique: 2,
+    offTheBall: 2,
   }),
   AMC: W({
-    passing: 3, vision: 5, technique: 3, firstTouch: 3, flair: 3, decisions: 3, offTheBall: 3,
-    composure: 2, longShots: 2, dribbling: 2, agility: 2,
+    passing: 3,
+    vision: 5,
+    technique: 3,
+    firstTouch: 3,
+    flair: 3,
+    decisions: 3,
+    offTheBall: 3,
+    composure: 2,
+    longShots: 2,
+    dribbling: 2,
+    agility: 2,
   }),
   AMR: W({
-    dribbling: 4, pace: 4, acceleration: 4, crossing: 3, technique: 3, flair: 2, agility: 3,
-    offTheBall: 2, firstTouch: 2, finishing: 2,
+    dribbling: 4,
+    pace: 4,
+    acceleration: 4,
+    crossing: 3,
+    technique: 3,
+    flair: 2,
+    agility: 3,
+    offTheBall: 2,
+    firstTouch: 2,
+    finishing: 2,
   }),
   ST: W({
-    finishing: 5, composure: 3, offTheBall: 4, firstTouch: 3, anticipation: 3, pace: 3,
-    acceleration: 3, heading: 2, strength: 2, technique: 2, dribbling: 2, decisions: 2,
+    finishing: 5,
+    composure: 3,
+    offTheBall: 4,
+    firstTouch: 3,
+    anticipation: 3,
+    pace: 3,
+    acceleration: 3,
+    heading: 2,
+    strength: 2,
+    technique: 2,
+    dribbling: 2,
+    decisions: 2,
   }),
 };
 POSITION_WEIGHTS.DL = POSITION_WEIGHTS.DR;
@@ -206,10 +305,46 @@ export function slotRating(player, pos) {
 
 // Squad template so every generated football squad is playable (index -> natural position).
 export const SQUAD_TEMPLATE = [
-  'GK', 'DR', 'DC', 'DC', 'DL', 'DM', 'MC', 'MC', 'AMR', 'AML', 'ST',
-  'GK', 'DC', 'MC', 'ST', 'DR', 'AMC', 'DL', 'MR', 'ML', 'WBR', 'WBL',
+  'GK',
+  'DR',
+  'DC',
+  'DC',
+  'DL',
+  'DM',
+  'MC',
+  'MC',
+  'AMR',
+  'AML',
+  'ST',
+  'GK',
+  'DC',
+  'MC',
+  'ST',
+  'DR',
+  'AMC',
+  'DL',
+  'MR',
+  'ML',
+  'WBR',
+  'WBL',
 ];
-const MARKET_POOL = ['GK', 'DR', 'DL', 'DC', 'DC', 'DM', 'MC', 'MC', 'AMC', 'AMR', 'AML', 'ST', 'ST', 'MR', 'ML'];
+const MARKET_POOL = [
+  'GK',
+  'DR',
+  'DL',
+  'DC',
+  'DC',
+  'DM',
+  'MC',
+  'MC',
+  'AMC',
+  'AMR',
+  'AML',
+  'ST',
+  'ST',
+  'MR',
+  'ML',
+];
 
 /** Builds a full FM-style attribute set that matches a target rating for the given position. */
 export function generateAttributes(seedText, pos, target) {
@@ -255,9 +390,21 @@ export function ensureFootballer(p, index = null) {
       : MARKET_POOL[Math.floor(r() * MARKET_POOL.length)]);
   p.positions = secondaryPositions(p.id, pos);
   p.attrs = generateAttributes(p.id, pos, p.rating || 60);
-  p.foot = pos.endsWith('L') ? 'Sol' : pos.endsWith('R') ? 'Sağ' : r() < 0.25 ? 'Sol' : r() < 0.12 ? 'İki ayak' : 'Sağ';
+  p.foot = pos.endsWith('L')
+    ? 'Sol'
+    : pos.endsWith('R')
+      ? 'Sağ'
+      : r() < 0.25
+        ? 'Sol'
+        : r() < 0.12
+          ? 'İki ayak'
+          : 'Sağ';
   p.rating = currentAbility(p);
-  p.potential ??= clamp(p.rating + Math.round(Math.max(0, 24 - (p.age || 24)) * (1 + r() * 2.2)), p.rating, 95);
+  p.potential ??= clamp(
+    p.rating + Math.round(Math.max(0, 24 - (p.age || 24)) * (1 + r() * 2.2)),
+    p.rating,
+    95,
+  );
   p.morale ??= 70;
   return p;
 }
@@ -324,7 +471,8 @@ ROLES.DL = ROLES.DR;
 ROLES.WBL = ROLES.WBR;
 ROLES.ML = ROLES.MR;
 ROLES.AML = ROLES.AMR;
-export const roleFor = (pos, id) => (ROLES[pos] || ROLES.MC).find((r) => r.id === id) || (ROLES[pos] || ROLES.MC)[0];
+export const roleFor = (pos, id) =>
+  (ROLES[pos] || ROLES.MC).find((r) => r.id === id) || (ROLES[pos] || ROLES.MC)[0];
 
 export const FORMATIONS = {
   '4-3-3': ['GK', 'DR', 'DC', 'DC', 'DL', 'DM', 'MC', 'MC', 'AMR', 'AML', 'ST'],
@@ -337,9 +485,20 @@ export const FORMATIONS = {
   '4-3-1-2': ['GK', 'DR', 'DC', 'DC', 'DL', 'DM', 'MC', 'MC', 'AMC', 'ST', 'ST'],
 };
 const DEFAULT_ROLES = {
-  GK: ['gk', 'D'], DC: ['cd', 'D'], DR: ['fb', 'S'], DL: ['fb', 'S'], WBR: ['wb', 'S'], WBL: ['wb', 'S'],
-  DM: ['dm', 'D'], MC: ['cm', 'S'], MR: ['wm', 'S'], ML: ['wm', 'S'], AMC: ['am', 'A'],
-  AMR: ['w', 'A'], AML: ['if', 'A'], ST: ['af', 'A'],
+  GK: ['gk', 'D'],
+  DC: ['cd', 'D'],
+  DR: ['fb', 'S'],
+  DL: ['fb', 'S'],
+  WBR: ['wb', 'S'],
+  WBL: ['wb', 'S'],
+  DM: ['dm', 'D'],
+  MC: ['cm', 'S'],
+  MR: ['wm', 'S'],
+  ML: ['wm', 'S'],
+  AMC: ['am', 'A'],
+  AMR: ['w', 'A'],
+  AML: ['if', 'A'],
+  ST: ['af', 'A'],
 };
 
 /** Pitch coordinates for each slot of a formation (spreads duplicate positions). */
@@ -369,29 +528,110 @@ export const INSTRUCTIONS = {
       ['veryAttacking', 'Çok hücum'],
     ],
   },
-  passing: { label: 'Pas stili', options: [['short', 'Kısa'], ['mixed', 'Karışık'], ['direct', 'Direkt']] },
-  tempo: { label: 'Tempo', options: [['low', 'Düşük'], ['normal', 'Normal'], ['high', 'Yüksek']] },
-  width: { label: 'Hücum genişliği', options: [['narrow', 'Dar'], ['normal', 'Normal'], ['wide', 'Geniş']] },
+  passing: {
+    label: 'Pas stili',
+    options: [
+      ['short', 'Kısa'],
+      ['mixed', 'Karışık'],
+      ['direct', 'Direkt'],
+    ],
+  },
+  tempo: {
+    label: 'Tempo',
+    options: [
+      ['low', 'Düşük'],
+      ['normal', 'Normal'],
+      ['high', 'Yüksek'],
+    ],
+  },
+  width: {
+    label: 'Hücum genişliği',
+    options: [
+      ['narrow', 'Dar'],
+      ['normal', 'Normal'],
+      ['wide', 'Geniş'],
+    ],
+  },
   focus: {
     label: 'Hücum yönü',
-    options: [['mixed', 'Karışık'], ['left', 'Sol kanat'], ['center', 'Merkez'], ['right', 'Sağ kanat']],
+    options: [
+      ['mixed', 'Karışık'],
+      ['left', 'Sol kanat'],
+      ['center', 'Merkez'],
+      ['right', 'Sağ kanat'],
+    ],
   },
-  press: { label: 'Pres yoğunluğu', options: [['low', 'Düşük'], ['mid', 'Orta'], ['high', 'Yüksek']] },
-  line: { label: 'Savunma hattı', options: [['deep', 'Derin'], ['normal', 'Normal'], ['high', 'Yüksek']] },
-  tackling: { label: 'Müdahale', options: [['stayOn', 'Ayakta kal'], ['normal', 'Normal'], ['hard', 'Sert']] },
-  counter: { label: 'Top kazanınca', options: [['hold', 'Oyunu kur'], ['mixed', 'Duruma göre'], ['counter', 'Kontra atak']] },
-  counterPress: { label: 'Top kaybedince', options: [['regroup', 'Geri dön'], ['mixed', 'Duruma göre'], ['counterPress', 'Karşı pres']] },
-  offsideTrap: { label: 'Ofsayt taktiği', options: [['off', 'Kapalı'], ['on', 'Açık']] },
-  timeWasting: { label: 'Zaman geçirme', options: [['off', 'Kapalı'], ['on', 'Açık']] },
+  press: {
+    label: 'Pres yoğunluğu',
+    options: [
+      ['low', 'Düşük'],
+      ['mid', 'Orta'],
+      ['high', 'Yüksek'],
+    ],
+  },
+  line: {
+    label: 'Savunma hattı',
+    options: [
+      ['deep', 'Derin'],
+      ['normal', 'Normal'],
+      ['high', 'Yüksek'],
+    ],
+  },
+  tackling: {
+    label: 'Müdahale',
+    options: [
+      ['stayOn', 'Ayakta kal'],
+      ['normal', 'Normal'],
+      ['hard', 'Sert'],
+    ],
+  },
+  counter: {
+    label: 'Top kazanınca',
+    options: [
+      ['hold', 'Oyunu kur'],
+      ['mixed', 'Duruma göre'],
+      ['counter', 'Kontra atak'],
+    ],
+  },
+  counterPress: {
+    label: 'Top kaybedince',
+    options: [
+      ['regroup', 'Geri dön'],
+      ['mixed', 'Duruma göre'],
+      ['counterPress', 'Karşı pres'],
+    ],
+  },
+  offsideTrap: {
+    label: 'Ofsayt taktiği',
+    options: [
+      ['off', 'Kapalı'],
+      ['on', 'Açık'],
+    ],
+  },
+  timeWasting: {
+    label: 'Zaman geçirme',
+    options: [
+      ['off', 'Kapalı'],
+      ['on', 'Açık'],
+    ],
+  },
 };
 export const DEFAULT_INSTRUCTIONS = Object.fromEntries(
   Object.entries(INSTRUCTIONS).map(([k, v]) => [
     k,
-    k === 'mentality' ? 'balanced' : (v.options.find((o) => ['normal', 'mid', 'mixed', 'off'].includes(o[0])) || v.options[0])[0],
+    k === 'mentality'
+      ? 'balanced'
+      : (v.options.find((o) => ['normal', 'mid', 'mixed', 'off'].includes(o[0])) || v.options[0])[0],
   ]),
 );
 export const MENTALITY_VALUE = {
-  veryDefensive: -3, defensive: -2, cautious: -1, balanced: 0, positive: 1, attacking: 2, veryAttacking: 3,
+  veryDefensive: -3,
+  defensive: -2,
+  cautious: -1,
+  balanced: 0,
+  positive: 1,
+  attacking: 2,
+  veryAttacking: 3,
 };
 export const LEGACY_PLAN = { defend: 'defensive', balanced: 'balanced', attack: 'attacking' };
 
@@ -406,11 +646,17 @@ export function defaultSlots(formation) {
 
 /** Greedy best-XI picker: scarce positions (GK first) are filled before flexible ones. */
 export function autoPick(roster, formation, keep = []) {
-  const slots = defaultSlots(formation).map((s, i) => ({ ...s, ...(keep[i] && keep[i].pos === s.pos ? { role: keep[i].role, duty: keep[i].duty } : {}) }));
+  const slots = defaultSlots(formation).map((s, i) => ({
+    ...s,
+    ...(keep[i] && keep[i].pos === s.pos ? { role: keep[i].role, duty: keep[i].duty } : {}),
+  }));
   const avail = roster.filter((p) => !p.injury && !p.suspended);
   const used = new Set();
   const order = slots
-    .map((s, i) => ({ i, scarcity: avail.filter((p) => familiarity(p, s.pos) >= 15).length + (s.pos === 'GK' ? -5 : 0) }))
+    .map((s, i) => ({
+      i,
+      scarcity: avail.filter((p) => familiarity(p, s.pos) >= 15).length + (s.pos === 'GK' ? -5 : 0),
+    }))
     .sort((a, b) => a.scarcity - b.scarcity);
   for (const { i } of order) {
     const pos = slots[i].pos;
@@ -419,7 +665,7 @@ export function autoPick(roster, formation, keep = []) {
     for (const p of avail) {
       if (used.has(p.id)) continue;
       const v = slotRating(p, pos) * (0.75 + 0.25 * ((p.fitness ?? 90) / 100));
-      if (v > score) (score = v), (best = p);
+      if (v > score) ((score = v), (best = p));
     }
     if (best) {
       used.add(best.id);
@@ -480,8 +726,70 @@ export function xiStrength(team) {
   return Math.round(sum / tactic.slots.length + familiarityBonus);
 }
 
-const FIRST = ['Emir', 'Mert', 'Deniz', 'Arda', 'Atlas', 'Luca', 'Milan', 'Noah', 'Alex', 'Rafael', 'Can', 'Eren', 'Kerem', 'Yusuf', 'Ozan', 'Burak', 'Tomas', 'Mateo', 'Jonas', 'Ilias', 'Kaan', 'Efe', 'Bora', 'Selim', 'Hugo', 'Leo', 'Ömer', 'Tarık', 'Diego', 'Nico'];
-const LAST = ['Kaya', 'Aydın', 'Aslan', 'Demir', 'Kurt', 'Vega', 'Rossi', 'Silva', 'Novak', 'Moreau', 'Koç', 'Yıldız', 'Şahin', 'Çelik', 'Arslan', 'Doğan', 'Polat', 'Özer', 'Berg', 'Costa', 'Ferreira', 'Kovač', 'Lindqvist', 'Duarte', 'Erdem', 'Tekin', 'Güneş', 'Acar', 'Ortega', 'Varga'];
+const FIRST = [
+  'Emir',
+  'Mert',
+  'Deniz',
+  'Arda',
+  'Atlas',
+  'Luca',
+  'Milan',
+  'Noah',
+  'Alex',
+  'Rafael',
+  'Can',
+  'Eren',
+  'Kerem',
+  'Yusuf',
+  'Ozan',
+  'Burak',
+  'Tomas',
+  'Mateo',
+  'Jonas',
+  'Ilias',
+  'Kaan',
+  'Efe',
+  'Bora',
+  'Selim',
+  'Hugo',
+  'Leo',
+  'Ömer',
+  'Tarık',
+  'Diego',
+  'Nico',
+];
+const LAST = [
+  'Kaya',
+  'Aydın',
+  'Aslan',
+  'Demir',
+  'Kurt',
+  'Vega',
+  'Rossi',
+  'Silva',
+  'Novak',
+  'Moreau',
+  'Koç',
+  'Yıldız',
+  'Şahin',
+  'Çelik',
+  'Arslan',
+  'Doğan',
+  'Polat',
+  'Özer',
+  'Berg',
+  'Costa',
+  'Ferreira',
+  'Kovač',
+  'Lindqvist',
+  'Duarte',
+  'Erdem',
+  'Tekin',
+  'Güneş',
+  'Acar',
+  'Ortega',
+  'Varga',
+];
 export function fakeName(seedText) {
   const r = prng(hashString(seedText + ':name'));
   return FIRST[Math.floor(r() * FIRST.length)] + ' ' + LAST[Math.floor(r() * LAST.length)];
@@ -493,7 +801,15 @@ export function aiSquad(name, quality, seedText) {
   const roster = SQUAD_TEMPLATE.slice(0, 18).map((pos, i) => {
     const id = 'ai-' + seedText + '-' + i,
       rating = clamp(Math.round(quality + (i < 11 ? 2 : -4) + (rand() - 0.5) * 14), 35, 92);
-    const p = { id, name: fakeName(id), rating, age: 18 + Math.floor(rand() * 16), fitness: 92 + Math.floor(rand() * 8), injury: 0, pos };
+    const p = {
+      id,
+      name: fakeName(id),
+      rating,
+      age: 18 + Math.floor(rand() * 16),
+      fitness: 92 + Math.floor(rand() * 8),
+      injury: 0,
+      pos,
+    };
     return ensureFootballer(p);
   });
   const formationsList = Object.keys(FORMATIONS);

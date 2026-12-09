@@ -1,5 +1,13 @@
 // Weekly FM-style player development: growth toward potential, age decline, value and season stats.
-import { clamp, POSITION_WEIGHTS, OUTFIELD_KEYS, GK_KEYS, currentAbility, bestPosition, ATTRIBUTES } from './model.js';
+import {
+  clamp,
+  POSITION_WEIGHTS,
+  OUTFIELD_KEYS,
+  GK_KEYS,
+  currentAbility,
+  bestPosition,
+  ATTRIBUTES,
+} from './model.js';
 
 const PHYSICAL = ATTRIBUTES.physical.map(([k]) => k);
 
@@ -47,7 +55,8 @@ export function trainWeek(team, ctx, rnd) {
     if (p.rating !== before) changes.push({ id: p.id, name: p.name, from: before, to: p.rating });
   }
   // Tactical familiarity grows with time on the training ground.
-  if (team.tactic) team.tactic.familiarity = clamp((team.tactic.familiarity ?? 70) + (mode === 'rest' ? 1 : 3), 0, 100);
+  if (team.tactic)
+    team.tactic.familiarity = clamp((team.tactic.familiarity ?? 70) + (mode === 'rest' ? 1 : 3), 0, 100);
   return changes;
 }
 
@@ -55,7 +64,18 @@ export function ensureStats(p, season) {
   if (!p.stats || p.stats.season !== season) {
     if (p.stats?.apps) (p.history ??= []).unshift(p.stats);
     if (p.history) p.history = p.history.slice(0, 10);
-    p.stats = { season, apps: 0, goals: 0, assists: 0, ratingSum: 0, motm: 0, yellow: 0, red: 0, cleanSheets: 0, minutes: 0 };
+    p.stats = {
+      season,
+      apps: 0,
+      goals: 0,
+      assists: 0,
+      ratingSum: 0,
+      motm: 0,
+      yellow: 0,
+      red: 0,
+      cleanSheets: 0,
+      minutes: 0,
+    };
   }
   return p.stats;
 }
@@ -86,7 +106,11 @@ export function applyMatch(team, match, season, rnd) {
       p.suspended = 1;
     }
     if (match.motm?.id === mp.id) st.motm++;
-    if ((mp.pos === 'GK' || ['DC', 'DR', 'DL', 'WBR', 'WBL'].includes(mp.pos)) && match.score[1] === 0 && mp.st.min >= 60)
+    if (
+      (mp.pos === 'GK' || ['DC', 'DR', 'DL', 'WBR', 'WBL'].includes(mp.pos)) &&
+      match.score[1] === 0 &&
+      mp.st.min >= 60
+    )
       st.cleanSheets++;
     p.fitness = clamp(Math.round(mp.cond), 30, 100);
     p.morale = clamp((p.morale ?? 70) + (mp.rt >= 7.5 ? 4 : mp.rt >= 6.8 ? 1 : mp.rt < 6 ? -3 : 0), 20, 100);
@@ -98,4 +122,5 @@ export function applyMatch(team, match, season, rnd) {
   return report;
 }
 
-export const avgRating = (p) => (p.stats?.apps ? Math.round((p.stats.ratingSum / p.stats.apps) * 100) / 100 : null);
+export const avgRating = (p) =>
+  p.stats?.apps ? Math.round((p.stats.ratingSum / p.stats.apps) * 100) / 100 : null;
