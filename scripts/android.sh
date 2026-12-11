@@ -5,10 +5,19 @@ rm -rf dist
 mkdir -p dist
 npm install --no-save --package-lock=false @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0
 npm run build
-cp index.html style.css dist/
+cp index.html style.css ui.css manifest.webmanifest sw.js dist/
 cp -R src assets dist/
 npx --no-install cap add android
 npx --no-install cap sync android
+# Club Empire is a landscape game: lock the Android activity to landscape (either side).
+python3 - <<'PY'
+from pathlib import Path
+m=Path('android/app/src/main/AndroidManifest.xml')
+x=m.read_text()
+if 'screenOrientation' not in x:
+    x=x.replace('<activity','<activity android:screenOrientation="sensorLandscape"',1)
+    m.write_text(x)
+PY
 python3 - <<'PY'
 from pathlib import Path
 import subprocess

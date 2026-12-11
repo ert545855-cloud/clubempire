@@ -11,4 +11,5 @@ jobs:
         with:
           node-version: 22
       - run: npm test
-      - run: node --check src/app.js
+      - run: for f in src/*.js src/*/*.js sw.js; do node --check "$f"; done
+      - run: npx --yes prettier@3 --check "src/**/*.js" "test/*.js" ui.css

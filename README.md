@@ -29,3 +29,50 @@ Four selectable football formations, spatial pass/interception phases with deter
 
 ## Alpha 0.8
 Adds nine new branches with abstract head-to-head series, fictional region selection, league-tier indicator and cup/play-off qualification, three-round cup simulation, preseason camps, six commercial assets, separate personal accounts/properties/network/federation election, and WebGL rain/snow/night rendering. Regions and tiers do not yet have distinct leagues or full schedules. National teams, real transfer windows, unique motorsport/individual-sport rules, real asset models and ceremonies remain future work.
+
+## Alfa 0.9 – FM tarzı futbol motoru ve yeni arayüz
+**Oynanış**
+- Her futbolcuda Football Manager tarzı 1–20 özellikler: 13 teknik, 14 zihinsel, 8 fiziksel ve 9 kalecilik özelliği; mevki uyumu, potansiyel ve tercih edilen ayak.
+- 8 diziliş, her mevki için rol ve görev (Savunma / Destek / Hücum), 12 takım talimatı (mentalite, pas stili, tempo, genişlik, hücum yönü, pres, savunma hattı, müdahale, top kazanınca/kaybedince, ofsayt taktiği, zaman geçirme) ve taktik uyumu.
+- Dakika dakika maç motoru (`src/football/match.js`): paslar, uzun toplar, çalımlar, ara pasları, ortalar, şutlar, xG, kaleci kurtarışları, kornerler, serbest vuruşlar, penaltılar, ofsaytlar, kartlar, sakatlıklar, yorgunluk, ev sahibi avantajı, moral, hava durumu, oyuncu reytingleri ve maçın oyuncusu.
+- Rakip teknik direktör yapay zekâsı (mentalite ve oyuncu değişiklikleri), devre arası takım konuşması ve yardımcı antrenör önerileri.
+- Hızlı sonuç ile canlı maç aynı motoru kullanır; lig sonucu her zaman motorun skorudur.
+- Haftalık antrenman gelişimi, yaş düşüşü, piyasa değeri, sezon ve kariyer istatistikleri, kırmızı kart cezası, maç sakatlıkları.
+- Ayar değerleri (`TUNE`) yüzlerce maçlık simülasyonla ayarlandı: maç başına ortalama yaklaşık 3 gol, takım başına yaklaşık 15 şut, beraberlik oranı yaklaşık %22. Kontrol testleri `test/football.test.js` içindedir.
+
+**Arayüz**
+- `src/app.js` ekranlara bölündü: `src/ui/` (yardımcılar, durum, kayıt) ve `src/screens/` (her ekran ayrı dosya).
+- Yeni ekranlar: Kadro, Oyuncu profili, Taktik tahtası, Maç günü, Maç merkezi, Maç raporu, Haftalık özet, Ayarlar.
+- Mobilde 5 sekmeli alt menü ve “Daha fazla” paneli; masaüstünde gruplanmış yan menü.
+- Tarayıcı `confirm/alert` pencereleri yerine uygulama içi onay pencereleri ve bildirim balonları (`aria-live`).
+- Açık/koyu tema, yazı boyutu, maç hızı ayarları.
+- 3 kayıt yuvası, her hafta öncesi otomatik yedek ve “geçen haftaya dön”.
+- PWA: `manifest.webmanifest` ve çevrimdışı çalışma için `sw.js`.
+
+**Geliştirme**
+- `npm run format` (Prettier), CI'da format ve sözdizimi kontrolü; mobil duman testi yeni ekranları dolaşır.
+
+## Alfa 0.10 – Yatay ekran ve uğraştıran transfer sistemi
+**Yatay ekran**
+- Oyun yatay oynanır: PWA manifesti ve Android paketi yatay ekrana kilitli; telefon dikey tutulursa "telefonunu çevir" ekranı çıkar (Ayarlar'dan dikeye izin verilebilir).
+- Yatay telefonlarda kompakt yan menü, yatay taktik sahası (kale solda, hücum sağa), yan yana maç merkezi (3D sahne + olaylar/istatistik), iki sütunlu transfer ve profil ekranları.
+
+**Transfer sistemi** (`src/football/transfers.js`)
+- Transfer dönemleri: yaz (1–4. hafta) ve kış (9–10. hafta). Dönem kapanınca bitmemiş görüşmeler çöker.
+- Scout ağı: oyuncu özellikleri scout izledikçe daralan aralıklarla görünür; %60'ta scout notu, %70'te karakter (hırs, sadakat, profesyonellik, sakatlık eğilimi). Scout sayısı scout ekibi seviyesine bağlı; scout başına haftalık masraf.
+- Kulüp pazarlığı: bonservis, taksit (1–3 sezon), 10 maç bonusu, sonraki satıştan pay ve takas oyuncusu. Kulüp **gelecek hafta** yanıt verir: kabul, karşı teklif ya da ret. Kilit oyuncular için çok daha fazla istenir; çok düşük teklifler kulübü kızdırır, üç başarısız denemede görüşme dönem boyunca kapanır.
+- Menajerle kişisel şartlar: maaş, süre, imza parası, menajer ücreti, serbest kalma maddesi ve kadro rolü sözü. Menajerin sabrı 3; bazen düşünmek için bir hafta ister.
+- Sağlık kontrolü sakatlık riski çıkarabilir; riski alıp almamak senin kararın.
+- Rakip kulüpler görüşmenin ortasında araya girebilir; teklifini yükseltmezsen oyuncu rakibe gider. Yapay zekâ kulüpler piyasadan kendi transferlerini yapar.
+- Yönetimin ayırdığı ayrı transfer ve maaş bütçesi, aralarında aktarım, yönetimden ek bütçe talebi, satışların %50'si bütçeye döner, taksit ödemeleri sezon başında.
+- Oyuncularına gelen teklifler: kabul, %10/%25/%50 fazlasını isteme ya da ret. Transfer listesi, ayrılmak isteyen oyuncular, ödenince reddedilemeyen serbest kalma maddeleri.
+- Sözleşmeler: sezon sonunda biten sözleşmeler yenilenmezse oyuncu bedelsiz ayrılır ve serbest oyuncu piyasasına düşer. Tutulmayan rol sözleri moral çöküşü ve ayrılık isteği getirir.
+- Her sezon altyapıdan genç oyuncu alımı; milli aralar (6. ve 13. hafta): milli takım çağrıları, yorgunluk, sakatlık riski, milli maç ve gol sayısı.
+
+**Kiralık oyuncular**
+- Kiralık alma: pazardaki oyuncuya "Kirala" ile süre (devre arasına ya da sezon sonuna kadar), maaş payı (%25–100), kiralama bedeli, satın alma opsiyonu ya da zorunlu satın alma ve forma süresi sözü teklif edilir. Kulüp gelecek hafta yanıt verir, sonra oyuncu ikna edilir ve sağlık kontrolüyle kiralık tamamlanır. Kilit oyuncular kiralık verilmez; gençler için kulüpler forma süresi ister.
+- Kiralık oyuncu satılamaz, sözleşmesi yenilenemez; süre bitince kulübüne döner. Opsiyon transfer döneminde kullanılabilir, zorunlu alım süre sonunda otomatik gerçekleşir. Söz verilen forma süresi tutulmazsa kulüp oyuncuyu geri çağırır.
+- Kiraya verme: kiralık listesine konan oyunculara (ve az oynayan gençlere) teklif gelir. Kiralıktaki oyuncu orada oynar, gelişir, maaşın bizim payı ödenir; süre sonunda maç, gol ve ortalama reytingiyle döner. Geri çağırma maddesi varsa kış döneminde geri çağrılabilir.
+
+**Henüz yok**
+- İngilizce dil seçeneği, futbol dışı branşlarda FM seviyesinde motor, bulut kayıt (hangi servisin kullanılacağına karar verilmeli).
