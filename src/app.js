@@ -600,6 +600,23 @@ root.addEventListener('click', async (e) => {
         E.setInstruction(s, k, v);
         break;
       }
+      case 'pressAnswer': {
+        const [qid, ans] = id.split('|');
+        const log = E.pressAnswer(s, qid, ans);
+        app.message = log.length ? 'Basın: ' + log.join(', ') + '.' : 'Yanıt kaydedildi.';
+        break;
+      }
+      case 'pressSkip':
+        E.pressSkip(s);
+        break;
+      case 'preTalk':
+        E.setPreTalk(s, id);
+        break;
+      case 'playerTalk': {
+        const [pid, kind] = id.split('|');
+        app.message = E.talkToPlayer(s, pid, kind).text;
+        break;
+      }
       case 'trainFocus':
         E.setTrainingFocus(s, id);
         break;

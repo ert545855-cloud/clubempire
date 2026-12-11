@@ -1329,3 +1329,25 @@ export function summary(m) {
     formations: m.teams.map((t) => t.formation),
   };
 }
+
+/** Pre-match team talk (first-half effect). `fit` comes from media.preTalkFit. */
+export function preMatchTalk(m, side, label, fit, silent = false) {
+  const t = m.teams[side];
+  if (t.preTalkDone || m.clock > 0) throw Error('Maç öncesi konuşma artık yapılamaz.');
+  t.preTalkDone = true;
+  t.talk = fit;
+  if (!silent && label)
+    event(
+      m,
+      side,
+      'talk',
+      'Maç öncesi: "' +
+        label +
+        '" — ' +
+        (fit > 0.2
+          ? 'oyuncular ateşlendi.'
+          : fit > 0
+            ? 'oyuncular odaklandı.'
+            : 'oyuncular gergin görünüyor.'),
+    );
+}

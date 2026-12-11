@@ -171,3 +171,28 @@ test('training focus, individual work, new positions and set-piece takers', () =
   E.setTrainingFocus(s, 'setpieces');
   assert.equal(t.focus, 'setpieces');
 });
+
+test('press conference, player talks and pre-match team talk', () => {
+  const s = E.migrate(E.newGame({ seed: 616 }));
+  const press = E.pressConference(s);
+  assert.equal(press.questions.length, 3);
+  const q = press.questions[0];
+  E.pressAnswer(s, q.id, q.answers[0].id);
+  assert.throws(() => E.pressAnswer(s, q.id, q.answers[1].id));
+  E.pressSkip(s);
+  assert.equal(E.pressConference(s).done, true);
+  const p = s.teams.football.roster[2];
+  const r = E.talkToPlayer(s, p.id, 'motivate');
+  assert.ok(r.text.includes(p.name));
+  assert.throws(() => E.talkToPlayer(s, p.id, 'praise'), /yakın zamanda/);
+  E.talkToPlayer(s, s.teams.football.roster[3].id, 'playingTime');
+  assert.equal(s.teams.football.roster[3].promise.role, 'important');
+  E.setPreTalk(s, 'encourage');
+  if (s.pending) E.decide(s, 1);
+  E.advance(s);
+  assert.equal(s.week, 2);
+  const m = E.startLive(s);
+  E.livePreTalk(s, 'fire');
+  assert.equal(m.teams[0].preTalkDone, true);
+  assert.throws(() => E.livePreTalk(s, 'calm'));
+});

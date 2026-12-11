@@ -315,6 +315,7 @@ export function player() {
         '</div>',
     ) +
     card('Özellikler', attributeGrid(p), 'span2') +
+    talkCard(p) +
     card(
       'Bu sezon',
       metrics(
@@ -617,6 +618,9 @@ export function matchday() {
         btn('nav', 'Kadroyu gör', 'squad', 'ghost') +
         '</div>',
     ) +
+    '</div><div class="two">' +
+    pressCard() +
+    preTalkCard() +
     '</div><div class="two">' +
     card(
       'Son maçlar',
@@ -925,5 +929,65 @@ export function setPieces(t) {
         .map(([k, l]) => '<label>' + l + '<select data-taker="' + k + '">' + opts(k) + '</select></label>')
         .join('') +
       '</div><p class="hint">Kaptanın liderliği takımın maç içindeki havasını etkiler. Görevli oyuncu sahada değilse en iyi aday kullanılır.</p>',
+  );
+}
+
+// ---- Media and man-management ---------------------------------------------------------------------
+export function pressCard() {
+  const s = app.s;
+  const press = E.pressConference(s);
+  if (!press) return '';
+  const body = press.done
+    ? '<p>' +
+      (press.skipped ? '' : 'Basın toplantısı tamamlandı. ') +
+      press.summary.map(esc).join(' · ') +
+      '</p>'
+    : press.questions
+        .map(
+          (q) =>
+            '<div class="press-q"><p><b>' +
+            esc(q.text) +
+            '</b></p>' +
+            (q.answer
+              ? '<p class="hint">Yanıt: ' + esc(q.answers.find((a) => a.id === q.answer).text) + '</p>'
+              : '<div class="press-answers">' +
+                q.answers.map((a) => btn('pressAnswer', esc(a.text), q.id + '|' + a.id, 'ghost')).join('') +
+                '</div>') +
+            '</div>',
+        )
+        .join('') +
+      '<div class="row">' +
+      btn('pressSkip', 'Yardımcım katılsın', '', 'ghost') +
+      '</div>';
+  return card('Maç öncesi basın toplantısı', body, 'press');
+}
+export function preTalkCard() {
+  const t = team();
+  return card(
+    'Maç öncesi takım konuşması',
+    '<p class="hint">Hızlı sonuçta yardımcın bu konuşmayı yapar. Canlı maçta soyunma odasında kendin seçersin.</p>' +
+      segmented('preTalk', '', [['', 'Yok'], ...Object.entries(E.PRE_TALKS)], t.preTalk || '').replaceAll(
+        'data-id=":',
+        'data-id="',
+      ),
+  );
+}
+export function talkCard(p) {
+  const s = app.s;
+  const now = s.season * 100 + s.week;
+  const wait = p.talked && now - p.talked < 4;
+  return card(
+    'Oyuncuyla konuş',
+    (wait
+      ? '<p class="hint">Bu oyuncuyla yakın zamanda konuştun. ' +
+        (4 - (now - p.talked)) +
+        ' hafta sonra tekrar konuşabilirsin.</p>'
+      : '<div class="row">' +
+        Object.entries(E.PLAYER_TALKS)
+          .filter(([k]) => k !== 'stay' || p.wantsOut)
+          .map(([k, l]) => btn('playerTalk', l, p.id + '|' + k, 'ghost'))
+          .join('') +
+        '</div>') +
+      '<p class="hint">Övgü ve eleştiri oyuncunun gerçek formuna göre karşılık bulur. Verilen süre sözü takip edilir.</p>',
   );
 }

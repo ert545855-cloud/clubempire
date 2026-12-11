@@ -1553,8 +1553,8 @@ table.mini tr.warn td {
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas:
       'head tabs'
+      'stage talk'
       'stage body'
-      'talk body'
       'ctrl ctrl';
     column-gap: 12px;
   }
@@ -1955,4 +1955,20 @@ table.mini tr.zone-down td:first-child {
   font-weight: 400;
   color: var(--muted);
   margin-top: 2px;
+}
+.press-q {
+  padding: 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+}
+.press-q p {
+  margin: 0 0 6px;
+}
+.press-answers {
+  display: grid;
+  gap: 6px;
+}
+.press-answers .btn {
+  text-align: left;
+  justify-content: flex-start;
+  white-space: normal;
 }

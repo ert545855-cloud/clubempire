@@ -26,12 +26,15 @@ import {
   makeSub,
   teamTalk,
   summary,
+  preMatchTalk,
 } from './football/match.js';
 import { trainWeek, applyMatch, marketValue, TRAINING_FOCUS } from './football/development.js';
 export { TRAINING_FOCUS } from './football/development.js';
 import { ATTRIBUTE_KEYS as FM_KEYS } from './football/model.js';
 import * as TR from './football/transfers.js';
 import * as W from './football/world.js';
+import * as MEDIA from './football/media.js';
+export { PLAYER_TALKS, PRE_TALKS } from './football/media.js';
 export { SEASON_WEEKS, DIVISIONS } from './football/world.js';
 const SEASON_WEEKS = W.SEASON_WEEKS;
 export * as TRANSFER from './football/transfers.js';
@@ -1427,6 +1430,20 @@ function footballMatch(s, t, o, home, assistant) {
     seed: Math.floor(rnd(s) * 4294967296),
     weather: ['clear', 'rain', 'snow', 'night'][(s.week + s.season) % 4],
   });
+  if (s.press?.key === s.season + ':' + s.week) {
+    m.teams[1].prepEdge = (m.teams[1].prepEdge || 0) + (s.press.oppEdge || 0);
+    m.teams[0].prepEdge = (m.teams[0].prepEdge || 0) + (s.press.edge || 0);
+  }
+  if (assistant && t.preTalk) {
+    const [fav, under] = talkOdds(s, m);
+    preMatchTalk(
+      m,
+      0,
+      MEDIA.PRE_TALKS[t.preTalk],
+      MEDIA.preTalkFit(t.preTalk, fav, under, () => rnd(s)),
+      true,
+    );
+  }
   Object.assign(m, {
     sport: 'football',
     season: s.season,
@@ -1474,6 +1491,42 @@ export function setSlotRole(s, index, roleId, duty) {
   if (!slot || !r) throw Error('Geçersiz rol.');
   slot.role = roleId;
   slot.duty = r.duties.includes(duty) ? duty : r.duties[0];
+}
+function mediaCtx(s) {
+  return {
+    nextOpponent: () => nextOpponent(s, 'football'),
+    strength: () => strength(s.teams.football),
+    rnd: () => rnd(s),
+    windowOpen: () => TR.windowState(s).open,
+  };
+}
+export const pressConference = (s) => MEDIA.pressConference(s, mediaCtx(s));
+export const pressAnswer = (s, qid, answer) => MEDIA.answerPress(s, qid, answer, mediaCtx(s));
+export const pressSkip = (s) => MEDIA.skipPress(s, mediaCtx(s));
+export const talkToPlayer = (s, id, kind) => MEDIA.playerTalk(s, id, kind, mediaCtx(s));
+export function setPreTalk(s, kind) {
+  if (kind && !MEDIA.PRE_TALKS[kind]) throw Error('Geçersiz konuşma.');
+  footballTeam(s).preTalk = kind || null;
+}
+function talkOdds(s, m) {
+  const ours = strength(s.teams.football),
+    theirs = m.teams[1].players.filter((p) => p.status === 'pitch').reduce((a, p) => a + p.ca, 0) / 11;
+  return [ours >= theirs + 3, theirs >= ours + 3];
+}
+export function livePreTalk(s, kind) {
+  const m = s.live;
+  if (m?.engine !== 'fm') throw Error('Aktif futbol maçı yok.');
+  if (!kind) {
+    m.teams[0].preTalkDone = true;
+    return;
+  }
+  const [fav, under] = talkOdds(s, m);
+  preMatchTalk(
+    m,
+    0,
+    MEDIA.PRE_TALKS[kind],
+    MEDIA.preTalkFit(kind, fav, under, () => rnd(s)),
+  );
 }
 export function setTrainingFocus(s, focus) {
   const t = footballTeam(s);

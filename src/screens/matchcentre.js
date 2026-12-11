@@ -337,6 +337,15 @@ export function openMatchCentre() {
       .join('');
   }
   function talk() {
+    if (m.clock === 0 && !m.teams[0].preTalkDone) {
+      $('.mc-talk').innerHTML =
+        '<div class="talk"><p><b>Soyunma odası, maç öncesi.</b> Oyunculara son sözün ne olacak?</p><div class="row">' +
+        Object.entries(E.PRE_TALKS)
+          .map(([k, v]) => '<button type="button" class="btn" data-pretalk="' + k + '">' + v + '</button>')
+          .join('') +
+        '<button type="button" class="btn ghost" data-pretalk="">Konuşma yapma</button></div></div>';
+      return;
+    }
     const need = m.halftime && m.clock === 45 && !m.teams[0].talkDone && !m.finished;
     $('.mc-talk').innerHTML = need
       ? '<div class="talk"><p><b>Devre arası soyunma odası.</b> Skor ' +
@@ -469,7 +478,8 @@ export function openMatchCentre() {
     $('.mc-body').innerHTML = html;
   }
   function controls() {
-    const needTalk = m.halftime && m.clock === 45 && !m.teams[0].talkDone;
+    const needTalk =
+      (m.halftime && m.clock === 45 && !m.teams[0].talkDone) || (m.clock === 0 && !m.teams[0].preTalkDone);
     $('.mc-controls').innerHTML = m.finished
       ? '<button type="button" class="btn gold" data-do="finish">Sonucu kaydet ve haftayı bitir</button>'
       : '<button type="button" class="btn" data-do="1">+1 dk</button><button type="button" class="btn" data-do="5">+5 dk</button><button type="button" class="btn" data-do="half">' +
@@ -510,6 +520,16 @@ export function openMatchCentre() {
     if (b.dataset.tab) {
       tab = b.dataset.tab;
       body();
+      return;
+    }
+    if (b.dataset.pretalk !== undefined) {
+      try {
+        E.livePreTalk(s, b.dataset.pretalk);
+        save();
+      } catch (err) {
+        toast(err.message, 'bad');
+      }
+      draw(false);
       return;
     }
     if (b.dataset.talk) {
