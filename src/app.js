@@ -171,7 +171,10 @@ function layout(content) {
     s.season +
     ' · hafta ' +
     s.week +
-    ' / 18</small><h1>' +
+    ' / ' +
+    E.SEASON_WEEKS +
+    (s.world ? ' · ' + E.DIVISIONS[E.ourDivision(s)] : '') +
+    '</small><h1>' +
     esc(s.club) +
     '</h1></div></div>' +
     (s.tw

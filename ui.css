@@ -1943,3 +1943,16 @@ table.mini tr.warn td {
     transition: none;
   }
 }
+table.mini tr.zone-up td:first-child {
+  box-shadow: inset 3px 0 0 var(--pos);
+}
+table.mini tr.zone-down td:first-child {
+  box-shadow: inset 3px 0 0 var(--neg);
+}
+.zone-legend {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-top: 2px;
+}

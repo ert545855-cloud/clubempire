@@ -29,6 +29,9 @@ import {
 } from './football/match.js';
 import { trainWeek, applyMatch, marketValue } from './football/development.js';
 import * as TR from './football/transfers.js';
+import * as W from './football/world.js';
+export { SEASON_WEEKS, DIVISIONS } from './football/world.js';
+const SEASON_WEEKS = W.SEASON_WEEKS;
 export * as TRANSFER from './football/transfers.js';
 export * as FM from './football/model.js';
 export { assistantHints, TALKS, onPitch } from './football/match.js';
@@ -108,8 +111,15 @@ function person(s, id, q) {
 function league(s) {
   return [
     { id: 'us', name: s.club, q: 0 },
-    ...rivals.map((name, i) => ({ id: 'r' + i, name, q: rand(s, 48, 79) })),
+    ...W.CLUB_NAMES.slice(0, W.LEAGUE_SIZE - 1).map((name, i) => ({ id: 'r' + i, name, q: rand(s, 48, 79) })),
   ].map((x) => ({ ...x, p: 0, w: 0, d: 0, l: 0, f: 0, a: 0, pts: 0 }));
+}
+export const ourDivision = (s) => clamp(s.empire?.division ?? 2, 1, 2);
+/** Football league tables come from the persistent world; the other division is simulated alongside. */
+function worldTables(s, t) {
+  const div = ourDivision(s);
+  t.table = W.table(s.world, div, s.club);
+  t.other = W.table(s.world, div === 1 ? 2 : 1);
 }
 function makeTeam(s, sp, q) {
   const football = sp.id === 'football';
@@ -127,11 +137,12 @@ function makeTeam(s, sp, q) {
   });
   const team = { coach: q, roster, table: league(s), last: null, wins: 0 };
   if (football) team.tactic = newTactic(roster, '4-3-3');
+  if (football && s.world) worldTables(s, team);
   return team;
 }
 function market(s) {
   const oldFootball = (s.market || []).filter((p) => p.sport === 'football');
-  const refreshFootball = !s.tw || !oldFootball.length || s.week === 1 || s.week === 9;
+  const refreshFootball = !s.tw || !oldFootball.length || s.week === 1 || s.week === TR.WINDOWS[1].from;
   const make = (sp, i, free = false) => {
     const p = {
       ...person(
@@ -149,9 +160,14 @@ function market(s) {
   let football = oldFootball;
   if (refreshFootball) {
     s.market = oldFootball;
+    const extra = s.world
+      ? W.listedPlayers(s.world, () => rnd(s), 8, new Set(oldFootball.map((p) => p.id))).map((p) =>
+          TR.marketMeta(p),
+        )
+      : [];
     football = s.tw
-      ? TR.refreshMarket(s, (i, free) => make(sports[0], i, free))
-      : Array.from({ length: 26 }, (_, i) => make(sports[0], i, i % 9 === 8));
+      ? TR.refreshMarket(s, (i, free) => make(sports[0], i, free), extra)
+      : [...extra, ...Array.from({ length: 30 - extra.length }, (_, i) => make(sports[0], i, i % 9 === 8))];
   }
   s.market = [...football, ...others];
 }
@@ -212,6 +228,8 @@ export function newGame({
     ticket: 25,
     staff: { finance: 60, scout: 60, marketing: 60 },
   };
+  s.empire = { division: mode === 'found' ? 2 : 1 };
+  s.world = W.createWorld(s.seed, s.empire.division);
   s.teams.football = makeTeam(s, sports[0], mode === 'found' ? 48 : mode === 'crisis' ? 53 : 65);
   if (mode === 'career') s.teams.basketball = makeTeam(s, sports[1], 59);
   market(s);
@@ -236,12 +254,32 @@ export const standings = (t) =>
   [...t.table].sort(
     (a, b) => b.pts - a.pts || b.f - b.a - (a.f - a.a) || b.f - a.f || a.name.localeCompare(b.name),
   );
-export function fixtures(week, n = 10) {
+export function fixtures(week, n = W.LEAGUE_SIZE) {
   let a = Array.from({ length: n }, (_, i) => i);
   for (let k = 0; k < (week - 1) % (n - 1); k++) a.splice(1, 0, a.pop());
   return Array.from({ length: n / 2 }, (_, i) =>
     week <= n - 1 ? [a[i], a[n - 1 - i]] : [a[n - 1 - i], a[i]],
   );
+}
+function record(a, b, x, y, win3) {
+  a.p++;
+  b.p++;
+  a.f += x;
+  a.a += y;
+  b.f += y;
+  b.a += x;
+  if (x === y) {
+    a.d++;
+    b.d++;
+    a.pts++;
+    b.pts++;
+  } else {
+    const win = x > y ? a : b,
+      lose = x > y ? b : a;
+    win.w++;
+    lose.l++;
+    win.pts += win3;
+  }
 }
 function score(s, id, a, b) {
   const d = (a - b) / 18;
@@ -277,7 +315,18 @@ function play(s, sp, t) {
         ? s.facilities.esports
         : s.facilities.arena);
   let report = null;
-  for (const [i, j] of fixtures(s.week)) {
+  if (sp.id === 'football' && s.world && t.other) {
+    // Keep table strength in step with the real squads, and play the other division's round too.
+    for (const row of [...t.table, ...t.other])
+      if (s.world.clubs[row.id]) row.q = W.clubQuality(s.world.clubs[row.id]);
+    for (const [i, j] of fixtures(s.week, t.other.length)) {
+      const a = t.other[i],
+        b = t.other[j],
+        [x, y] = score(s, 'football', a.q, b.q);
+      record(a, b, x, y, 3);
+    }
+  }
+  for (const [i, j] of fixtures(s.week, t.table.length)) {
     let a = t.table[i],
       b = t.table[j],
       [x, y] = score(s, sp.id, a.q, b.q);
@@ -291,24 +340,7 @@ function play(s, sp, t) {
     } else if (sp.id === (s.liveResult?.sport || 'football') && s.liveResult && (i === 0 || j === 0)) {
       [x, y] = i === 0 ? [s.liveResult.us, s.liveResult.them] : [s.liveResult.them, s.liveResult.us];
     }
-    a.p++;
-    b.p++;
-    a.f += x;
-    a.a += y;
-    b.f += y;
-    b.a += x;
-    if (x === y) {
-      a.d++;
-      b.d++;
-      a.pts++;
-      b.pts++;
-    } else {
-      const win = x > y ? a : b,
-        lose = x > y ? b : a;
-      win.w++;
-      lose.l++;
-      win.pts += sp.id === 'football' ? 3 : 2;
-    }
+    record(a, b, x, y, sp.id === 'football' ? 3 : 2);
     if (i === 0 || j === 0) {
       if (j === 0) {
         [a, b] = [b, a];
@@ -325,15 +357,16 @@ function play(s, sp, t) {
       t.morale = clamp((t.morale ?? 65) + (x > y ? 4 : x < y ? -4 : 1), 25, 100);
       if (x > y) {
         t.wins++;
-        s.support = clamp(s.support + 2, 0, 100);
+        s.support = clamp(s.support + 1, 0, 100);
         s.fans += rand(s, 100, 450);
-      } else if (x < y) s.support = clamp(s.support - 2, 0, 100);
+      } else if (x < y) s.support = clamp(s.support - 1, 0, 100);
       news(s, sp.name + ': ' + s.club + ' ' + x + '–' + y + ' ' + b.name);
     }
   }
   const ticket =
     sp.id === 'football'
-      ? (Math.min(s.fans, 12000 + s.facilities.stadium * 8000) * s.ticket) / 1e6
+      ? ((Math.min(s.fans, 12000 + s.facilities.stadium * 8000) * s.ticket) / 1e6) *
+        (s.world && ourDivision(s) === 2 ? 0.7 : 1)
       : ['esports', 'moba'].includes(sp.id)
         ? 0.07
         : 0.1 + 0.055 * s.facilities.arena;
@@ -352,13 +385,29 @@ function finish(s) {
     if (!t) continue;
     const rank = standings(t).findIndex((x) => x.id === 'us') + 1;
     results.push(sp.name + ' ' + rank + '.');
-    if (sp.id === 'football') {
+    if (sp.id === 'football' && s.world) {
+      const div = ourDivision(s);
+      const finals = { [div]: standings(t), [div === 1 ? 2 : 1]: standings({ table: t.other }) };
+      const roll = W.seasonRollover(s.world, s.seed, s.season, finals, div);
+      for (const line of roll.news) news(s, line);
+      if (roll.division !== div)
+        news(
+          s,
+          roll.division < div
+            ? 'Şampiyonluk gibi sezon: ' + W.DIVISIONS[1] + "'e yükseldik!"
+            : W.DIVISIONS[2] + "'e düştük. Yönetim ve taraftar tepkili.",
+        );
+      if (roll.division > div) s.support = clamp(s.support - 12, 0, 100);
+      if (roll.division < div) s.support = clamp(s.support + 10, 0, 100);
+      s.empire.division = roll.division;
+      s.empire.international = div === 1 && rank <= 3;
+    } else if (sp.id === 'football') {
       if (rank <= 2) s.empire.division = Math.max(1, s.empire.division - 1);
       else if (rank >= 9) s.empire.division = Math.min(3, s.empire.division + 1);
       s.empire.international = rank <= 3;
     }
     if (sp.id === 'basketball') s.empire.playoff = rank <= 4;
-    ledger(s, sp.name + ' sezon ödülü', r((11 - rank) * (sp.id === 'football' ? 0.8 : 0.3)));
+    ledger(s, sp.name + ' sezon ödülü', r((t.table.length + 1 - rank) * (sp.id === 'football' ? 0.4 : 0.15)));
     if (rank === 1) {
       s.trophies.push({ season: s.season, sport: sp.name });
       s.reputation = clamp(s.reputation + 5, 0, 100);
@@ -376,6 +425,10 @@ function finish(s) {
         p.contract = 1;
         p.wage = r(p.wage * 1.05);
       }
+    }
+    if (sp.id === 'football' && s.world) {
+      worldTables(s, t);
+      continue;
     }
     t.table = t.table.map((x) => ({
       ...x,
@@ -406,6 +459,7 @@ function finish(s) {
   s.week = 1;
   if (s.teams.football?.tactic) TR.seasonTransfers(s, ctxOf(s));
   if (s.teams.football?.tactic) youthIntake(s);
+  if (s.teams.football?.tactic) validateTactic(s.teams.football.tactic, s.teams.football.roster);
   market(s);
 }
 export function advance(s) {
@@ -450,12 +504,12 @@ export function advance(s) {
   }
   s.cashHistory ??= [];
   s.cashHistory.push({ season: s.season, week: s.week, cash: s.cash });
-  s.cashHistory = s.cashHistory.slice(-18);
+  s.cashHistory = s.cashHistory.slice(-SEASON_WEEKS);
   if (s.week % 3 === 0) rivalTurn(s);
-  if (!s.pending && s.week % 3 === 0) createEvent(s);
+  if (!s.pending && s.week % 4 === 0) createEvent(s);
   empireWeek(s);
   if (s.teams.football?.tactic) TR.transferWeek(s, ctxOf(s));
-  if (s.week === 18) finish(s);
+  if (s.week === SEASON_WEEKS) finish(s);
   else {
     ++s.week;
     if (s.week % 3 === 1) market(s);
@@ -500,7 +554,7 @@ export function sponsor(s) {
   s.sponsor = {
     name: 'Apex Sports',
     weekly: r(0.15 + s.reputation * 0.009 + s.staff.marketing * 0.002),
-    left: 18,
+    left: SEASON_WEEKS,
   };
   news(s, 'Yeni sponsorluk imzalandı.');
 }
@@ -560,7 +614,16 @@ export function migrate(s) {
     t.roster.forEach((p, i) => ensureFootballer(p, i));
     t.tactic ??= newTactic(t.roster, FORMATIONS[t.formation] ? t.formation : '4-3-3');
     validateTactic(t.tactic, t.roster);
+    if (!s.world) {
+      s.empire ??= {};
+      s.empire.division = clamp(s.empire.division ?? 2, 1, 2);
+      s.world = W.createWorld(s.seed ?? 1, s.empire.division);
+      worldTables(s, t);
+      news(s, 'Lig sistemi 20 takımlı iki kümeye geçti; puan durumu yeniden başladı.');
+    }
   }
+  for (const [id, t] of Object.entries(s.teams))
+    if (id !== 'football' && t.table.length !== W.LEAGUE_SIZE) t.table = league(s);
   for (const p of s.market)
     if (p.sport === 'football') {
       ensureFootballer(p);
@@ -922,7 +985,7 @@ function recover(s, sp, t) {
       p.fitness = clamp(
         Math.round(
           p.fitness +
-            12 +
+            22 +
             p.attrs.naturalFitness * 0.4 +
             s.facilities.medical * 1.5 +
             (mode === 'rest' ? 6 : mode === 'intense' ? -4 : 0),
@@ -1022,6 +1085,7 @@ function rivalTurn(s) {
       rival.budget ??= rand(s, 8, 28);
       rival.investment ??= 0;
       rival.budget = r(rival.budget + 0.3 + rival.w * 0.05);
+      if (sp.id === 'football' && s.world) continue; // real squads: strength comes from players
       if (rival.budget >= 3 && rnd(s) < 0.27) {
         rival.budget = r(rival.budget - 3);
         rival.investment++;
@@ -1182,7 +1246,7 @@ export function cupAvailable(s, id) {
       (id === 'playoff' && e.playoff) ||
       id === 'esportsCup') &&
     s.week >= 5 &&
-    s.week <= 17 &&
+    s.week <= SEASON_WEEKS - 1 &&
     !e.cupPlayed[s.season + ':' + id]
   );
 }
@@ -1234,6 +1298,8 @@ export function preseasonCamp(s, id) {
 
 // ---- FM-style football management -----------------------------------------------------------------
 function opponentSquad(s, o) {
+  const club = s.world?.clubs[o.id];
+  if (club) return W.clubSquad(club);
   const sq = aiSquad(o.name, Math.round(o.q), s.club + ':' + o.id + ':' + s.season);
   sq.ai = true;
   return sq;

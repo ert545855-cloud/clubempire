@@ -19,6 +19,7 @@ const SHELL = [
   "./src/football/match.js",
   "./src/football/model.js",
   "./src/football/transfers.js",
+  "./src/football/world.js",
   "./src/ui/dom.js",
   "./src/ui/state.js",
   "./src/ui/widgets.js",

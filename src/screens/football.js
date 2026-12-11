@@ -599,7 +599,9 @@ export function matchday() {
     s.season +
     ', hafta ' +
     s.week +
-    ' / 18</p></div></div>' +
+    ' / ' +
+    E.SEASON_WEEKS +
+    '</p></div></div>' +
     '<div class="two">' +
     opponentCard() +
     card(
@@ -648,13 +650,19 @@ export function matchday() {
         : '<p>Bu sezon henüz maç oynanmadı.</p>',
     ) +
     card(
-      'Lig tablosu',
+      (s.world ? E.DIVISIONS[E.ourDivision(s)] : 'Lig tablosu') +
+        '<small class="zone-legend">' +
+        (E.ourDivision(s) === 1
+          ? 'İlk 3: Avrupa kupası · son 3: küme düşme'
+          : "İlk 3: Süper Lig'e yükselme") +
+        '</small>',
       '<div class="table-wrap"><table class="mini"><thead><tr><th>#</th><th>Kulüp</th><th>O</th><th>G</th><th>B</th><th>M</th><th>AV</th><th>P</th></tr></thead><tbody>' +
         table
           .map(
             (r, i) =>
               '<tr class="' +
-              (r.id === 'us' ? 'ours' : '') +
+              (r.id === 'us' ? 'ours ' : '') +
+              (i < 3 ? 'zone-up' : E.ourDivision(s) === 1 && i >= table.length - 3 ? 'zone-down' : '') +
               '"><td>' +
               (i + 1) +
               '</td><td>' +

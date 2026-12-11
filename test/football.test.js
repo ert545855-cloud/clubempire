@@ -121,7 +121,7 @@ test('a full season develops players and keeps squads valid', () => {
   young.potential = 92;
   const before = young.rating;
   E.training(s, 'football', 'intense');
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < E.SEASON_WEEKS; i++) {
     if (s.pending) E.decide(s, 1);
     E.advance(s);
   }
@@ -129,7 +129,7 @@ test('a full season develops players and keeps squads valid', () => {
   assert.equal(t.results.length, 8);
   assert.ok(young.rating > before, young.rating + ' > ' + before);
   const apps = t.roster.reduce((a, p) => a + (p.history?.[0]?.apps || p.stats?.apps || 0), 0);
-  assert.ok(apps >= 18 * 11);
+  assert.ok(apps >= E.SEASON_WEEKS * 11);
   assert.ok(t.roster.every((p) => abilityAt(p, 'GK') > 0));
 });
 

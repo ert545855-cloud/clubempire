@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../src/engine.js';
+const week = (s) => {
+  if (s.pending) E.decide(s, 1);
+  E.advance(s);
+};
+
+test('two 20-club divisions with persistent squads', () => {
+  const s = E.newGame({ seed: 5 });
+  const t = s.teams.football;
+  assert.equal(t.table.length, 20);
+  assert.equal(t.other.length, 20);
+  assert.equal(Object.keys(s.world.clubs).length, 39);
+  const opp = E.nextOpponent(s, 'football');
+  const club = s.world.clubs[opp.id];
+  assert.ok(club.squad.length >= 18);
+  const preview = E.opponentPreview(s);
+  assert.ok(club.squad.some((c) => c.n === preview.key[0].name));
+});
+
+test('promotion and relegation move clubs between divisions and squads age', () => {
+  const s = E.newGame({ seed: 6, mode: 'found' });
+  assert.equal(E.ourDivision(s), 2);
+  const someone = Object.values(s.world.clubs)[0].squad[0];
+  const age = someone.a;
+  const div1Before = new Set(
+    Object.values(s.world.clubs)
+      .filter((c) => c.div === 1)
+      .map((c) => c.id),
+  );
+  for (let i = 0; i < E.SEASON_WEEKS; i++) week(s);
+  assert.equal(s.season, 2);
+  const div1After = new Set(
+    Object.values(s.world.clubs)
+      .filter((c) => c.div === 1)
+      .map((c) => c.id),
+  );
+  const moved = [...div1Before].filter((id) => !div1After.has(id));
+  assert.equal(moved.length, 3);
+  const ours = E.ourDivision(s);
+  assert.equal(s.teams.football.table.length, 20);
+  assert.equal(Object.values(s.world.clubs).filter((c) => c.div === ours).length, 19);
+  const still = Object.values(s.world.clubs)
+    .flatMap((c) => c.squad)
+    .find((c) => c.id === someone.id);
+  if (still) assert.equal(still.a, age + 1);
+  assert.ok(s.news.some((n) => n.msg.includes('düşenler')));
+});
+
+test('selling to a league rival puts the player in their squad; rival players reach the market', () => {
+  const s = E.newGame({ seed: 7 });
+  const t = s.teams.football;
+  const rival = t.table.find((x) => x.id !== 'us');
+  const p = t.roster[14];
+  s.tw.incoming.push({ id: 'ow', player: p.id, club: rival.name, fee: 2, status: 'pending' });
+  E.incomingOffer(s, 'ow', 'accept');
+  assert.ok(s.world.clubs[rival.id].squad.some((c) => c.id === p.id));
+  const listed = s.market.filter((x) => x.rivalClub);
+  assert.ok(listed.length > 0);
+});
