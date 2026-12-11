@@ -11,7 +11,7 @@ const fail=(message:string,status=409):never=>{throw new GameError(status,messag
 const text=z.string().trim().min(1).max(500).refine(v=>!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v),'Geçersiz karakter').refine(v=>!/(https?:\/\/|www\.)/i.test(v),'Bağlantı paylaşımı kapalı');
 const visibility=(author:string,viewer='$1')=>`NOT EXISTS(SELECT 1 FROM dynasty.blocks b WHERE (b.blocker_id=${viewer} AND b.blocked_id=${author}) OR (b.blocked_id=${viewer} AND b.blocker_id=${author}))`;
 const visible=(e:string)=>`${e}.deleted_at IS NULL AND ${e}.hidden_at IS NULL AND ${visibility(e+'.author_id')} AND EXISTS(SELECT 1 FROM dynasty.users u WHERE u.id=${e}.author_id AND NOT u.suspended)`;
-const details=`e.id,e.kind,e.body,e.post_type,co.verified,EXISTS(SELECT 1 FROM dynasty.polls pp WHERE pp.entry_id=e.id) AS has_poll,e.created_at,e.author_id,e.parent_id,e.room_code,p.username,co.name AS company_name,co.level,co.logo,(e.author_id=$1) AS own,
+const details=`e.id,e.kind,e.body,e.post_type,co.verified,EXISTS(SELECT 1 FROM dynasty.entitlements en WHERE en.company_id=co.id AND en.sku='premium' AND en.expires_at>now()) AS premium,EXISTS(SELECT 1 FROM dynasty.entitlements en WHERE en.company_id=co.id AND en.sku='gold_frame') AS gold_frame,(SELECT mime FROM dynasty.post_media pm WHERE pm.entry_id=e.id AND pm.status='approved') AS media_mime,EXISTS(SELECT 1 FROM dynasty.polls pp WHERE pp.entry_id=e.id) AS has_poll,e.created_at,e.author_id,e.parent_id,e.room_code,p.username,co.name AS company_name,co.level,co.logo,(e.author_id=$1) AS own,
  EXISTS(SELECT 1 FROM dynasty.community_follows f WHERE f.follower_id=$1 AND f.followed_id=e.author_id) AS following,
  EXISTS(SELECT 1 FROM dynasty.community_likes l WHERE l.entry_id=e.id AND l.user_id=$1) AS liked,
  EXISTS(SELECT 1 FROM dynasty.community_reposts r WHERE r.entry_id=e.id AND r.user_id=$1) AS reposted,
@@ -86,7 +86,7 @@ router.post('/community/posts/:id/:action',async(req,res,next)=>{
 });
 router.get('/community/profiles/:id',async(req,res)=>{
  const uid=res.locals.user.id,other=uuid.parse(req.params.id);
- const {rows:[p]}=await pool.query(`SELECT p.user_id,p.username,p.country,c.name AS company_name,c.level,c.logo,c.verified,(p.user_id=$1) AS own,
+ const {rows:[p]}=await pool.query(`SELECT p.user_id,p.username,p.country,c.name AS company_name,c.level,c.logo,c.verified,EXISTS(SELECT 1 FROM dynasty.entitlements en WHERE en.company_id=c.id AND en.sku='premium' AND en.expires_at>now()) AS premium,EXISTS(SELECT 1 FROM dynasty.entitlements en WHERE en.company_id=c.id AND en.sku='gold_frame') AS gold_frame,(p.user_id=$1) AS own,
  EXISTS(SELECT 1 FROM dynasty.community_follows f WHERE f.follower_id=$1 AND f.followed_id=p.user_id) AS following,
  (SELECT count(*)::int FROM dynasty.community_follows f JOIN dynasty.users u ON u.id=f.follower_id AND NOT u.suspended WHERE f.followed_id=p.user_id AND ${visibility('f.follower_id')}) AS followers,
  (SELECT count(*)::int FROM dynasty.community_follows f JOIN dynasty.users u ON u.id=f.followed_id AND NOT u.suspended WHERE f.follower_id=p.user_id AND ${visibility('f.followed_id')}) AS following_count
