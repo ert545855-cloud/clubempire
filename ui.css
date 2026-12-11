@@ -1972,3 +1972,29 @@ table.mini tr.zone-down td:first-child {
   justify-content: flex-start;
   white-space: normal;
 }
+.staff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+.staff-card h2 {
+  font-size: 15px;
+}
+.staff-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.staff-card small {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.line.staff-cand {
+  align-items: center;
+  gap: 10px;
+}
+.line.staff-cand small {
+  display: block;
+}

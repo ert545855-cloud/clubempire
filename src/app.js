@@ -26,6 +26,7 @@ import { squad, player, tactics, matchday, training } from './screens/football.j
 import { openMatchCentre, showReport, weekSummary } from './screens/matchcentre.js';
 import { settings } from './screens/settings.js';
 import { splash, mainMenu } from './screens/intro.js';
+import { staff } from './screens/staff.js';
 import { footballTransfers, readBid, readTerms, readRenewal, readLoan } from './screens/market.js';
 import { mountScene } from './scene.js';
 
@@ -37,6 +38,7 @@ const SCREENS = {
   player,
   tactics,
   training,
+  staff,
   transfers: () =>
     app.selected === 'football' && app.s.teams.football?.tactic ? footballTransfers() : transfers(),
   sports: sport,
@@ -66,6 +68,7 @@ const NAV = [
     'Kulüp',
     [
       ['sports', '◎', 'Branşlar'],
+      ['staff', '☷', 'Teknik ekip'],
       ['finance', '€', 'Finans'],
       ['campus', '▧', 'Tesisler'],
       ['competitions', '✪', 'Turnuvalar'],
@@ -615,6 +618,11 @@ root.addEventListener('click', async (e) => {
       case 'playerTalk': {
         const [pid, kind] = id.split('|');
         app.message = E.talkToPlayer(s, pid, kind).text;
+        break;
+      }
+      case 'hireStaff': {
+        const r = E.hireStaff(s, id);
+        app.message = (r.old ? r.old.name + ' ile yollar ayrıldı. ' : '') + 'Yeni isim göreve başladı.';
         break;
       }
       case 'trainFocus':

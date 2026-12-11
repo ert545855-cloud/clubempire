@@ -74,6 +74,7 @@ export function trainWeek(team, ctx, rnd) {
   const mode = team.training || 'balanced',
     load = mode === 'rest' ? 0.45 : mode === 'intense' ? 1.45 : 1,
     coach = 0.7 + (team.coach || 60) / 160,
+    st = ctx.staff,
     facility = 0.85 + (ctx.academy || 0) * 0.07;
   const changes = [];
   for (const p of team.roster) {
@@ -85,7 +86,20 @@ export function trainWeek(team, ctx, rnd) {
     const gap = (p.potential || p.rating) - p.rating;
     const played = (p.stats?.apps || 0) > 0 ? 1.15 : 0.9;
     const focusF = focus === 'tactical' ? 0.7 : focus === 'matchprep' ? 0.5 : 1;
-    const chance = 0.16 * ageF * clamp(gap / 8, 0, 1.2) * load * coach * facility * played * focusF;
+    // Staff quality: the relevant coach for this player and this week's focus.
+    const lvl = !st
+      ? null
+      : pos === 'GK'
+        ? st.gk
+        : focus === 'attacking'
+          ? st.att
+          : focus === 'defending'
+            ? st.def
+            : focus === 'physical'
+              ? st.fit
+              : (st.att + st.def + st.fit) / 3;
+    const coachF = lvl === null ? coach : 0.7 + (lvl / 20) * 0.6;
+    const chance = 0.16 * ageF * clamp(gap / 8, 0, 1.2) * load * coachF * facility * played * focusF;
     const before = p.rating;
     if (rnd() < chance) {
       const pool = keys.filter((k) => p.attrs[k] < 20);
@@ -123,7 +137,8 @@ export function trainWeek(team, ctx, rnd) {
   // Tactical familiarity grows with time on the training ground.
   if (team.tactic)
     team.tactic.familiarity = clamp(
-      (team.tactic.familiarity ?? 70) + (mode === 'rest' ? 1 : 3) * (focus === 'tactical' ? 2 : 1),
+      (team.tactic.familiarity ?? 70) +
+        (mode === 'rest' ? 1 : 3) * (focus === 'tactical' ? 2 : 1) * (st ? 0.8 + st.assistant / 25 : 1),
       0,
       100,
     );
@@ -153,7 +168,7 @@ export function ensureStats(p, season) {
 }
 
 /** Writes the result of a finished match back to the club's real players. */
-export function applyMatch(team, match, season, rnd) {
+export function applyMatch(team, match, season, rnd, physio = 10) {
   const ours = match.teams[0];
   const byId = new Map(team.roster.map((p) => [p.id, p]));
   const report = [];
@@ -187,7 +202,7 @@ export function applyMatch(team, match, season, rnd) {
     p.fitness = clamp(Math.round(mp.cond), 30, 100);
     p.morale = clamp((p.morale ?? 70) + (mp.rt >= 7.5 ? 4 : mp.rt >= 6.8 ? 1 : mp.rt < 6 ? -3 : 0), 20, 100);
     if (mp.injured) {
-      p.injury = 2 + Math.floor(rnd() * 4);
+      p.injury = Math.max(1, 2 + Math.floor(rnd() * 4) - (physio >= 15 ? 1 : 0) - (physio >= 18 ? 1 : 0));
       report.push(p.name + ' ' + p.injury + ' hafta sahalardan uzak kalacak.');
     }
   }

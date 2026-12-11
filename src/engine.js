@@ -34,6 +34,8 @@ import { ATTRIBUTE_KEYS as FM_KEYS } from './football/model.js';
 import * as TR from './football/transfers.js';
 import * as W from './football/world.js';
 import * as MEDIA from './football/media.js';
+import * as STAFF from './football/staff.js';
+export { STAFF_ROLES, staffLevel, staffWages } from './football/staff.js';
 export { PLAYER_TALKS, PRE_TALKS } from './football/media.js';
 export { SEASON_WEEKS, DIVISIONS } from './football/world.js';
 const SEASON_WEEKS = W.SEASON_WEEKS;
@@ -239,6 +241,7 @@ export function newGame({
   if (mode === 'career') s.teams.basketball = makeTeam(s, sports[1], 59);
   market(s);
   if (s.teams.football) TR.initTransfers(s);
+  if (s.teams.football) STAFF.initStaff(s, mode === 'found' ? 7 : mode === 'crisis' ? 9 : 11);
   news(s, 'Yönetim göreve başladı.');
   return s;
 }
@@ -341,7 +344,14 @@ function play(s, sp, t) {
       [x, y] = i === 0 ? [m.score[0], m.score[1]] : [m.score[1], m.score[0]];
       report = summary(m);
       report.home = i === 0;
-      for (const msg of applyMatch(t, m, s.season, () => rnd(s))) news(s, msg);
+      for (const msg of applyMatch(
+        t,
+        m,
+        s.season,
+        () => rnd(s),
+        s.backroom ? STAFF.staffLevel(s.backroom.physio) : 10,
+      ))
+        news(s, msg);
     } else if (sp.id === (s.liveResult?.sport || 'football') && s.liveResult && (i === 0 || j === 0)) {
       [x, y] = i === 0 ? [s.liveResult.us, s.liveResult.them] : [s.liveResult.them, s.liveResult.us];
     }
@@ -464,6 +474,7 @@ function finish(s) {
   s.week = 1;
   if (s.teams.football?.tactic) TR.seasonTransfers(s, ctxOf(s));
   if (s.teams.football?.tactic) youthIntake(s);
+  if (s.backroom) STAFF.staffSeason(s, (l, v) => ledger(s, l, v));
   if (s.teams.football?.tactic) validateTactic(s.teams.football.tactic, s.teams.football.roster);
   market(s);
 }
@@ -513,6 +524,8 @@ export function advance(s) {
   if (s.week % 3 === 0) rivalTurn(s);
   if (!s.pending && s.week % 4 === 0) createEvent(s);
   empireWeek(s);
+  if (s.backroom) ledger(s, 'Teknik ekip maaşları', -STAFF.staffWages(s));
+  if (s.backroom && s.week === TR.WINDOWS[1].from) STAFF.refreshStaffMarket(s);
   if (s.teams.football?.tactic) TR.transferWeek(s, ctxOf(s));
   prune(s);
   if (s.week === SEASON_WEEKS) finish(s);
@@ -630,6 +643,7 @@ export function migrate(s) {
   }
   for (const [id, t] of Object.entries(s.teams))
     if (id !== 'football' && t.table.length !== W.LEAGUE_SIZE) t.table = league(s);
+  if (s.teams.football && !s.backroom) STAFF.initStaff(s, 10);
   for (const p of s.market)
     if (p.sport === 'football') {
       ensureFootballer(p);
@@ -994,6 +1008,7 @@ function recover(s, sp, t) {
             22 +
             p.attrs.naturalFitness * 0.4 +
             s.facilities.medical * 1.5 +
+            (s.backroom ? STAFF.staffLevel(s.backroom.coachFit) * 0.3 : 0) +
             (mode === 'rest' ? 6 : mode === 'intense' ? -4 : 0),
         ),
         40,
@@ -1009,13 +1024,22 @@ function recover(s, sp, t) {
       );
     if (!p.attrs && mode === 'intense' && p.age <= 25 && rnd(s) < 0.09)
       p.rating = clamp(p.rating + 1, 35, 95);
-    if (rnd(s) < (mode === 'intense' ? 0.018 : 0.006) * (1 - s.facilities.medical * 0.1)) {
+    if (
+      rnd(s) <
+      (mode === 'intense' ? 0.018 : 0.006) *
+        (1 - s.facilities.medical * 0.1) *
+        (s.backroom ? 1.25 - STAFF.staffLevel(s.backroom.physio) / 20 : 1)
+    ) {
       p.injury = rand(s, 1, 3);
       news(s, sp.name + ': ' + p.name + ' sakatlandı (' + p.injury + ' hafta).');
     }
   }
   if (t.tactic) {
-    for (const c of trainWeek(t, { academy: s.facilities.academy }, () => rnd(s)))
+    for (const c of trainWeek(
+      t,
+      { academy: s.facilities.academy, staff: s.backroom ? STAFF.staffEffects(s) : null },
+      () => rnd(s),
+    ))
       if (c.to > c.from)
         t.progress = [{ ...c, season: s.season, week: s.week }, ...(t.progress || [])].slice(0, 12);
     for (const p of t.roster) if (p.attrs) p.value = marketValue(p);
@@ -1344,7 +1368,14 @@ export function playCup(s, id) {
       // Real cup ties on the FM engine, with penalties when level.
       const opp = cupOpponent(s, id, i);
       const m = quickMatch(s, t, opp, i !== 1);
-      for (const msg of applyMatch(t, m, s.season, () => rnd(s))) news(s, msg);
+      for (const msg of applyMatch(
+        t,
+        m,
+        s.season,
+        () => rnd(s),
+        s.backroom ? STAFF.staffLevel(s.backroom.physio) : 10,
+      ))
+        news(s, msg);
       let pens = null,
         won = m.score[0] > m.score[1];
       if (m.score[0] === m.score[1]) {
@@ -1434,6 +1465,8 @@ function footballMatch(s, t, o, home, assistant) {
     m.teams[1].prepEdge = (m.teams[1].prepEdge || 0) + (s.press.oppEdge || 0);
     m.teams[0].prepEdge = (m.teams[0].prepEdge || 0) + (s.press.edge || 0);
   }
+  if (assistant && s.backroom)
+    m.teams[0].prepEdge = (m.teams[0].prepEdge || 0) + (STAFF.staffLevel(s.backroom.assistant) - 10) * 0.012;
   if (assistant && t.preTalk) {
     const [fav, under] = talkOdds(s, m);
     preMatchTalk(
@@ -1657,3 +1690,5 @@ function youthIntake(s) {
   }
   if (names.length) news(s, 'Altyapıdan yeni sezonun genç oyuncuları: ' + names.join(', ') + '.');
 }
+
+export const hireStaff = (s, id) => STAFF.hireStaff(s, id, (l, v) => ledger(s, l, v));

@@ -81,3 +81,19 @@ test('football cups are real matches with reports and penalties', () => {
   }
   assert.ok(shootouts >= 0);
 });
+
+test('backroom staff: attributes, hiring, wages and effects', () => {
+  const s = E.newGame({ seed: 8 });
+  assert.equal(Object.keys(s.backroom).length, Object.keys(E.STAFF_ROLES).length);
+  assert.ok(s.staffMarket.length >= 7);
+  const best = [...s.staffMarket].sort((a, b) => E.staffLevel(b) - E.staffLevel(a))[0];
+  const cash = s.cash;
+  E.hireStaff(s, best.id);
+  assert.equal(s.backroom[best.role].id, best.id);
+  assert.ok(s.cash < cash);
+  assert.throws(() => E.hireStaff(s, best.id));
+  const wages = E.staffWages(s);
+  E.advance(s);
+  assert.ok(s.ledger.some((l) => l.label === 'Teknik ekip maaşları' && Math.abs(l.amount + wages) < 0.002));
+  if (best.role === 'scout') assert.equal(s.staff.scout, Math.round(E.staffLevel(best) * 4 + 15));
+});
