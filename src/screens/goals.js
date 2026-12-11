@@ -14,7 +14,9 @@ export function goalScreen() {
         (s.week - 1) +
         '"></progress><p>Hafta ' +
         s.week +
-        ' / 18 · ' +
+        ' / ' +
+        E.SEASON_WEEKS +
+        ' · ' +
         n +
         ' / ' +
         g.length +

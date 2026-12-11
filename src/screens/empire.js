@@ -53,13 +53,21 @@ export function competitions() {
             '</b>' +
             c.stages
               .map(
-                (x) =>
+                (x, k) =>
                   '<p>' +
                   esc(x.round) +
                   ' · ' +
                   esc(x.opponent) +
                   ' · ' +
+                  (x.us !== undefined
+                    ? x.us +
+                      '–' +
+                      x.them +
+                      (x.pens ? ' (pen. ' + x.pens[0] + '–' + x.pens[1] + ')' : '') +
+                      ' · '
+                    : '') +
                   (x.won ? 'Galibiyet' : 'Mağlubiyet') +
+                  (x.report ? ' ' + btn('cupReport', 'Rapor', e.cups.indexOf(c) + ':' + k, 'ghost') : '') +
                   '</p>',
               )
               .join('') +

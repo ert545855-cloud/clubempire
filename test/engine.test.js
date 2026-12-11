@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
 test('league fixtures: every opponent twice', () => {
   const m = new Map();
-  for (let w = 1; w <= 18; w++) {
+  for (let w = 1; w <= E.SEASON_WEEKS; w++) {
     const p = E.fixtures(w);
-    assert.equal(new Set(p.flat()).size, 10);
+    assert.equal(new Set(p.flat()).size, 20);
     for (const a of p) {
       const k = [...a].sort((a, b) => a - b).join(':');
       m.set(k, (m.get(k) || 0) + 1);
     }
   }
-  assert.equal(m.size, 45);
+  assert.equal(m.size, 190);
   assert.ok([...m.values()].every((x) => x === 2));
 });
 test('all four sports, financial accounting, season rollover', () => {
@@ -27,7 +27,7 @@ test('all four sports, financial accounting, season rollover', () => {
     assert.ok(t.last);
   }
   assert.ok(Number.isFinite(s.cash));
-  for (let i = 1; i < 18; i++) {
+  for (let i = 1; i < E.SEASON_WEEKS; i++) {
     if (s.pending) E.decide(s, 1);
     E.advance(s);
   }
@@ -82,14 +82,14 @@ test('old saves migrate and branch budgets / decisions work', () => {
   E.openBranch(s, 'moba');
   E.budget(s, 'handball', 2);
   assert.equal(s.budgets.handball, 2);
-  for (let i = 0; i < 3; i++) E.advance(s);
+  for (let i = 0; i < 4; i++) E.advance(s);
   assert.ok(s.pending);
   assert.throws(() => E.advance(s));
   E.decide(s, 1);
   assert.equal(s.pending, null);
   E.advance(s);
-  assert.equal(s.teams.moba.table[0].p, 4);
-  assert.equal(s.teams.handball.table[0].p, 4);
+  assert.equal(s.teams.moba.table[0].p, 5);
+  assert.equal(s.teams.handball.table[0].p, 5);
 });
 
 test('live football persists and applies actual score once', () => {

@@ -163,6 +163,10 @@ function buildTeam(t, home) {
     familiarity: tactic.familiarity ?? 70,
     morale: t.morale ?? 65,
     talk: 0,
+    takers: tactic.takers || {},
+    setPiece: t.prep?.setpieces ? 0.05 : 0,
+    prepEdge: t.prep?.matchprep ? 0.2 : 0,
+    captainEdge: 0,
     ai: !!t.ai,
     assistant: !!t.assistant,
     players: [...players, ...bench],
@@ -216,7 +220,11 @@ export function createMatch({ teams, home = 0, seed = 1, weather = 'clear' }) {
     play: null,
   };
   m.ball.team = home; // home side kicks off
-  for (const t of m.teams) aiTactics(m, t, true);
+  for (const t of m.teams) {
+    aiTactics(m, t, true);
+    const cap = t.players.find((p) => p.id === t.takers.captain && p.status === 'pitch');
+    t.captainEdge = cap ? ((cap.attrs.leadership - 10) / 10) * 0.15 : 0;
+  }
   syncLegacy(m);
   return m;
 }
@@ -230,6 +238,12 @@ const label = (m) =>
       ? '45+' + (m.clock - 45)
       : String(m.clock);
 
+/** Designated set-piece taker if on the pitch, otherwise the best available. */
+function designated(t, role, keys) {
+  const id = t.takers?.[role];
+  const p = id && onPitch(t).find((x) => x.id === id && !x.injured);
+  return p || onPitch(t).reduce((a, b) => (skill(b, keys) > skill(a, keys) ? b : a));
+}
 function teamEdge(m, side) {
   const t = m.teams[side],
     n = onPitch(t).length;
@@ -237,7 +251,9 @@ function teamEdge(m, side) {
     (t.home ? 0.35 : 0) +
     ((t.morale - 65) / 35) * 0.5 +
     ((t.familiarity - 70) / 30) * 0.35 +
-    t.talk -
+    t.talk +
+    (t.prepEdge || 0) +
+    (t.captainEdge || 0) -
     (11 - n) * 0.75 +
     (m.weather === 'snow' ? -0.1 : 0)
   );
@@ -666,9 +682,7 @@ function foul(m, side, victim, offender, zone) {
     event(m, side, 'injury', victim.name + ' sert müdahale sonrası sakatlandı.', { player: victim.id });
   }
   if (zone === 3 && rnd(m) < 0.22) {
-    const taker = onPitch(m.teams[side]).reduce((a, b) =>
-      skill(b, K.penalty) > skill(a, K.penalty) ? b : a,
-    );
+    const taker = designated(m.teams[side], 'penalty', K.penalty);
     event(
       m,
       side,
@@ -680,9 +694,7 @@ function foul(m, side, victim, offender, zone) {
     return shoot(m, side, taker, 'penalty');
   }
   if (zone >= 2 && m.ball.lane === 1 && rnd(m) < 0.22) {
-    const taker = onPitch(m.teams[side]).reduce((a, b) =>
-      skill(b, K.freeKick) > skill(a, K.freeKick) ? b : a,
-    );
+    const taker = designated(m.teams[side], 'freeKick', K.freeKick);
     m.ball.passer = null;
     return shoot(m, side, taker, 'freekick');
   }
@@ -729,14 +741,16 @@ function action(m) {
   if (!m.ball.lane && m.ball.lane !== 0) m.ball.lane = 1;
   // Set pieces
   if (m.ball.setup === 'corner' || m.ball.setup === 'freekick') {
-    const taker = onPitch(t).reduce((a, b) => (skill(b, K.corner) > skill(a, K.corner) ? b : a));
+    (m.trace ??= []).push({ s: side, z: 3, l: m.ball.lane, c: null, k: m.ball.setup });
+    const taker =
+      m.ball.setup === 'corner' ? designated(t, 'corner', K.corner) : designated(t, 'freeKick', K.freeKick);
     const res = aerial(
       m,
       side,
       taker,
       m.ball.setup === 'corner' ? K.corner : K.freeKick,
-      0.62,
-      m.ball.setup === 'corner' ? 0 : 0.01,
+      0.62 + (t.setPiece || 0),
+      (m.ball.setup === 'corner' ? 0 : 0.01) + (t.setPiece || 0) * 0.4,
     );
     if (res === null) {
       if (rnd(m) < 0.12) return corner(m, side);
@@ -813,6 +827,7 @@ function action(m) {
   if (options.shot) options.shot *= TUNE.shot;
   if (options.longShot) options.longShot *= TUNE.shot;
   const kind = pick(m, kinds, (k) => options[k]);
+  (m.trace ??= []).push({ s: side, z: zone, l: m.ball.lane, c: carrier.id, k: kind });
   const press = opp.ins.press === 'high' ? 1 : opp.ins.press === 'low' ? -1 : 0;
   const weather = m.weather === 'rain' ? -0.02 : m.weather === 'snow' ? -0.04 : 0;
   const dUnit =
@@ -1027,6 +1042,7 @@ function fatigue(m) {
 
 function minute(m) {
   m.clock++;
+  m.trace = [];
   const budget = TUNE.actions + (m.teams[m.ball.team].ins.tempo === 'high' ? 1 : 0);
   let n = budget;
   while (n-- > 0) {
@@ -1315,4 +1331,26 @@ export function summary(m) {
     motm: m.motm || null,
     formations: m.teams.map((t) => t.formation),
   };
+}
+
+/** Pre-match team talk (first-half effect). `fit` comes from media.preTalkFit. */
+export function preMatchTalk(m, side, label, fit, silent = false) {
+  const t = m.teams[side];
+  if (t.preTalkDone || m.clock > 0) throw Error('Maç öncesi konuşma artık yapılamaz.');
+  t.preTalkDone = true;
+  t.talk = fit;
+  if (!silent && label)
+    event(
+      m,
+      side,
+      'talk',
+      'Maç öncesi: "' +
+        label +
+        '" — ' +
+        (fit > 0.2
+          ? 'oyuncular ateşlendi.'
+          : fit > 0
+            ? 'oyuncular odaklandı.'
+            : 'oyuncular gergin görünüyor.'),
+    );
 }

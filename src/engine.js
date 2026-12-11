@@ -26,9 +26,19 @@ import {
   makeSub,
   teamTalk,
   summary,
+  preMatchTalk,
 } from './football/match.js';
-import { trainWeek, applyMatch, marketValue } from './football/development.js';
+import { trainWeek, applyMatch, marketValue, TRAINING_FOCUS } from './football/development.js';
+export { TRAINING_FOCUS } from './football/development.js';
+import { ATTRIBUTE_KEYS as FM_KEYS } from './football/model.js';
 import * as TR from './football/transfers.js';
+import * as W from './football/world.js';
+import * as MEDIA from './football/media.js';
+import * as STAFF from './football/staff.js';
+export { STAFF_ROLES, staffLevel, staffWages } from './football/staff.js';
+export { PLAYER_TALKS, PRE_TALKS } from './football/media.js';
+export { SEASON_WEEKS, DIVISIONS } from './football/world.js';
+const SEASON_WEEKS = W.SEASON_WEEKS;
 export * as TRANSFER from './football/transfers.js';
 export * as FM from './football/model.js';
 export { assistantHints, TALKS, onPitch } from './football/match.js';
@@ -108,8 +118,15 @@ function person(s, id, q) {
 function league(s) {
   return [
     { id: 'us', name: s.club, q: 0 },
-    ...rivals.map((name, i) => ({ id: 'r' + i, name, q: rand(s, 48, 79) })),
+    ...W.CLUB_NAMES.slice(0, W.LEAGUE_SIZE - 1).map((name, i) => ({ id: 'r' + i, name, q: rand(s, 48, 79) })),
   ].map((x) => ({ ...x, p: 0, w: 0, d: 0, l: 0, f: 0, a: 0, pts: 0 }));
+}
+export const ourDivision = (s) => clamp(s.empire?.division ?? 2, 1, 2);
+/** Football league tables come from the persistent world; the other division is simulated alongside. */
+function worldTables(s, t) {
+  const div = ourDivision(s);
+  t.table = W.table(s.world, div, s.club);
+  t.other = W.table(s.world, div === 1 ? 2 : 1);
 }
 function makeTeam(s, sp, q) {
   const football = sp.id === 'football';
@@ -127,11 +144,12 @@ function makeTeam(s, sp, q) {
   });
   const team = { coach: q, roster, table: league(s), last: null, wins: 0 };
   if (football) team.tactic = newTactic(roster, '4-3-3');
+  if (football && s.world) worldTables(s, team);
   return team;
 }
 function market(s) {
   const oldFootball = (s.market || []).filter((p) => p.sport === 'football');
-  const refreshFootball = !s.tw || !oldFootball.length || s.week === 1 || s.week === 9;
+  const refreshFootball = !s.tw || !oldFootball.length || s.week === 1 || s.week === TR.WINDOWS[1].from;
   const make = (sp, i, free = false) => {
     const p = {
       ...person(
@@ -149,9 +167,14 @@ function market(s) {
   let football = oldFootball;
   if (refreshFootball) {
     s.market = oldFootball;
+    const extra = s.world
+      ? W.listedPlayers(s.world, () => rnd(s), 8, new Set(oldFootball.map((p) => p.id))).map((p) =>
+          TR.marketMeta(p),
+        )
+      : [];
     football = s.tw
-      ? TR.refreshMarket(s, (i, free) => make(sports[0], i, free))
-      : Array.from({ length: 26 }, (_, i) => make(sports[0], i, i % 9 === 8));
+      ? TR.refreshMarket(s, (i, free) => make(sports[0], i, free), extra)
+      : [...extra, ...Array.from({ length: 30 - extra.length }, (_, i) => make(sports[0], i, i % 9 === 8))];
   }
   s.market = [...football, ...others];
 }
@@ -212,10 +235,13 @@ export function newGame({
     ticket: 25,
     staff: { finance: 60, scout: 60, marketing: 60 },
   };
+  s.empire = { division: mode === 'found' ? 2 : 1 };
+  s.world = W.createWorld(s.seed, s.empire.division);
   s.teams.football = makeTeam(s, sports[0], mode === 'found' ? 48 : mode === 'crisis' ? 53 : 65);
   if (mode === 'career') s.teams.basketball = makeTeam(s, sports[1], 59);
   market(s);
   if (s.teams.football) TR.initTransfers(s);
+  if (s.teams.football) STAFF.initStaff(s, mode === 'found' ? 7 : mode === 'crisis' ? 9 : 11);
   news(s, 'Yönetim göreve başladı.');
   return s;
 }
@@ -236,12 +262,32 @@ export const standings = (t) =>
   [...t.table].sort(
     (a, b) => b.pts - a.pts || b.f - b.a - (a.f - a.a) || b.f - a.f || a.name.localeCompare(b.name),
   );
-export function fixtures(week, n = 10) {
+export function fixtures(week, n = W.LEAGUE_SIZE) {
   let a = Array.from({ length: n }, (_, i) => i);
   for (let k = 0; k < (week - 1) % (n - 1); k++) a.splice(1, 0, a.pop());
   return Array.from({ length: n / 2 }, (_, i) =>
     week <= n - 1 ? [a[i], a[n - 1 - i]] : [a[n - 1 - i], a[i]],
   );
+}
+function record(a, b, x, y, win3) {
+  a.p++;
+  b.p++;
+  a.f += x;
+  a.a += y;
+  b.f += y;
+  b.a += x;
+  if (x === y) {
+    a.d++;
+    b.d++;
+    a.pts++;
+    b.pts++;
+  } else {
+    const win = x > y ? a : b,
+      lose = x > y ? b : a;
+    win.w++;
+    lose.l++;
+    win.pts += win3;
+  }
 }
 function score(s, id, a, b) {
   const d = (a - b) / 18;
@@ -277,7 +323,18 @@ function play(s, sp, t) {
         ? s.facilities.esports
         : s.facilities.arena);
   let report = null;
-  for (const [i, j] of fixtures(s.week)) {
+  if (sp.id === 'football' && s.world && t.other) {
+    // Keep table strength in step with the real squads, and play the other division's round too.
+    for (const row of [...t.table, ...t.other])
+      if (s.world.clubs[row.id]) row.q = W.clubQuality(s.world.clubs[row.id]);
+    for (const [i, j] of fixtures(s.week, t.other.length)) {
+      const a = t.other[i],
+        b = t.other[j],
+        [x, y] = score(s, 'football', a.q, b.q);
+      record(a, b, x, y, 3);
+    }
+  }
+  for (const [i, j] of fixtures(s.week, t.table.length)) {
     let a = t.table[i],
       b = t.table[j],
       [x, y] = score(s, sp.id, a.q, b.q);
@@ -287,28 +344,18 @@ function play(s, sp, t) {
       [x, y] = i === 0 ? [m.score[0], m.score[1]] : [m.score[1], m.score[0]];
       report = summary(m);
       report.home = i === 0;
-      for (const msg of applyMatch(t, m, s.season, () => rnd(s))) news(s, msg);
+      for (const msg of applyMatch(
+        t,
+        m,
+        s.season,
+        () => rnd(s),
+        s.backroom ? STAFF.staffLevel(s.backroom.physio) : 10,
+      ))
+        news(s, msg);
     } else if (sp.id === (s.liveResult?.sport || 'football') && s.liveResult && (i === 0 || j === 0)) {
       [x, y] = i === 0 ? [s.liveResult.us, s.liveResult.them] : [s.liveResult.them, s.liveResult.us];
     }
-    a.p++;
-    b.p++;
-    a.f += x;
-    a.a += y;
-    b.f += y;
-    b.a += x;
-    if (x === y) {
-      a.d++;
-      b.d++;
-      a.pts++;
-      b.pts++;
-    } else {
-      const win = x > y ? a : b,
-        lose = x > y ? b : a;
-      win.w++;
-      lose.l++;
-      win.pts += sp.id === 'football' ? 3 : 2;
-    }
+    record(a, b, x, y, sp.id === 'football' ? 3 : 2);
     if (i === 0 || j === 0) {
       if (j === 0) {
         [a, b] = [b, a];
@@ -325,15 +372,16 @@ function play(s, sp, t) {
       t.morale = clamp((t.morale ?? 65) + (x > y ? 4 : x < y ? -4 : 1), 25, 100);
       if (x > y) {
         t.wins++;
-        s.support = clamp(s.support + 2, 0, 100);
+        s.support = clamp(s.support + 1, 0, 100);
         s.fans += rand(s, 100, 450);
-      } else if (x < y) s.support = clamp(s.support - 2, 0, 100);
+      } else if (x < y) s.support = clamp(s.support - 1, 0, 100);
       news(s, sp.name + ': ' + s.club + ' ' + x + '–' + y + ' ' + b.name);
     }
   }
   const ticket =
     sp.id === 'football'
-      ? (Math.min(s.fans, 12000 + s.facilities.stadium * 8000) * s.ticket) / 1e6
+      ? ((Math.min(s.fans, 12000 + s.facilities.stadium * 8000) * s.ticket) / 1e6) *
+        (s.world && ourDivision(s) === 2 ? 0.7 : 1)
       : ['esports', 'moba'].includes(sp.id)
         ? 0.07
         : 0.1 + 0.055 * s.facilities.arena;
@@ -352,13 +400,29 @@ function finish(s) {
     if (!t) continue;
     const rank = standings(t).findIndex((x) => x.id === 'us') + 1;
     results.push(sp.name + ' ' + rank + '.');
-    if (sp.id === 'football') {
+    if (sp.id === 'football' && s.world) {
+      const div = ourDivision(s);
+      const finals = { [div]: standings(t), [div === 1 ? 2 : 1]: standings({ table: t.other }) };
+      const roll = W.seasonRollover(s.world, s.seed, s.season, finals, div);
+      for (const line of roll.news) news(s, line);
+      if (roll.division !== div)
+        news(
+          s,
+          roll.division < div
+            ? 'Şampiyonluk gibi sezon: ' + W.DIVISIONS[1] + "'e yükseldik!"
+            : W.DIVISIONS[2] + "'e düştük. Yönetim ve taraftar tepkili.",
+        );
+      if (roll.division > div) s.support = clamp(s.support - 12, 0, 100);
+      if (roll.division < div) s.support = clamp(s.support + 10, 0, 100);
+      s.empire.division = roll.division;
+      s.empire.international = div === 1 && rank <= 3;
+    } else if (sp.id === 'football') {
       if (rank <= 2) s.empire.division = Math.max(1, s.empire.division - 1);
       else if (rank >= 9) s.empire.division = Math.min(3, s.empire.division + 1);
       s.empire.international = rank <= 3;
     }
     if (sp.id === 'basketball') s.empire.playoff = rank <= 4;
-    ledger(s, sp.name + ' sezon ödülü', r((11 - rank) * (sp.id === 'football' ? 0.8 : 0.3)));
+    ledger(s, sp.name + ' sezon ödülü', r((t.table.length + 1 - rank) * (sp.id === 'football' ? 0.4 : 0.15)));
     if (rank === 1) {
       s.trophies.push({ season: s.season, sport: sp.name });
       s.reputation = clamp(s.reputation + 5, 0, 100);
@@ -376,6 +440,10 @@ function finish(s) {
         p.contract = 1;
         p.wage = r(p.wage * 1.05);
       }
+    }
+    if (sp.id === 'football' && s.world) {
+      worldTables(s, t);
+      continue;
     }
     t.table = t.table.map((x) => ({
       ...x,
@@ -406,6 +474,8 @@ function finish(s) {
   s.week = 1;
   if (s.teams.football?.tactic) TR.seasonTransfers(s, ctxOf(s));
   if (s.teams.football?.tactic) youthIntake(s);
+  if (s.backroom) STAFF.staffSeason(s, (l, v) => ledger(s, l, v));
+  if (s.teams.football?.tactic) validateTactic(s.teams.football.tactic, s.teams.football.roster);
   market(s);
 }
 export function advance(s) {
@@ -450,12 +520,15 @@ export function advance(s) {
   }
   s.cashHistory ??= [];
   s.cashHistory.push({ season: s.season, week: s.week, cash: s.cash });
-  s.cashHistory = s.cashHistory.slice(-18);
+  s.cashHistory = s.cashHistory.slice(-SEASON_WEEKS);
   if (s.week % 3 === 0) rivalTurn(s);
-  if (!s.pending && s.week % 3 === 0) createEvent(s);
+  if (!s.pending && s.week % 4 === 0) createEvent(s);
   empireWeek(s);
+  if (s.backroom) ledger(s, 'Teknik ekip maaşları', -STAFF.staffWages(s));
+  if (s.backroom && s.week === TR.WINDOWS[1].from) STAFF.refreshStaffMarket(s);
   if (s.teams.football?.tactic) TR.transferWeek(s, ctxOf(s));
-  if (s.week === 18) finish(s);
+  prune(s);
+  if (s.week === SEASON_WEEKS) finish(s);
   else {
     ++s.week;
     if (s.week % 3 === 1) market(s);
@@ -500,7 +573,7 @@ export function sponsor(s) {
   s.sponsor = {
     name: 'Apex Sports',
     weekly: r(0.15 + s.reputation * 0.009 + s.staff.marketing * 0.002),
-    left: 18,
+    left: SEASON_WEEKS,
   };
   news(s, 'Yeni sponsorluk imzalandı.');
 }
@@ -560,7 +633,17 @@ export function migrate(s) {
     t.roster.forEach((p, i) => ensureFootballer(p, i));
     t.tactic ??= newTactic(t.roster, FORMATIONS[t.formation] ? t.formation : '4-3-3');
     validateTactic(t.tactic, t.roster);
+    if (!s.world) {
+      s.empire ??= {};
+      s.empire.division = clamp(s.empire.division ?? 2, 1, 2);
+      s.world = W.createWorld(s.seed ?? 1, s.empire.division);
+      worldTables(s, t);
+      news(s, 'Lig sistemi 20 takımlı iki kümeye geçti; puan durumu yeniden başladı.');
+    }
   }
+  for (const [id, t] of Object.entries(s.teams))
+    if (id !== 'football' && t.table.length !== W.LEAGUE_SIZE) t.table = league(s);
+  if (s.teams.football && !s.backroom) STAFF.initStaff(s, 10);
   for (const p of s.market)
     if (p.sport === 'football') {
       ensureFootballer(p);
@@ -922,9 +1005,10 @@ function recover(s, sp, t) {
       p.fitness = clamp(
         Math.round(
           p.fitness +
-            12 +
+            22 +
             p.attrs.naturalFitness * 0.4 +
             s.facilities.medical * 1.5 +
+            (s.backroom ? STAFF.staffLevel(s.backroom.coachFit) * 0.3 : 0) +
             (mode === 'rest' ? 6 : mode === 'intense' ? -4 : 0),
         ),
         40,
@@ -940,13 +1024,22 @@ function recover(s, sp, t) {
       );
     if (!p.attrs && mode === 'intense' && p.age <= 25 && rnd(s) < 0.09)
       p.rating = clamp(p.rating + 1, 35, 95);
-    if (rnd(s) < (mode === 'intense' ? 0.018 : 0.006) * (1 - s.facilities.medical * 0.1)) {
+    if (
+      rnd(s) <
+      (mode === 'intense' ? 0.018 : 0.006) *
+        (1 - s.facilities.medical * 0.1) *
+        (s.backroom ? 1.25 - STAFF.staffLevel(s.backroom.physio) / 20 : 1)
+    ) {
       p.injury = rand(s, 1, 3);
       news(s, sp.name + ': ' + p.name + ' sakatlandı (' + p.injury + ' hafta).');
     }
   }
   if (t.tactic) {
-    for (const c of trainWeek(t, { academy: s.facilities.academy }, () => rnd(s)))
+    for (const c of trainWeek(
+      t,
+      { academy: s.facilities.academy, staff: s.backroom ? STAFF.staffEffects(s) : null },
+      () => rnd(s),
+    ))
       if (c.to > c.from)
         t.progress = [{ ...c, season: s.season, week: s.week }, ...(t.progress || [])].slice(0, 12);
     for (const p of t.roster) if (p.attrs) p.value = marketValue(p);
@@ -1022,6 +1115,7 @@ function rivalTurn(s) {
       rival.budget ??= rand(s, 8, 28);
       rival.investment ??= 0;
       rival.budget = r(rival.budget + 0.3 + rival.w * 0.05);
+      if (sp.id === 'football' && s.world) continue; // real squads: strength comes from players
       if (rival.budget >= 3 && rnd(s) < 0.27) {
         rival.budget = r(rival.budget - 3);
         rival.investment++;
@@ -1182,9 +1276,78 @@ export function cupAvailable(s, id) {
       (id === 'playoff' && e.playoff) ||
       id === 'esportsCup') &&
     s.week >= 5 &&
-    s.week <= 17 &&
+    s.week <= SEASON_WEEKS - 1 &&
     !e.cupPlayed[s.season + ':' + id]
   );
+}
+function cupOpponent(s, id, round) {
+  if (id === 'international') {
+    const clubs = TR.CLUBS;
+    const name = clubs[Math.floor(rnd(s) * clubs.length)];
+    return { id: 'intl-' + name, name, q: 66 + round * 4 + rand(s, 0, 6) };
+  }
+  const pool = Object.values(s.world.clubs)
+    .map((c) => ({ id: c.id, name: c.name, q: W.clubQuality(c) }))
+    .sort((a, b) => b.q - a.q);
+  const span = round === 0 ? pool.length : round === 1 ? 16 : 8;
+  return pool[Math.floor(rnd(s) * Math.min(span, pool.length))];
+}
+/** Penalty shootout from the players still on the pitch: 5 each, then sudden death. */
+function shootout(s, m) {
+  const takers = m.teams.map((tm) =>
+    tm.players
+      .filter((p) => p.status === 'pitch')
+      .sort((a, b) => b.attrs.penalty + b.attrs.composure - (a.attrs.penalty + a.attrs.composure)),
+  );
+  const keeper = (i) => takers[i].find((p) => p.pos === 'GK') || takers[i].at(-1);
+  const kick = (i, k) => {
+    const p = takers[i][k % takers[i].length],
+      gk = keeper(1 - i);
+    const chance =
+      0.62 + ((p.attrs.penalty + p.attrs.composure) / 40) * 0.25 - ((gk.attrs.reflexes || 8) - 10) * 0.01;
+    return rnd(s) < chance ? 1 : 0;
+  };
+  const score = [0, 0];
+  for (let k = 0; k < 5; k++) {
+    score[0] += kick(0, k);
+    score[1] += kick(1, k);
+  }
+  for (let k = 5; score[0] === score[1] && k < 30; k++) {
+    score[0] += kick(0, k);
+    score[1] += kick(1, k);
+  }
+  if (score[0] === score[1]) score[rnd(s) < 0.5 ? 0 : 1]++;
+  return score;
+}
+/** Keeps saves small: old match reports, finished negotiations and stale scouting data are trimmed. */
+export function prune(s) {
+  for (const t of Object.values(s.teams)) {
+    if (t.results)
+      t.results = t.results
+        .slice(0, 8)
+        .map((r, i) => (i < 3 || !r.report ? r : (({ report, ...rest }) => rest)(r)));
+  }
+  const e = s.empire;
+  if (e?.cups) {
+    e.cups = e.cups.slice(0, 20);
+    e.cups.forEach((c, i) => i > 0 && c.stages.forEach((x) => delete x.report));
+  }
+  const tw = s.tw;
+  if (tw) {
+    const open = tw.deals.filter((d) => !['done', 'collapsed'].includes(d.stage));
+    tw.deals = [...open, ...tw.deals.filter((d) => ['done', 'collapsed'].includes(d.stage)).slice(0, 12)];
+    for (const d of tw.deals) d.history = d.history.slice(0, 8);
+    tw.incoming = tw.incoming
+      .filter((o) => ['pending', 'countered'].includes(o.status))
+      .concat(tw.incoming.filter((o) => !['pending', 'countered'].includes(o.status)).slice(0, 8));
+    const ids = new Set(s.market.map((p) => p.id));
+    for (const k of Object.keys(tw.know)) if (!ids.has(k)) delete tw.know[k];
+  }
+  for (const p of s.teams.football?.roster || []) {
+    if (p.loanHistory) p.loanHistory = p.loanHistory.slice(0, 5);
+    if (p.history) p.history = p.history.slice(0, 10);
+  }
+  s.history = (s.history || []).slice(-30);
 }
 export function playCup(s, id) {
   const e = initEmpire(s);
@@ -1198,14 +1361,56 @@ export function playCup(s, id) {
       esportsCup: 'E-spor turnuvası',
     },
     stages = [];
+  const football = sp === 'football' && t.tactic && s.world;
   for (let i = 0; i < 3; i++) {
+    const round = ['Çeyrek final', 'Yarı final', 'Final'][i];
+    if (football) {
+      // Real cup ties on the FM engine, with penalties when level.
+      const opp = cupOpponent(s, id, i);
+      const m = quickMatch(s, t, opp, i !== 1);
+      for (const msg of applyMatch(
+        t,
+        m,
+        s.season,
+        () => rnd(s),
+        s.backroom ? STAFF.staffLevel(s.backroom.physio) : 10,
+      ))
+        news(s, msg);
+      let pens = null,
+        won = m.score[0] > m.score[1];
+      if (m.score[0] === m.score[1]) {
+        pens = shootout(s, m);
+        won = pens[0] > pens[1];
+      }
+      const report = summary(m);
+      report.home = i !== 1;
+      stages.push({ round, opponent: opp.name, won, us: m.score[0], them: m.score[1], pens, report });
+      news(
+        s,
+        names[id] +
+          ' ' +
+          round.toLocaleLowerCase('tr') +
+          ': ' +
+          s.club +
+          ' ' +
+          m.score[0] +
+          '–' +
+          m.score[1] +
+          ' ' +
+          opp.name +
+          (pens ? ' (penaltılar ' + pens[0] + '–' + pens[1] + ')' : ''),
+      );
+      if (!won) break;
+      continue;
+    }
     const opp = t.table.slice(1).sort((a, b) => b.q - a.q)[i],
       won = rnd(s) < clamp(0.5 + (strength(t) - opp.q) / 100, 0.12, 0.88);
-    stages.push({ round: ['Çeyrek final', 'Yarı final', 'Final'][i], opponent: opp.name, won });
+    stages.push({ round, opponent: opp.name, won });
     if (!won) break;
   }
   const won = stages.length === 3 && stages.every((x) => x.won);
   e.cupPlayed[s.season + ':' + id] = true;
+  e.cups.length > 1 && e.cups.slice(1).forEach((c) => c.stages.forEach((x) => delete x.report));
   e.cups.unshift({ season: s.season, name: names[id], stages, won });
   if (won) {
     ledger(s, names[id] + ' ödülü', id === 'international' ? 8 : 3);
@@ -1234,6 +1439,8 @@ export function preseasonCamp(s, id) {
 
 // ---- FM-style football management -----------------------------------------------------------------
 function opponentSquad(s, o) {
+  const club = s.world?.clubs[o.id];
+  if (club) return W.clubSquad(club);
   const sq = aiSquad(o.name, Math.round(o.q), s.club + ':' + o.id + ':' + s.season);
   sq.ai = true;
   return sq;
@@ -1246,6 +1453,7 @@ function footballMatch(s, t, o, home, assistant) {
     morale: t.morale ?? 65,
     ai: assistant,
     assistant,
+    prep: t.prep,
   };
   const m = createMatch({
     teams: [ours, opponentSquad(s, o)],
@@ -1253,6 +1461,22 @@ function footballMatch(s, t, o, home, assistant) {
     seed: Math.floor(rnd(s) * 4294967296),
     weather: ['clear', 'rain', 'snow', 'night'][(s.week + s.season) % 4],
   });
+  if (s.press?.key === s.season + ':' + s.week) {
+    m.teams[1].prepEdge = (m.teams[1].prepEdge || 0) + (s.press.oppEdge || 0);
+    m.teams[0].prepEdge = (m.teams[0].prepEdge || 0) + (s.press.edge || 0);
+  }
+  if (assistant && s.backroom)
+    m.teams[0].prepEdge = (m.teams[0].prepEdge || 0) + (STAFF.staffLevel(s.backroom.assistant) - 10) * 0.012;
+  if (assistant && t.preTalk) {
+    const [fav, under] = talkOdds(s, m);
+    preMatchTalk(
+      m,
+      0,
+      MEDIA.PRE_TALKS[t.preTalk],
+      MEDIA.preTalkFit(t.preTalk, fav, under, () => rnd(s)),
+      true,
+    );
+  }
   Object.assign(m, {
     sport: 'football',
     season: s.season,
@@ -1300,6 +1524,71 @@ export function setSlotRole(s, index, roleId, duty) {
   if (!slot || !r) throw Error('Geçersiz rol.');
   slot.role = roleId;
   slot.duty = r.duties.includes(duty) ? duty : r.duties[0];
+}
+function mediaCtx(s) {
+  return {
+    nextOpponent: () => nextOpponent(s, 'football'),
+    strength: () => strength(s.teams.football),
+    rnd: () => rnd(s),
+    windowOpen: () => TR.windowState(s).open,
+  };
+}
+export const pressConference = (s) => MEDIA.pressConference(s, mediaCtx(s));
+export const pressAnswer = (s, qid, answer) => MEDIA.answerPress(s, qid, answer, mediaCtx(s));
+export const pressSkip = (s) => MEDIA.skipPress(s, mediaCtx(s));
+export const talkToPlayer = (s, id, kind) => MEDIA.playerTalk(s, id, kind, mediaCtx(s));
+export function setPreTalk(s, kind) {
+  if (kind && !MEDIA.PRE_TALKS[kind]) throw Error('Geçersiz konuşma.');
+  footballTeam(s).preTalk = kind || null;
+}
+function talkOdds(s, m) {
+  const ours = strength(s.teams.football),
+    theirs = m.teams[1].players.filter((p) => p.status === 'pitch').reduce((a, p) => a + p.ca, 0) / 11;
+  return [ours >= theirs + 3, theirs >= ours + 3];
+}
+export function livePreTalk(s, kind) {
+  const m = s.live;
+  if (m?.engine !== 'fm') throw Error('Aktif futbol maçı yok.');
+  if (!kind) {
+    m.teams[0].preTalkDone = true;
+    return;
+  }
+  const [fav, under] = talkOdds(s, m);
+  preMatchTalk(
+    m,
+    0,
+    MEDIA.PRE_TALKS[kind],
+    MEDIA.preTalkFit(kind, fav, under, () => rnd(s)),
+  );
+}
+export function setTrainingFocus(s, focus) {
+  const t = footballTeam(s);
+  if (!TRAINING_FOCUS[focus]) throw Error('Geçersiz antrenman odağı.');
+  t.focus = focus;
+}
+export function setPlayerTraining(s, id, { focus, pos } = {}) {
+  const p = footballTeam(s).roster.find((x) => x.id === id);
+  if (!p) throw Error('Oyuncu bulunamadı.');
+  if (focus !== undefined) {
+    if (focus && !FM_KEYS.includes(focus)) throw Error('Geçersiz özellik.');
+    p.trainFocus = focus || null;
+  }
+  if (pos !== undefined) {
+    if (pos && !POSITIONS[pos]) throw Error('Geçersiz mevki.');
+    p.trainPos = pos || null;
+  }
+}
+export const TAKER_ROLES = {
+  captain: 'Kaptan',
+  penalty: 'Penaltı',
+  corner: 'Korner',
+  freeKick: 'Serbest vuruş',
+};
+export function setTaker(s, role, id) {
+  const t = footballTeam(s);
+  if (!TAKER_ROLES[role]) throw Error('Geçersiz görev.');
+  if (id && !t.roster.some((x) => x.id === id)) throw Error('Oyuncu bulunamadı.');
+  t.tactic.takers = { ...(t.tactic.takers || {}), [role]: id || null };
 }
 export function autoSelect(s) {
   const t = footballTeam(s);
@@ -1401,3 +1690,5 @@ function youthIntake(s) {
   }
   if (names.length) news(s, 'Altyapıdan yeni sezonun genç oyuncuları: ' + names.join(', ') + '.');
 }
+
+export const hireStaff = (s, id) => STAFF.hireStaff(s, id, (l, v) => ledger(s, l, v));

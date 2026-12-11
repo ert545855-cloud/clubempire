@@ -121,7 +121,7 @@ test('a full season develops players and keeps squads valid', () => {
   young.potential = 92;
   const before = young.rating;
   E.training(s, 'football', 'intense');
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < E.SEASON_WEEKS; i++) {
     if (s.pending) E.decide(s, 1);
     E.advance(s);
   }
@@ -129,7 +129,7 @@ test('a full season develops players and keeps squads valid', () => {
   assert.equal(t.results.length, 8);
   assert.ok(young.rating > before, young.rating + ' > ' + before);
   const apps = t.roster.reduce((a, p) => a + (p.history?.[0]?.apps || p.stats?.apps || 0), 0);
-  assert.ok(apps >= 18 * 11);
+  assert.ok(apps >= E.SEASON_WEEKS * 11 * 0.7, apps + ' appearances'); // some players leave on free transfers
   assert.ok(t.roster.every((p) => abilityAt(p, 'GK') > 0));
 });
 
@@ -144,4 +144,65 @@ test('tactic editing: slots, roles and opponent scouting', () => {
   assert.throws(() => E.setInstruction(s, 'tempo', 'warp'));
   const preview = E.opponentPreview(s);
   assert.ok(preview.name && preview.key.length === 3 && FORMATIONS[preview.formation]);
+});
+
+test('training focus, individual work, new positions and set-piece takers', () => {
+  const s = E.migrate(E.newGame({ seed: 515 }));
+  const t = s.teams.football;
+  assert.throws(() => E.setTrainingFocus(s, 'yoga'));
+  E.setTrainingFocus(s, 'tactical');
+  E.setFormation(s, '3-5-2');
+  const fam = t.tactic.familiarity;
+  const young = t.roster.find((p) => p.age <= 23) || t.roster[0];
+  const target = Object.keys(E.FM.POSITIONS).find((k) => E.FM.familiarity(young, k) < 10 && k !== 'GK');
+  E.setPlayerTraining(s, young.id, { focus: 'finishing', pos: target });
+  const cap = t.roster[3];
+  E.setTaker(s, 'captain', cap.id);
+  E.setTaker(s, 'penalty', t.roster[10].id);
+  for (let i = 0; i < 12; i++) {
+    if (s.pending) E.decide(s, 1);
+    E.advance(s);
+  }
+  assert.ok(t.tactic.familiarity >= Math.min(100, fam + 30), 'tactical focus doubles familiarity gain');
+  assert.ok(E.FM.familiarity(young, target) > 9 || young.trainPos === null);
+  if (s.pending) E.decide(s, 1);
+  const m = E.startLive(s);
+  assert.equal(m.teams[0].takers.penalty, t.roster[10].id);
+  E.setTrainingFocus(s, 'setpieces');
+  assert.equal(t.focus, 'setpieces');
+});
+
+test('press conference, player talks and pre-match team talk', () => {
+  const s = E.migrate(E.newGame({ seed: 616 }));
+  const press = E.pressConference(s);
+  assert.equal(press.questions.length, 3);
+  const q = press.questions[0];
+  E.pressAnswer(s, q.id, q.answers[0].id);
+  assert.throws(() => E.pressAnswer(s, q.id, q.answers[1].id));
+  E.pressSkip(s);
+  assert.equal(E.pressConference(s).done, true);
+  const p = s.teams.football.roster[2];
+  const r = E.talkToPlayer(s, p.id, 'motivate');
+  assert.ok(r.text.includes(p.name));
+  assert.throws(() => E.talkToPlayer(s, p.id, 'praise'), /yakın zamanda/);
+  E.talkToPlayer(s, s.teams.football.roster[3].id, 'playingTime');
+  assert.equal(s.teams.football.roster[3].promise.role, 'important');
+  E.setPreTalk(s, 'encourage');
+  if (s.pending) E.decide(s, 1);
+  E.advance(s);
+  assert.equal(s.week, 2);
+  const m = E.startLive(s);
+  E.livePreTalk(s, 'fire');
+  assert.equal(m.teams[0].preTalkDone, true);
+  assert.throws(() => E.livePreTalk(s, 'calm'));
+});
+
+test('engine records the actions of each minute for the 2D view', () => {
+  const m = createMatch({ teams: [aiSquad('A', 66, 'tr1'), aiSquad('B', 64, 'tr2')], seed: 5 });
+  playMinutes(m, 1);
+  assert.ok(m.trace.length >= 5);
+  for (const a of m.trace) {
+    assert.ok([0, 1].includes(a.s) && a.z >= 0 && a.z <= 3 && a.k);
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(m.trace)), m.trace);
 });

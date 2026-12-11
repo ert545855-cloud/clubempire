@@ -25,8 +25,14 @@ jobs:
           const page=await browser.newPage({viewport:{width:915,height:412},deviceScaleFactor:2,isMobile:true,hasTouch:true});
           const errors=[];page.on('pageerror',e=>errors.push(e.message));
           await page.goto('http://localhost:8080');
+          await page.locator('.splash').waitFor();
+          await page.screenshot({path:'screenshots/00-splash.png'});
+          await page.locator('.splash').click();
+          await page.locator('.main-menu').waitFor();
+          await page.screenshot({path:'screenshots/00-menu.png'});
+          await page.locator('[data-menu="new"]').click();
           await page.waitForSelector('#new');
-          await page.locator('#new button').click();
+          await page.locator('#new button[type="submit"]').click();
           await page.locator('header').waitFor();
           await page.screenshot({path:'screenshots/01-home.png',fullPage:true});
           // Club Empire is a landscape game: phone held sideways, side rail navigation.
