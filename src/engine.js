@@ -27,7 +27,9 @@ import {
   teamTalk,
   summary,
 } from './football/match.js';
-import { trainWeek, applyMatch, marketValue } from './football/development.js';
+import { trainWeek, applyMatch, marketValue, TRAINING_FOCUS } from './football/development.js';
+export { TRAINING_FOCUS } from './football/development.js';
+import { ATTRIBUTE_KEYS as FM_KEYS } from './football/model.js';
 import * as TR from './football/transfers.js';
 import * as W from './football/world.js';
 export { SEASON_WEEKS, DIVISIONS } from './football/world.js';
@@ -1417,6 +1419,7 @@ function footballMatch(s, t, o, home, assistant) {
     morale: t.morale ?? 65,
     ai: assistant,
     assistant,
+    prep: t.prep,
   };
   const m = createMatch({
     teams: [ours, opponentSquad(s, o)],
@@ -1471,6 +1474,35 @@ export function setSlotRole(s, index, roleId, duty) {
   if (!slot || !r) throw Error('Geçersiz rol.');
   slot.role = roleId;
   slot.duty = r.duties.includes(duty) ? duty : r.duties[0];
+}
+export function setTrainingFocus(s, focus) {
+  const t = footballTeam(s);
+  if (!TRAINING_FOCUS[focus]) throw Error('Geçersiz antrenman odağı.');
+  t.focus = focus;
+}
+export function setPlayerTraining(s, id, { focus, pos } = {}) {
+  const p = footballTeam(s).roster.find((x) => x.id === id);
+  if (!p) throw Error('Oyuncu bulunamadı.');
+  if (focus !== undefined) {
+    if (focus && !FM_KEYS.includes(focus)) throw Error('Geçersiz özellik.');
+    p.trainFocus = focus || null;
+  }
+  if (pos !== undefined) {
+    if (pos && !POSITIONS[pos]) throw Error('Geçersiz mevki.');
+    p.trainPos = pos || null;
+  }
+}
+export const TAKER_ROLES = {
+  captain: 'Kaptan',
+  penalty: 'Penaltı',
+  corner: 'Korner',
+  freeKick: 'Serbest vuruş',
+};
+export function setTaker(s, role, id) {
+  const t = footballTeam(s);
+  if (!TAKER_ROLES[role]) throw Error('Geçersiz görev.');
+  if (id && !t.roster.some((x) => x.id === id)) throw Error('Oyuncu bulunamadı.');
+  t.tactic.takers = { ...(t.tactic.takers || {}), [role]: id || null };
 }
 export function autoSelect(s) {
   const t = footballTeam(s);

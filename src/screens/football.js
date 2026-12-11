@@ -525,6 +525,7 @@ export function tactics() {
           .join('') +
         '</div>',
     ) +
+    setPieces(t) +
     opponentCard()
   );
 }
@@ -742,5 +743,187 @@ export function matchday() {
             .join(''),
         )
       : '')
+  );
+}
+
+// ---- Training ----------------------------------------------------------------------------------
+const INTENSITY = [
+  ['rest', 'Dinlenme'],
+  ['balanced', 'Dengeli'],
+  ['intense', 'Yoğun'],
+];
+export function training() {
+  const t = team();
+  if (!t?.tactic) return noFootball();
+  const focus = t.focus || 'general';
+  const F = E.TRAINING_FOCUS;
+  const attrOptions = (p) =>
+    '<option value="">Genel</option>' +
+    Object.entries(FM.ATTRIBUTES)
+      .filter(([g]) => (FM.bestPosition(p) === 'GK' ? g !== 'technical' || true : g !== 'goalkeeping'))
+      .map(
+        ([g, list]) =>
+          '<optgroup label="' +
+          { technical: 'Teknik', mental: 'Zihinsel', physical: 'Fiziksel', goalkeeping: 'Kalecilik' }[g] +
+          '">' +
+          list
+            .map(
+              ([k, l]) =>
+                '<option value="' +
+                k +
+                '"' +
+                (p.trainFocus === k ? ' selected' : '') +
+                '>' +
+                l +
+                ' (' +
+                p.attrs[k] +
+                ')</option>',
+            )
+            .join('') +
+          '</optgroup>',
+      )
+      .join('');
+  const posOptions = (p) =>
+    '<option value="">Yok</option>' +
+    Object.entries(FM.POSITIONS)
+      .filter(([k]) => FM.familiarity(p, k) < 18)
+      .map(
+        ([k, v]) =>
+          '<option value="' +
+          k +
+          '"' +
+          (p.trainPos === k ? ' selected' : '') +
+          '>' +
+          v.label +
+          ' · ' +
+          v.name +
+          ' (' +
+          FM.familiarity(p, k) +
+          '/20)</option>',
+      )
+      .join('');
+  const list = [...t.roster].sort((a, b) => a.age - b.age);
+  return (
+    '<div class="page-head"><div><h1>Antrenman</h1><p>Haftalık odak, yoğunluk ve bireysel çalışma oyuncuların gelişimini belirler.</p></div></div>' +
+    '<div class="two">' +
+    card(
+      'Haftalık program',
+      '<div class="ins"><span>Odak</span>' +
+        segmented(
+          'trainFocus',
+          '',
+          Object.entries(F).map(([k, v]) => [k, v.label]),
+          focus,
+        ).replaceAll('data-id=":', 'data-id="') +
+        '</div>' +
+        '<p class="hint">' +
+        esc(F[focus].text) +
+        '</p>' +
+        '<div class="ins"><span>Yoğunluk</span>' +
+        segmented('trainIntensity', '', INTENSITY, t.training || 'balanced').replaceAll(
+          'data-id=":',
+          'data-id="',
+        ) +
+        '</div>' +
+        '<p class="hint">Yoğun antrenman gelişimi hızlandırır ama sakatlık riskini artırır ve kondisyonu düşürür. Dinlenme kondisyonu toplar.</p>',
+    ) +
+    card(
+      'Gelişim raporu',
+      (t.progress || []).length
+        ? t.progress
+            .slice(0, 8)
+            .map(
+              (c) =>
+                '<div class="line"><b>' +
+                esc(c.name) +
+                '</b>' +
+                (c.learned
+                  ? '<span class="positive">' + FM.POSITIONS[c.learned].name + ' mevkisini öğrendi</span>'
+                  : '<span class="positive">' + c.from + ' → ' + c.to + '</span>') +
+                '<small>S' +
+                c.season +
+                ' H' +
+                c.week +
+                '</small></div>',
+            )
+            .join('')
+        : '<p>Oyuncular geliştikçe burada görünecek.</p>',
+    ) +
+    '</div>' +
+    card(
+      'Bireysel antrenman',
+      '<div class="table-wrap"><table class="mini train"><thead><tr><th>Oyuncu</th><th>Yaş</th><th>Güç / Potansiyel</th><th>Özel çalışma</th><th>Yeni mevki</th></tr></thead><tbody>' +
+        list
+          .map(
+            (p) =>
+              '<tr><td><span class="pos">' +
+              posLabel(p) +
+              '</span> ' +
+              esc(p.name) +
+              '</td><td>' +
+              p.age +
+              '</td><td>' +
+              stars(p.rating, ref()) +
+              ' / ' +
+              stars(p.potential || p.rating, ref()) +
+              '</td>' +
+              '<td><select data-ptrain="' +
+              esc(p.id) +
+              '" data-kind="focus" aria-label="' +
+              esc(p.name) +
+              ' özel çalışma">' +
+              attrOptions(p) +
+              '</select></td>' +
+              '<td><select data-ptrain="' +
+              esc(p.id) +
+              '" data-kind="pos" aria-label="' +
+              esc(p.name) +
+              ' yeni mevki">' +
+              posOptions(p) +
+              '</select>' +
+              (p.trainPos ? ' <small>' + FM.familiarity(p, p.trainPos) + '/20</small>' : '') +
+              '</td></tr>',
+          )
+          .join('') +
+        '</tbody></table></div><p class="hint">Özel çalışma seçilen özelliğin gelişme şansını artırır. Yeni mevki eğitimi haftalar içinde oyuncuya o mevkiyi öğretir (18/20 olunca öğrenilmiş sayılır). Gençler daha hızlı öğrenir.</p>',
+    )
+  );
+}
+export function setPieces(t) {
+  const takers = t.tactic.takers || {};
+  const opts = (role) =>
+    '<option value="">Otomatik (en iyisi)</option>' +
+    [...t.roster]
+      .filter((p) => !p.injury)
+      .sort((a, b) => {
+        const key = { captain: 'leadership', penalty: 'penalty', corner: 'corners', freeKick: 'freeKick' }[
+          role
+        ];
+        return b.attrs[key] - a.attrs[key];
+      })
+      .map((p) => {
+        const key = { captain: 'leadership', penalty: 'penalty', corner: 'corners', freeKick: 'freeKick' }[
+          role
+        ];
+        return (
+          '<option value="' +
+          esc(p.id) +
+          '"' +
+          (takers[role] === p.id ? ' selected' : '') +
+          '>' +
+          esc(p.name) +
+          ' (' +
+          p.attrs[key] +
+          ')</option>'
+        );
+      })
+      .join('');
+  return card(
+    'Duran toplar ve kaptan',
+    '<div class="form-grid">' +
+      Object.entries(E.TAKER_ROLES)
+        .map(([k, l]) => '<label>' + l + '<select data-taker="' + k + '">' + opts(k) + '</select></label>')
+        .join('') +
+      '</div><p class="hint">Kaptanın liderliği takımın maç içindeki havasını etkiler. Görevli oyuncu sahada değilse en iyi aday kullanılır.</p>',
   );
 }

@@ -22,7 +22,7 @@ import { transfers } from './screens/transfers.js';
 import { goalScreen, honors } from './screens/goals.js';
 import { competitions, businessScreen, personalScreen } from './screens/empire.js';
 import { openLive } from './screens/live.js';
-import { squad, player, tactics, matchday } from './screens/football.js';
+import { squad, player, tactics, matchday, training } from './screens/football.js';
 import { openMatchCentre, showReport, weekSummary } from './screens/matchcentre.js';
 import { settings } from './screens/settings.js';
 import { splash, mainMenu } from './screens/intro.js';
@@ -36,6 +36,7 @@ const SCREENS = {
   squad,
   player,
   tactics,
+  training,
   transfers: () =>
     app.selected === 'football' && app.s.teams.football?.tactic ? footballTransfers() : transfers(),
   sports: sport,
@@ -57,6 +58,7 @@ const NAV = [
       ['match', '◷', 'Maç günü'],
       ['squad', '☰', 'Kadro'],
       ['tactics', '▦', 'Taktik'],
+      ['training', '⚑', 'Antrenman'],
       ['transfers', '⇄', 'Transfer'],
     ],
   ],
@@ -598,6 +600,12 @@ root.addEventListener('click', async (e) => {
         E.setInstruction(s, k, v);
         break;
       }
+      case 'trainFocus':
+        E.setTrainingFocus(s, id);
+        break;
+      case 'trainIntensity':
+        E.training(s, 'football', id);
+        break;
       case 'autoPick':
         E.autoSelect(s);
         app.message = 'Yardımcı antrenör en iyi on biri seçti.';
@@ -665,6 +673,16 @@ root.addEventListener('click', async (e) => {
 });
 
 root.addEventListener('change', async (e) => {
+  if (e.target.dataset.ptrain || e.target.dataset.taker) {
+    try {
+      if (e.target.dataset.taker) E.setTaker(app.s, e.target.dataset.taker, e.target.value);
+      else E.setPlayerTraining(app.s, e.target.dataset.ptrain, { [e.target.dataset.kind]: e.target.value });
+      save();
+    } catch (err) {
+      toast(err.message, 'bad');
+    }
+    return render();
+  }
   if (e.target.id === 'formation') {
     try {
       E.setFormation(app.s, e.target.value);

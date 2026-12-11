@@ -145,3 +145,29 @@ test('tactic editing: slots, roles and opponent scouting', () => {
   const preview = E.opponentPreview(s);
   assert.ok(preview.name && preview.key.length === 3 && FORMATIONS[preview.formation]);
 });
+
+test('training focus, individual work, new positions and set-piece takers', () => {
+  const s = E.migrate(E.newGame({ seed: 515 }));
+  const t = s.teams.football;
+  assert.throws(() => E.setTrainingFocus(s, 'yoga'));
+  E.setTrainingFocus(s, 'tactical');
+  E.setFormation(s, '3-5-2');
+  const fam = t.tactic.familiarity;
+  const young = t.roster.find((p) => p.age <= 23) || t.roster[0];
+  const target = Object.keys(E.FM.POSITIONS).find((k) => E.FM.familiarity(young, k) < 10 && k !== 'GK');
+  E.setPlayerTraining(s, young.id, { focus: 'finishing', pos: target });
+  const cap = t.roster[3];
+  E.setTaker(s, 'captain', cap.id);
+  E.setTaker(s, 'penalty', t.roster[10].id);
+  for (let i = 0; i < 12; i++) {
+    if (s.pending) E.decide(s, 1);
+    E.advance(s);
+  }
+  assert.ok(t.tactic.familiarity >= Math.min(100, fam + 30), 'tactical focus doubles familiarity gain');
+  assert.ok(E.FM.familiarity(young, target) > 9 || young.trainPos === null);
+  if (s.pending) E.decide(s, 1);
+  const m = E.startLive(s);
+  assert.equal(m.teams[0].takers.penalty, t.roster[10].id);
+  E.setTrainingFocus(s, 'setpieces');
+  assert.equal(t.focus, 'setpieces');
+});
