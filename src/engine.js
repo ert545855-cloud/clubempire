@@ -509,6 +509,7 @@ export function advance(s) {
   if (!s.pending && s.week % 4 === 0) createEvent(s);
   empireWeek(s);
   if (s.teams.football?.tactic) TR.transferWeek(s, ctxOf(s));
+  prune(s);
   if (s.week === SEASON_WEEKS) finish(s);
   else {
     ++s.week;
@@ -1289,6 +1290,36 @@ function shootout(s, m) {
   if (score[0] === score[1]) score[rnd(s) < 0.5 ? 0 : 1]++;
   return score;
 }
+/** Keeps saves small: old match reports, finished negotiations and stale scouting data are trimmed. */
+export function prune(s) {
+  for (const t of Object.values(s.teams)) {
+    if (t.results)
+      t.results = t.results
+        .slice(0, 8)
+        .map((r, i) => (i < 3 || !r.report ? r : (({ report, ...rest }) => rest)(r)));
+  }
+  const e = s.empire;
+  if (e?.cups) {
+    e.cups = e.cups.slice(0, 20);
+    e.cups.forEach((c, i) => i > 0 && c.stages.forEach((x) => delete x.report));
+  }
+  const tw = s.tw;
+  if (tw) {
+    const open = tw.deals.filter((d) => !['done', 'collapsed'].includes(d.stage));
+    tw.deals = [...open, ...tw.deals.filter((d) => ['done', 'collapsed'].includes(d.stage)).slice(0, 12)];
+    for (const d of tw.deals) d.history = d.history.slice(0, 8);
+    tw.incoming = tw.incoming
+      .filter((o) => ['pending', 'countered'].includes(o.status))
+      .concat(tw.incoming.filter((o) => !['pending', 'countered'].includes(o.status)).slice(0, 8));
+    const ids = new Set(s.market.map((p) => p.id));
+    for (const k of Object.keys(tw.know)) if (!ids.has(k)) delete tw.know[k];
+  }
+  for (const p of s.teams.football?.roster || []) {
+    if (p.loanHistory) p.loanHistory = p.loanHistory.slice(0, 5);
+    if (p.history) p.history = p.history.slice(0, 10);
+  }
+  s.history = (s.history || []).slice(-30);
+}
 export function playCup(s, id) {
   const e = initEmpire(s);
   if (s.ended || s.live || !cupAvailable(s, id)) throw Error('Turnuva şu anda açık değil.');
@@ -1343,6 +1374,7 @@ export function playCup(s, id) {
   }
   const won = stages.length === 3 && stages.every((x) => x.won);
   e.cupPlayed[s.season + ':' + id] = true;
+  e.cups.length > 1 && e.cups.slice(1).forEach((c) => c.stages.forEach((x) => delete x.report));
   e.cups.unshift({ season: s.season, name: names[id], stages, won });
   if (won) {
     ledger(s, names[id] + ' ödülü', id === 'international' ? 8 : 3);
