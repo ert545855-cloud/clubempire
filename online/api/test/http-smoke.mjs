@@ -51,3 +51,64 @@ assert.equal((await call('/sports/football',undefined,buyer)).athletes.length,12
 assert.equal((await call('/sports/football',undefined,seller)).athletes.length,10);
 assert.ok(!(await call('/market?sport=football',undefined,buyer)).listings.some(x=>x.id===listing.id));
 console.log('Sports smoke passed: all four clubs, training, staff, upgrades, practice, protected ownership, concurrent purchase');
+
+const sellerFootball=await call('/sports/football',undefined,seller);
+const buyerFootball=await call('/sports/football',undefined,buyer);
+await call('/management/football/tactic',{tactic:'attack'},seller);
+assert.equal((await call('/management/football',undefined,seller)).tactic,'attack');
+await call('/management/football/sponsor',{code:'vertex'},seller);
+await call('/management/football/sponsor',{code:'vertex'},seller,409);
+await call('/sports/football/hire',{role:'scout'},seller);
+await call('/management/football/scout',{},seller);
+const scout=(await call('/management/football',undefined,seller)).scout;
+assert.equal(scout.candidate,null);
+await call('/management/football/scout/resolve',{id:scout.id,sign:true},seller,409);
+assert.ok(BigInt((await call('/holding',undefined,seller)).value)>0n);
+const candidate=sellerFootball.athletes[0];
+const listing2=await call('/sports/football/list',{athleteId:candidate.id,price:candidate.value},seller,201);
+const proposal=await call('/market/'+listing2.id+'/offer',{price:(BigInt(candidate.value)*90n/100n).toString()},buyer);
+await call('/offers/'+proposal.id+'/respond',{action:'accept'},buyer,409);
+await call('/offers/'+proposal.id+'/respond',{action:'counter',price:candidate.value},seller);
+assert.equal((await call('/offers',undefined,buyer)).offers.find(o=>o.id===proposal.id).turn,'buyer');
+await call('/offers/'+proposal.id+'/respond',{action:'accept'},buyer);
+assert.equal((await call('/offers',undefined,seller)).offers.find(o=>o.id===proposal.id).status,'accepted');
+const people=(await call('/social/people',undefined,seller)).people;
+const buyerUser=people.find(p=>p.company_name==='buyer '+suffix).user_id;
+const sellerUser=(await call('/social/people',undefined,buyer)).people.find(p=>p.company_name==='seller '+suffix).user_id;
+await call('/social/'+buyerUser+'/messages',{body:'Hello'},seller,403);
+await call('/social/'+buyerUser+'/friend',{},seller);
+await call('/social/'+sellerUser+'/friend/respond',{accept:true},buyer);
+const sent=await call('/social/'+buyerUser+'/messages',{body:'Merhaba spor dostum'},seller);
+assert.equal((await call('/social/'+sellerUser+'/messages',undefined,buyer)).messages[0].body,'Merhaba spor dostum');
+await call('/social/messages/'+sent.id+'/report',{reason:'test report'},buyer);
+assert.ok((await call('/notifications',undefined,buyer)).notifications.length>0);
+await call('/notifications/read',{},buyer);
+assert.ok((await call('/notifications',undefined,buyer)).notifications.every(n=>n.read_at));
+await call('/social/'+sellerUser+'/block',{},buyer);
+await call('/social/'+buyerUser+'/messages',{body:'blocked'},seller,403);
+const currentLeague=await call('/leagues/football',undefined,seller);
+if(new Date(currentLeague.season.ends_at).getTime()-Date.now()>3*86400000+60000){
+ await call('/leagues/football/join',{},seller);
+ await call('/leagues/football/join',{},buyer);
+ const league=await call('/leagues/football',undefined,seller);
+ assert.equal(league.standings.length,2);
+ assert.equal(league.fixtures.length,1);
+ assert.equal(league.fixtures[0].status,'scheduled');
+ // Isolated CI database only: advance scheduled game and scout deadlines without sleeping.
+ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+  const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+  try{
+   await db.query("UPDATE dynasty.matches SET scheduled_at=clock_timestamp()-interval '1 second' WHERE id=$1",[league.fixtures[0].id]);
+   await db.query("UPDATE dynasty.scout_assignments SET completes_at=clock_timestamp()-interval '1 second' WHERE id=$1",[scout.id]);
+   const discovered=(await call('/management/football',undefined,seller)).scout;assert.ok(discovered.candidate);
+   await call('/management/football/scout/resolve',{id:scout.id,sign:true},seller);
+   // Worker ticks at 15 seconds. Poll up to 35s for first phase, then advance 90s.
+   const waitFor=async status=>{for(let i=0;i<20;i++){const f=(await call('/leagues/football',undefined,seller)).fixtures[0];if(f.status===status)return f;await new Promise(r=>setTimeout(r,2000))}throw Error('match did not reach '+status)};
+   const live=await waitFor('live');assert.equal(live.home_score,null);assert.equal(live.away_score,null);
+   await db.query("UPDATE dynasty.matches SET started_at=clock_timestamp()-interval '91 seconds' WHERE id=$1",[live.id]);
+   const result=await waitFor('finished');assert.ok(Number.isInteger(result.home_score));assert.ok(result.events.length>0);
+   assert.equal((await call('/leagues/football',undefined,seller)).standings.reduce((n,x)=>n+x.played,0),2);
+  }finally{await db.end()}
+ }
+}
+console.log('Advanced smoke passed: management, sponsors, scouting, holding, negotiated transfer, friendship, chat, reports, blocks and notifications');

@@ -8,6 +8,10 @@ import {migrate} from './migrate.js';
 import {authenticate,digest,hashPassword,newSession,token,verifyPassword} from './auth.js';
 import {settle} from './economy.js';
 import sportsRouter,{GameError} from './sports.js';
+import managementRouter from './management.js';
+import leagueRouter,{processMatches} from './leagues.js';
+import socialRouter from './social.js';
+import {attachRealtime} from './realtime.js';
 if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required');
 const app=express();
 if(process.env.RENDER==='true')app.set('trust proxy',1);
@@ -20,7 +24,7 @@ const password=z.string().min(12).max(128);
 const credentials=z.object({email,password}).strict();
 const profile=z.object({username:z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/),ceoName:z.string().trim().min(2).max(40),country:z.string().regex(/^[A-Z]{2}$/),companyName:z.string().trim().min(3).max(48),avatar:z.enum(['classic','executive','sport']),logo:z.enum(['crown','shield','star'])}).strict();
 const dummy=await hashPassword('unusable-dummy-password');
-app.get('/health',async(_q,res)=>{await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=2');res.json({ok:true,game:'SPORTS DYNASTY'})});
+app.get('/health',async(_q,res)=>{await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=3');res.json({ok:true,game:'SPORTS DYNASTY'})});
 app.get('/',(_q,res)=>res.json({game:'SPORTS DYNASTY',api:'/api/v1',health:'/health'}));
 app.post('/api/v1/auth/register',authLimit,async(req,res)=>{
  const v=credentials.parse(req.body);const hash=await hashPassword(v.password);
@@ -80,7 +84,7 @@ app.get('/api/v1/world',async(_req,res)=>{
  const {rows}=await pool.query("SELECT c.id,c.name,c.logo,c.level,p.country,p.username,(f.cash + greatest(0,floor(extract(epoch FROM (now()-f.last_settled_at))/60))::bigint*(f.income_per_min-f.expense_per_min)-f.debt)::text AS net_cash FROM dynasty.companies c JOIN dynasty.user_profiles p ON p.user_id=c.owner_id JOIN dynasty.company_finances f ON f.company_id=c.id JOIN dynasty.users u ON u.id=c.owner_id WHERE NOT u.suspended ORDER BY (f.cash + greatest(0,floor(extract(epoch FROM (now()-f.last_settled_at))/60))::bigint*(f.income_per_min-f.expense_per_min)-f.debt) DESC,c.id LIMIT 100");
  res.json({companies:rows});
 });
-app.use('/api/v1',sportsRouter);
+app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter);
 app.use((_req,res)=>res.status(404).json({error:'Özellik bulunamadı'}));
 app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
  if(err instanceof GameError){res.status(err.status).json({error:err.message});return}
@@ -90,4 +94,7 @@ app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.Nex
 });
 await migrate();
 const server=app.listen(Number(process.env.PORT??8080),'0.0.0.0',()=>console.log('SPORTS DYNASTY API ready'));
-for(const signal of ['SIGTERM','SIGINT'] as const)process.on(signal,()=>server.close(()=>{void pool.end().then(()=>process.exit(0))}));
+const realtime=attachRealtime(server);
+let running=false;const tick=async()=>{if(running)return;running=true;try{await processMatches()}catch(e){console.error('match worker error',e instanceof Error?e.message:'unknown')}finally{running=false}};
+const timer=setInterval(()=>void tick(),15000);void tick();
+for(const signal of ['SIGTERM','SIGINT'] as const)process.on(signal,()=>{clearInterval(timer);realtime.close();server.close(()=>{void pool.end().then(()=>process.exit(0))})});

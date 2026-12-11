@@ -13,29 +13,29 @@ const name=z.string().trim().min(3).max(48);
 const empty=z.object({}).strict();
 const roles=z.enum(['coach','scout','doctor','analyst']);
 type Client=pg.PoolClient;
-async function company(c:Client,uid:string){const {rows:[x]}=await c.query('SELECT id FROM dynasty.companies WHERE owner_id=$1',[uid]);if(!x)return bad('Önce şirketini kur',404);return x.id as string}
-async function club(c:Client,companyId:string,sport:Sport){const {rows:[x]}=await c.query('SELECT * FROM dynasty.clubs WHERE company_id=$1 AND sport=$2',[companyId,sport]);if(!x)return bad('Önce kulübünü kur',404);return x}
-async function cashMove(c:Client,id:string,kind:string,amount:bigint,eventKey:string){
+export async function company(c:Client,uid:string){const {rows:[x]}=await c.query('SELECT id FROM dynasty.companies WHERE owner_id=$1',[uid]);if(!x)return bad('Önce şirketini kur',404);return x.id as string}
+export async function club(c:Client,companyId:string,sport:Sport){const {rows:[x]}=await c.query('SELECT * FROM dynasty.clubs WHERE company_id=$1 AND sport=$2',[companyId,sport]);if(!x)return bad('Önce kulübünü kur',404);return x}
+export async function cashMove(c:Client,id:string,kind:string,amount:bigint,eventKey:string){
  // Caller must already hold company_finances row lock through settle().
  const {rows:[f]}=await c.query('SELECT cash FROM dynasty.company_finances WHERE company_id=$1',[id]);
  const balance=BigInt(f.cash)+amount;if(amount<0n&&balance<0n)return bad('Yetersiz nakit');
  await c.query('UPDATE dynasty.company_finances SET cash=$2 WHERE company_id=$1',[id,balance.toString()]);
  await c.query('INSERT INTO dynasty.financial_ledger(company_id,event_key,kind,amount,balance_after) VALUES($1,$2,$3,$4,$5)',[id,eventKey,kind,amount.toString(),balance.toString()]);
 }
-async function rates(c:Client,id:string){
+export async function rates(c:Client,id:string){
  // Rate mutations take effect at the next unaccounted minute; no resetting the accrual cursor.
  const {rows}=await c.query('SELECT sport FROM dynasty.clubs WHERE company_id=$1',[id]);
  const income=500n+rows.reduce((n,x)=>n+RULES[x.sport as Sport].income,0n);
  const {rows:[w]}=await c.query("SELECT (COALESCE((SELECT sum(ac.wage_per_min) FROM dynasty.athlete_contracts ac JOIN dynasty.clubs cl ON cl.id=ac.club_id WHERE cl.company_id=$1 AND ac.ended_at IS NULL),0)+COALESCE((SELECT sum(e.wage_per_min) FROM dynasty.employees e JOIN dynasty.clubs cl ON cl.id=e.club_id WHERE cl.company_id=$1),0))::text AS wage",[id]);
  await c.query('UPDATE dynasty.company_finances SET income_per_min=$2,expense_per_min=$3 WHERE company_id=$1',[id,income.toString(),(200n+BigInt(w.wage)+BigInt(rows.length)*80n).toString()]);
 }
-async function completeUpgrades(c:Client,clubId:string){
+export async function completeUpgrades(c:Client,clubId:string){
  await c.query("WITH due AS (UPDATE dynasty.facility_upgrades u SET completed_at=clock_timestamp() FROM dynasty.company_facilities f WHERE u.facility_id=f.id AND f.club_id=$1 AND u.completed_at IS NULL AND u.completes_at<=clock_timestamp() RETURNING u.facility_id,u.target_level) UPDATE dynasty.company_facilities f SET level=due.target_level FROM due WHERE f.id=due.facility_id",[clubId]);
 }
-async function ownedAthlete(c:Client,clubId:string,id:string){
+export async function ownedAthlete(c:Client,clubId:string,id:string){
  const {rows:[a]}=await c.query('SELECT * FROM dynasty.athletes WHERE id=$1 AND club_id=$2 FOR UPDATE',[id,clubId]);if(!a)return bad('Sporcu bulunamadı',404);return a;
 }
-async function athleteNotListed(c:Client,id:string){
+export async function athleteNotListed(c:Client,id:string){
  if((await c.query("SELECT 1 FROM dynasty.transfer_listings WHERE athlete_id=$1 AND status='open'",[id])).rowCount)return bad('Önce transfer ilanını kaldır');
 }
 const router=Router();
@@ -72,6 +72,7 @@ router.post('/sports/:sport/train',async(req,res)=>{
  const result=await tx(async c=>{
   const id=await company(c,res.locals.user.id);await settle(c,id);const cl=await club(c,id,sport);await completeUpgrades(c,cl.id);
   const a=await ownedAthlete(c,cl.id,v.athleteId);await athleteNotListed(c,a.id);
+  if(a.injured_until&&a.injured_until.getTime()>Date.now())return bad('Sporcu sakat');
   const {rows:[clock]}=await c.query('SELECT clock_timestamp() AS now');
   if(a.last_trained_at&&clock.now.getTime()-a.last_trained_at.getTime()<4*3600000)return bad('Antrenman için 4 saat beklemelisin');
   const {rows:[f]}=await c.query("SELECT level FROM dynasty.company_facilities WHERE club_id=$1 AND kind='training'",[cl.id]);
@@ -136,16 +137,10 @@ router.post('/sports/:sport/list',async(req,res)=>{
 router.post('/market/:listing/cancel',async(req,res)=>{
  const listing=uuid.parse(req.params.listing);empty.parse(req.body);
  await tx(async c=>{const id=await company(c,res.locals.user.id);await settle(c,id);
- const result=await c.query("UPDATE dynasty.transfer_listings l SET status='cancelled',closed_at=clock_timestamp() FROM dynasty.clubs cl WHERE l.id=$1 AND l.seller_club_id=cl.id AND cl.company_id=$2 AND l.status='open' RETURNING l.id",[listing,id]);if(!result.rowCount)return bad('İlan bulunamadı veya kapalı',404)});
+ const result=await c.query("UPDATE dynasty.transfer_listings l SET status='cancelled',closed_at=clock_timestamp() FROM dynasty.clubs cl WHERE l.id=$1 AND l.seller_club_id=cl.id AND cl.company_id=$2 AND l.status='open' RETURNING l.id",[listing,id]);if(!result.rowCount)return bad('İlan bulunamadı veya kapalı',404);await c.query("UPDATE dynasty.transfer_offers SET status='expired',updated_at=clock_timestamp() WHERE listing_id=$1 AND status='pending'",[listing])});
  res.json({ok:true});
 });
-router.post('/market/:listing/buy',async(req,res)=>{
- const listing=uuid.parse(req.params.listing);empty.parse(req.body);
- const result=await tx(async c=>{
-  const buyer=await company(c,res.locals.user.id);
-  const {rows:[hint]}=await c.query('SELECT cl.company_id AS seller,cl.sport FROM dynasty.transfer_listings l JOIN dynasty.clubs cl ON cl.id=l.seller_club_id WHERE l.id=$1',[listing]);if(!hint)return bad('İlan bulunamadı',404);if(hint.seller===buyer)return bad('Kendi ilanını satın alamazsın');
-  // All game mutations acquire finance locks before locking domain rows, ordered by company UUID.
-  for(const id of [buyer,hint.seller as string].sort())await settle(c,id);
+export async function executePurchase(c:Client,listing:string,buyer:string,hint:{seller:string;sport:Sport},agreedPrice?:bigint,offerId?:string){
   const {rows:[l]}=await c.query('SELECT * FROM dynasty.transfer_listings WHERE id=$1 FOR UPDATE',[listing]);if(!l)return bad('İlan bulunamadı',404);
   const target=await club(c,buyer,hint.sport as Sport);
   if(l.status==='sold'){const {rows:[t]}=await c.query('SELECT * FROM dynasty.transfers WHERE listing_id=$1 AND buyer_club_id=$2',[listing,target.id]);if(t)return t;return bad('Sporcu satıldı')}
@@ -154,14 +149,62 @@ router.post('/market/:listing/buy',async(req,res)=>{
   const a=await ownedAthlete(c,l.seller_club_id,l.athlete_id);
   const {rows:[sourceCount]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[l.seller_club_id]);if(sourceCount.n<=1&&hint.sport!=='boxing')return bad('Satıcının son sporcusu');
   const {rows:[targetCount]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[target.id]);if(targetCount.n>=40)return bad('Kadro kapasitesi dolu');
-  const price=BigInt(l.price),fee=transferFee(price);
+  const price=agreedPrice??BigInt(l.price),fee=transferFee(price);
+  const bounds=priceBounds(BigInt(a.value));if(price<bounds.min||price>bounds.max)return bad('Transfer fiyatı piyasa aralığı dışında');
+  const {rows:[buyerUser]}=await c.query('SELECT u.suspended FROM dynasty.companies co JOIN dynasty.users u ON u.id=co.owner_id WHERE co.id=$1',[buyer]);if(buyerUser.suspended)return bad('Alıcı hesabı pasif');
   const {rows:[contract]}=await c.query('UPDATE dynasty.athlete_contracts SET ended_at=clock_timestamp() WHERE athlete_id=$1 AND ended_at IS NULL RETURNING wage_per_min',[a.id]);if(!contract)throw Error('missing contract');
   await cashMove(c,buyer,'transfer_purchase',-price,'purchase:'+listing);await cashMove(c,hint.seller,'transfer_sale',price-fee,'sale:'+listing);
   await c.query('UPDATE dynasty.athletes SET club_id=$2 WHERE id=$1',[a.id,target.id]);
   await c.query('INSERT INTO dynasty.athlete_contracts(athlete_id,club_id,wage_per_min) VALUES($1,$2,$3)',[a.id,target.id,contract.wage_per_min]);
   await c.query("UPDATE dynasty.transfer_listings SET status='sold',closed_at=clock_timestamp() WHERE id=$1",[listing]);
   const {rows:[t]}=await c.query('INSERT INTO dynasty.transfers(listing_id,athlete_id,seller_club_id,buyer_club_id,price,fee) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',[listing,a.id,l.seller_club_id,target.id,price.toString(),fee.toString()]);
+  await c.query("UPDATE dynasty.transfer_offers SET status=CASE WHEN id=$2::uuid THEN 'accepted' ELSE 'expired' END,updated_at=clock_timestamp() WHERE listing_id=$1 AND status='pending'",[listing,offerId??null]);
   await rates(c,buyer);await rates(c,hint.seller);return t;
- });res.json(result);
+
+}
+router.post('/market/:listing/buy',async(req,res)=>{
+ const listing=uuid.parse(req.params.listing);empty.parse(req.body);
+ res.json(await tx(async c=>{
+ const buyer=await company(c,res.locals.user.id);
+ const {rows:[hint]}=await c.query('SELECT cl.company_id AS seller,cl.sport FROM dynasty.transfer_listings l JOIN dynasty.clubs cl ON cl.id=l.seller_club_id WHERE l.id=$1',[listing]);if(!hint)return bad('İlan bulunamadı',404);if(hint.seller===buyer)return bad('Kendi ilanını satın alamazsın');
+ for(const id of [buyer,hint.seller as string].sort())await settle(c,id);
+ return executePurchase(c,listing,buyer,hint);
+ }));
+});
+router.get('/offers',async(_req,res)=>{
+ const {rows}=await pool.query("SELECT o.*,a.name AS athlete_name,b.name AS buyer_name,s.name AS seller_name,s.sport,l.status AS listing_status,(bc.owner_id=$1) AS is_buyer FROM dynasty.transfer_offers o JOIN dynasty.transfer_listings l ON l.id=o.listing_id JOIN dynasty.athletes a ON a.id=l.athlete_id JOIN dynasty.clubs b ON b.id=o.buyer_club_id JOIN dynasty.clubs s ON s.id=l.seller_club_id JOIN dynasty.companies bc ON bc.id=b.company_id JOIN dynasty.companies sc ON sc.id=s.company_id WHERE bc.owner_id=$1 OR sc.owner_id=$1 ORDER BY o.updated_at DESC LIMIT 100",[res.locals.user.id]);res.json({offers:rows});
+});
+const offerPrice=z.string().regex(/^[1-9][0-9]{0,11}$/);
+router.post('/market/:listing/offer',async(req,res)=>{
+ const listing=uuid.parse(req.params.listing),v=z.object({price:offerPrice}).strict().parse(req.body);
+ res.json(await tx(async c=>{
+ const buyer=await company(c,res.locals.user.id);
+ const {rows:[hint]}=await c.query('SELECT cl.company_id AS seller,cl.sport FROM dynasty.transfer_listings l JOIN dynasty.clubs cl ON cl.id=l.seller_club_id WHERE l.id=$1',[listing]);if(!hint)return bad('İlan bulunamadı',404);if(hint.seller===buyer)return bad('Kendi ilanına teklif veremezsin');
+ for(const id of [buyer,hint.seller as string].sort())await settle(c,id);
+ const {rows:[l]}=await c.query("SELECT l.*,a.value FROM dynasty.transfer_listings l JOIN dynasty.athletes a ON a.id=l.athlete_id WHERE l.id=$1 AND l.status='open' FOR UPDATE OF l",[listing]);if(!l)return bad('İlan kapalı');
+ const target=await club(c,buyer,hint.sport as Sport),price=BigInt(v.price),bounds=priceBounds(BigInt(l.value));
+ if(price<bounds.min||price>bounds.max)return bad('Fiyat piyasa aralığı dışında',400);
+ const {rows:[f]}=await c.query('SELECT cash FROM dynasty.company_finances WHERE company_id=$1',[buyer]);if(BigInt(f.cash)<price)return bad('Yetersiz nakit');
+ if((await c.query("SELECT 1 FROM dynasty.transfer_offers WHERE listing_id=$1 AND buyer_club_id=$2 AND status='pending'",[listing,target.id])).rowCount)return bad('Bekleyen teklif var');
+ const {rows:[o]}=await c.query("INSERT INTO dynasty.transfer_offers(listing_id,buyer_club_id,price,turn) VALUES($1,$2,$3,'seller') RETURNING *",[listing,target.id,v.price]);
+ await c.query("INSERT INTO dynasty.notifications(user_id,kind,body) SELECT owner_id,'offer','Yeni transfer teklifi' FROM dynasty.companies WHERE id=$1",[hint.seller]);return o;
+ }));
+});
+router.post('/offers/:id/respond',async(req,res)=>{
+ const oid=uuid.parse(req.params.id),v=z.discriminatedUnion('action',[z.object({action:z.literal('accept')}).strict(),z.object({action:z.literal('reject')}).strict(),z.object({action:z.literal('counter'),price:offerPrice}).strict()]).parse(req.body);
+ res.json(await tx(async c=>{
+ const actor=await company(c,res.locals.user.id);
+ const {rows:[hint]}=await c.query('SELECT o.listing_id,b.company_id AS buyer,s.company_id AS seller,s.sport FROM dynasty.transfer_offers o JOIN dynasty.transfer_listings l ON l.id=o.listing_id JOIN dynasty.clubs b ON b.id=o.buyer_club_id JOIN dynasty.clubs s ON s.id=l.seller_club_id WHERE o.id=$1',[oid]);if(!hint||![hint.buyer,hint.seller].includes(actor))return bad('Teklif bulunamadı',404);
+ for(const id of [hint.buyer,hint.seller].sort())await settle(c,id);
+ const {rows:[o]}=await c.query('SELECT * FROM dynasty.transfer_offers WHERE id=$1 FOR UPDATE',[oid]);
+ const {rows:[l]}=await c.query('SELECT l.status,a.value FROM dynasty.transfer_listings l JOIN dynasty.athletes a ON a.id=l.athlete_id WHERE l.id=$1 FOR UPDATE OF l',[hint.listing_id]);
+ if(o.status!=='pending'||l.status!=='open')return bad('Teklif kapalı');
+ const side=actor===hint.buyer?'buyer':'seller';if(o.turn!==side)return bad('Karşı tarafın yanıtı bekleniyor');
+ if(v.action==='accept')return executePurchase(c,hint.listing_id,hint.buyer,hint,BigInt(o.price),oid);
+ if(v.action==='reject'){await c.query("UPDATE dynasty.transfer_offers SET status='rejected',updated_at=clock_timestamp() WHERE id=$1",[oid]);return {ok:true}}
+ const price=BigInt(v.price),bounds=priceBounds(BigInt(l.value));if(price<bounds.min||price>bounds.max)return bad('Fiyat piyasa aralığı dışında',400);
+ await c.query('UPDATE dynasty.transfer_offers SET price=$2,turn=$3,updated_at=clock_timestamp() WHERE id=$1',[oid,v.price,side==='buyer'?'seller':'buyer']);
+ await c.query("INSERT INTO dynasty.notifications(user_id,kind,body) SELECT owner_id,'offer','Transfer karşı teklifi' FROM dynasty.companies WHERE id=$1",[side==='buyer'?hint.seller:hint.buyer]);return {ok:true};
+ }));
 });
 export default router;
