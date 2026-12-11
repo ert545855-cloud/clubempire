@@ -13,7 +13,23 @@
       "package": "com.sportsdynasty.clubempire"
     },
     "plugins": [
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "SPORTS DYNASTY gönderilerine fotoğraf ve video eklemek için galeri erişimi.",
+          "microphonePermission": false,
+          "cameraPermission": false
+        }
+      ],
+      "@livekit/react-native-expo-plugin",
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "microphonePermission": "Ses odalarında konuşmak için mikrofon erişimi.",
+          "cameraPermission": "Ses odalarında kamera kullanılmaz."
+        }
+      ]
     ]
   }
 }
