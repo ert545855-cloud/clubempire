@@ -2,6 +2,7 @@ import type {Server} from 'node:http';
 import {WebSocketServer,WebSocket} from 'ws';
 import {authenticate} from './auth.js';
 import {pool} from './db.js';
+import {communityEvents} from './community-events.js';
 export function attachRealtime(server:Server){
  const wss=new WebSocketServer({server,path:'/realtime',maxPayload:2048,perMessageDeflate:false});
  const clients=new Map<WebSocket,{uid:string;token:string;last:string;busy:boolean}>();
@@ -19,6 +20,10 @@ export function attachRealtime(server:Server){
  }catch{ws.close(1008,'auth failed')}
  });
  });
+ const dirty=new Map<string,unknown>();
+ const changed=(event:{scope:string;room?:string})=>dirty.set(event.scope+':'+(event.room??''),event);
+ communityEvents.on('changed',changed);
+ const flush=setInterval(()=>{if(!dirty.size)return;const batch=[...dirty.values()];dirty.clear();for(const [ws] of clients){if(ws.readyState===WebSocket.OPEN&&ws.bufferedAmount<65536)ws.send(JSON.stringify({type:'community',changes:batch}))}},1000);
  const timer=setInterval(()=>{for(const [ws,c] of clients){if(c.busy||ws.readyState!==WebSocket.OPEN)continue;c.busy=true;void (async()=>{try{
  const u=await authenticate('Bearer '+c.token);if(!u){ws.close(1008,'session expired');return}
  if(ws.bufferedAmount>65536){ws.terminate();return}
@@ -26,5 +31,5 @@ export function attachRealtime(server:Server){
  if(rows.length){c.last=String(rows[rows.length-1].id);ws.send(JSON.stringify({type:'notifications',items:rows}))}
  ws.send(JSON.stringify({type:'presence',online:new Set([...clients.values()].map(x=>x.uid)).size}));
  }catch{ws.close(1011,'server error')}finally{c.busy=false}})()}},10000);
- return {close(){clearInterval(timer);for(const ws of wss.clients)ws.terminate();wss.close()}};
+ return {close(){clearInterval(timer);clearInterval(flush);communityEvents.off('changed',changed);for(const ws of wss.clients)ws.terminate();wss.close()}};
 }

@@ -84,7 +84,38 @@ await call('/social/messages/'+sent.id+'/report',{reason:'test report'},buyer);
 assert.ok((await call('/notifications',undefined,buyer)).notifications.length>0);
 await call('/notifications/read',{},buyer);
 assert.ok((await call('/notifications',undefined,buyer)).notifications.every(n=>n.read_at));
+
+const rooms=await call('/community/rooms',undefined,seller);assert.equal(rooms.rooms.length,6);
+const {default:WebSocket}=await import('ws');
+const ws=new WebSocket('ws://localhost:8080/realtime');
+const waitWs=(type)=>new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{ws.off('message',on);reject(Error('Missing websocket '+type))},8000);function on(raw){const v=JSON.parse(String(raw));if(v.type===type){clearTimeout(timeout);ws.off('message',on);resolve(v)}}ws.on('message',on)});
+let message,post;
+try{
+ const ready=waitWs('ready');ws.on('open',()=>ws.send(JSON.stringify({type:'auth',token:buyer})));await ready;
+ const event=waitWs('community');message=await call('/community/rooms/football/messages',{body:'Yeni sezon heyecanı'},seller,201);
+ assert.ok((await event).changes.some(x=>x.scope==='room'&&x.room==='football'));
+ assert.ok((await call('/community/rooms/football/messages',undefined,buyer)).messages.some(x=>x.id===message.id));
+ post=await call('/community/posts',{body:'Yeni lig #DynastyTest'},seller,201);
+ await call('/community/profiles/'+sellerUser+'/follow',{enabled:true},buyer);
+ assert.ok((await call('/community/feed?mode=following',undefined,buyer)).posts.some(x=>x.id===post.id));
+ await call('/community/posts/'+post.id+'/like',{enabled:true},buyer);
+ await call('/community/posts/'+post.id+'/like',{enabled:true},buyer);
+ await call('/community/posts/'+post.id+'/repost',{enabled:true},buyer);
+ const reply=await call('/community/posts/'+post.id+'/replies',{body:'Başarılar'},buyer,201);
+ const feed=(await call('/community/feed?q=DynastyTest',undefined,buyer)).posts.find(x=>x.id===post.id);
+ assert.equal(feed.likes,1);assert.equal(feed.reposts,1);assert.equal(feed.replies,1);
+ assert.ok((await call('/community/trends',undefined,buyer)).trends.some(x=>x.tag==='dynastytest'));
+ assert.ok((await call('/community/posts/'+post.id+'/replies',undefined,seller)).replies.some(x=>x.id===reply.id));
+ await call('/community/entries/'+post.id+'/delete',{},buyer,404);
+ await call('/community/entries/'+post.id+'/report',{reason:'spam'},buyer);
+ await call('/community/moderation',undefined,buyer,403);
+ await call('/community/entries/'+reply.id+'/delete',{},buyer);
+ assert.equal((await call('/community/posts/'+post.id+'/replies',undefined,seller)).replies.length,0);
+}finally{ws.close()}
+
 await call('/social/'+sellerUser+'/block',{},buyer);
+assert.ok(!(await call('/community/feed',undefined,buyer)).posts.some(x=>x.id===post.id));
+assert.ok(!(await call('/community/rooms/football/messages',undefined,buyer)).messages.some(x=>x.id===message.id));
 await call('/social/'+buyerUser+'/messages',{body:'blocked'},seller,403);
 const currentLeague=await call('/leagues/football',undefined,seller);
 if(new Date(currentLeague.season.ends_at).getTime()-Date.now()>3*86400000+60000){

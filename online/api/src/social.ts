@@ -2,6 +2,7 @@ import {Router} from 'express';
 import {z} from 'zod';
 import {pool,tx} from './db.js';
 import {GameError} from './sports.js';
+import {communityChanged} from './community-events.js';
 import type pg from 'pg';
 const router=Router(),uuid=z.string().uuid(),empty=z.object({}).strict();
 const fail=(m:string,status=409):never=>{throw new GameError(status,m)};
@@ -26,7 +27,7 @@ router.post('/social/:id/friend/respond',async(req,res)=>{
 });
 router.post('/social/:id/block',async(req,res)=>{
  const other=uuid.parse(req.params.id),uid=res.locals.user.id;empty.parse(req.body);
- await tx(async c=>{await pair(c,uid,other);await c.query('INSERT INTO dynasty.blocks(blocker_id,blocked_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[uid,other]);await c.query('DELETE FROM dynasty.friendships WHERE (requester_id=$1 AND recipient_id=$2) OR (requester_id=$2 AND recipient_id=$1)',[uid,other])});res.json({ok:true});
+ await tx(async c=>{await pair(c,uid,other);await c.query('INSERT INTO dynasty.blocks(blocker_id,blocked_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[uid,other]);await c.query('DELETE FROM dynasty.friendships WHERE (requester_id=$1 AND recipient_id=$2) OR (requester_id=$2 AND recipient_id=$1)',[uid,other]);await c.query('DELETE FROM dynasty.community_follows WHERE (follower_id=$1 AND followed_id=$2) OR (follower_id=$2 AND followed_id=$1)',[uid,other])});communityChanged('profile');res.json({ok:true});
 });
 router.get('/social/:id/messages',async(req,res)=>{
  const other=uuid.parse(req.params.id),uid=res.locals.user.id;
