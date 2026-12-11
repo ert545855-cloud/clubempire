@@ -563,6 +563,10 @@ root.addEventListener('click', async (e) => {
         return id === 'football' || !id ? openMatchCentre() : openLive(id);
       case 'replay':
         return replay(id);
+      case 'cupReport': {
+        const [ci, si] = id.split(':').map(Number);
+        return showReport(s.empire.cups[ci]?.stages[si]?.report, 'Kupa maçı raporu');
+      }
       case 'report':
         return showReport(s.teams.football.results[Number(id)]?.report);
       case 'facility':

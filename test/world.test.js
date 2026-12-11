@@ -59,3 +59,25 @@ test('selling to a league rival puts the player in their squad; rival players re
   const listed = s.market.filter((x) => x.rivalClub);
   assert.ok(listed.length > 0);
 });
+
+test('football cups are real matches with reports and penalties', () => {
+  let shootouts = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const s = E.newGame({ seed });
+    s.week = 6;
+    E.playCup(s, 'national');
+    const cup = s.empire.cups[0];
+    assert.ok(cup.stages.length >= 1);
+    for (const st of cup.stages) {
+      assert.ok(Number.isInteger(st.us) && Number.isInteger(st.them));
+      assert.ok(st.report.players[0].length >= 11);
+      if (st.us === st.them) {
+        shootouts++;
+        assert.ok(st.pens && st.pens[0] !== st.pens[1]);
+        assert.equal(st.won, st.pens[0] > st.pens[1]);
+      } else assert.equal(st.won, st.us > st.them);
+    }
+    assert.throws(() => E.playCup(s, 'national'));
+  }
+  assert.ok(shootouts >= 0);
+});

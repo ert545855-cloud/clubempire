@@ -1250,6 +1250,45 @@ export function cupAvailable(s, id) {
     !e.cupPlayed[s.season + ':' + id]
   );
 }
+function cupOpponent(s, id, round) {
+  if (id === 'international') {
+    const clubs = TR.CLUBS;
+    const name = clubs[Math.floor(rnd(s) * clubs.length)];
+    return { id: 'intl-' + name, name, q: 66 + round * 4 + rand(s, 0, 6) };
+  }
+  const pool = Object.values(s.world.clubs)
+    .map((c) => ({ id: c.id, name: c.name, q: W.clubQuality(c) }))
+    .sort((a, b) => b.q - a.q);
+  const span = round === 0 ? pool.length : round === 1 ? 16 : 8;
+  return pool[Math.floor(rnd(s) * Math.min(span, pool.length))];
+}
+/** Penalty shootout from the players still on the pitch: 5 each, then sudden death. */
+function shootout(s, m) {
+  const takers = m.teams.map((tm) =>
+    tm.players
+      .filter((p) => p.status === 'pitch')
+      .sort((a, b) => b.attrs.penalty + b.attrs.composure - (a.attrs.penalty + a.attrs.composure)),
+  );
+  const keeper = (i) => takers[i].find((p) => p.pos === 'GK') || takers[i].at(-1);
+  const kick = (i, k) => {
+    const p = takers[i][k % takers[i].length],
+      gk = keeper(1 - i);
+    const chance =
+      0.62 + ((p.attrs.penalty + p.attrs.composure) / 40) * 0.25 - ((gk.attrs.reflexes || 8) - 10) * 0.01;
+    return rnd(s) < chance ? 1 : 0;
+  };
+  const score = [0, 0];
+  for (let k = 0; k < 5; k++) {
+    score[0] += kick(0, k);
+    score[1] += kick(1, k);
+  }
+  for (let k = 5; score[0] === score[1] && k < 30; k++) {
+    score[0] += kick(0, k);
+    score[1] += kick(1, k);
+  }
+  if (score[0] === score[1]) score[rnd(s) < 0.5 ? 0 : 1]++;
+  return score;
+}
 export function playCup(s, id) {
   const e = initEmpire(s);
   if (s.ended || s.live || !cupAvailable(s, id)) throw Error('Turnuva şu anda açık değil.');
@@ -1262,10 +1301,44 @@ export function playCup(s, id) {
       esportsCup: 'E-spor turnuvası',
     },
     stages = [];
+  const football = sp === 'football' && t.tactic && s.world;
   for (let i = 0; i < 3; i++) {
+    const round = ['Çeyrek final', 'Yarı final', 'Final'][i];
+    if (football) {
+      // Real cup ties on the FM engine, with penalties when level.
+      const opp = cupOpponent(s, id, i);
+      const m = quickMatch(s, t, opp, i !== 1);
+      for (const msg of applyMatch(t, m, s.season, () => rnd(s))) news(s, msg);
+      let pens = null,
+        won = m.score[0] > m.score[1];
+      if (m.score[0] === m.score[1]) {
+        pens = shootout(s, m);
+        won = pens[0] > pens[1];
+      }
+      const report = summary(m);
+      report.home = i !== 1;
+      stages.push({ round, opponent: opp.name, won, us: m.score[0], them: m.score[1], pens, report });
+      news(
+        s,
+        names[id] +
+          ' ' +
+          round.toLocaleLowerCase('tr') +
+          ': ' +
+          s.club +
+          ' ' +
+          m.score[0] +
+          '–' +
+          m.score[1] +
+          ' ' +
+          opp.name +
+          (pens ? ' (penaltılar ' + pens[0] + '–' + pens[1] + ')' : ''),
+      );
+      if (!won) break;
+      continue;
+    }
     const opp = t.table.slice(1).sort((a, b) => b.q - a.q)[i],
       won = rnd(s) < clamp(0.5 + (strength(t) - opp.q) / 100, 0.12, 0.88);
-    stages.push({ round: ['Çeyrek final', 'Yarı final', 'Final'][i], opponent: opp.name, won });
+    stages.push({ round, opponent: opp.name, won });
     if (!won) break;
   }
   const won = stages.length === 3 && stages.every((x) => x.won);
