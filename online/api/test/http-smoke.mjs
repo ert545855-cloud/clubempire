@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 const host='http://localhost:8080/api/v1';
 async function call(path,body,token,expected=200){
  const res=await fetch(host+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
- const data=await res.json();assert.equal(res.status,expected,JSON.stringify(data));return data;
+ const raw=await res.text();assert.equal(res.status,expected,path+' '+raw);return JSON.parse(raw);
 }
 const id=randomUUID().slice(0,8), creds={email:id+'@example.test',password:'test-password-123456'};
 const {token}=await call('/auth/register',creds,undefined,201);
@@ -113,6 +113,26 @@ try{
  assert.equal((await call('/community/posts/'+post.id+'/replies',undefined,seller)).replies.length,0);
 }finally{ws.close()}
 
+const editorial=await call('/editorial',{type:'press',body:'Yeni sezon basın açıklaması',options:['Evet','Hayır']},seller,201);
+await call('/polls/'+editorial.id+'/vote',{choice:0},buyer);
+assert.equal((await call('/polls/'+editorial.id,undefined,buyer)).own_choice,0);
+const group=await call('/groups',{name:'Test Taraftar',description:'Test grubu'},seller);
+await call('/groups/'+group.code+'/join',{},buyer);
+await call('/community/rooms/'+group.code+'/messages',{body:'Merhaba grup'},buyer,201);
+assert.ok((await call('/community/rooms/'+group.code+'/messages',undefined,seller)).messages.length);
+assert.ok((await call('/news',undefined,buyer)).news.some(n=>n.kind==='transfer'));
+await call('/rewards/club/claim',{},seller);
+await call('/rewards/club/claim',{},seller,409);
+await call('/rewards/holding/claim',{},seller);
+await call('/shop/gold_frame/buy',{},seller);
+assert.ok((await call('/shop',undefined,seller)).owned.some(x=>x.sku==='gold_frame'));
+await call('/admin/overview',undefined,buyer,403);
+await call('/cups/football/join',{},seller);
+assert.ok((await call('/cups/football',undefined,seller)).entries.some(x=>x.own));
+const career=await call('/career/football',undefined,buyer);
+const lineup=career.formations['4-3-3'].map((_,slot)=>({slot,athleteId:career.athletes[slot].id,instruction:'balanced'}));
+await call('/career/football/lineup',{formation:'4-3-3',players:lineup},buyer);
+assert.equal((await call('/career/football',undefined,buyer)).lineup.players.length,11);
 await call('/social/'+sellerUser+'/block',{},buyer);
 assert.ok(!(await call('/community/feed',undefined,buyer)).posts.some(x=>x.id===post.id));
 assert.ok(!(await call('/community/rooms/football/messages',undefined,buyer)).messages.some(x=>x.id===message.id));

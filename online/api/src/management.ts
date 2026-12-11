@@ -10,6 +10,7 @@ import {holdingLevel} from './competition-rules.js';
 const router=Router();
 const sportParam=z.enum(SPORTS), uuid=z.string().uuid(), empty=z.object({}).strict();
 const fail=(m:string,status=409):never=>{throw new GameError(status,m)};
+async function socialBonus(c:pg.PoolClient,uid:string){const {rows:[f]}=await c.query("SELECT count(*)::int AS n FROM dynasty.community_follows f JOIN dynasty.companies co ON co.owner_id=f.follower_id JOIN dynasty.users u ON u.id=f.follower_id WHERE f.followed_id=$1 AND NOT u.suspended AND co.created_at<now()-interval '7 days'",[uid]);return Math.min(20,f.n)}
 const SPONSORS=[{code:'vertex',name:'Vertex Performance',min:0,payout:1500000n},{code:'aurum',name:'Aurum Athletics',min:40,payout:3000000n},{code:'northstar',name:'Northstar Media',min:120,payout:6000000n}];
 async function context(c:pg.PoolClient,uid:string,sport:Sport){const id=await company(c,uid);await settle(c,id);const cl=await club(c,id,sport);await completeUpgrades(c,cl.id);return {id,cl}}
 router.get('/management/:sport',async(req,res)=>{
@@ -21,7 +22,7 @@ router.get('/management/:sport',async(req,res)=>{
   const {rows:[scout]}=await c.query("SELECT id,completes_at,CASE WHEN completes_at<=clock_timestamp() THEN candidate ELSE NULL END AS candidate FROM dynasty.scout_assignments WHERE club_id=$1 AND resolved_at IS NULL",[cl.id]);
   const {rows:athletes}=await c.query('SELECT id,name,condition,injured_until FROM dynasty.athletes WHERE club_id=$1 ORDER BY condition,id',[cl.id]);
   const {rows:staff}=await c.query('SELECT role,skill FROM dynasty.employees WHERE club_id=$1',[cl.id]);
-  return {tactic:cl.tactic,contracts,scout:scout??null,athletes,staff,reputation:co.reputation,sponsors:SPONSORS.map(x=>({...x,payout:x.payout.toString()}))};
+  const bonus=await socialBonus(c,res.locals.user.id);return {socialBonus:bonus,tactic:cl.tactic,contracts,scout:scout??null,athletes,staff,reputation:co.reputation,sponsors:SPONSORS.map(x=>({...x,payout:(x.payout*BigInt(100+bonus)/100n).toString()}))};
  }));
 });
 router.post('/management/:sport/tactic',async(req,res)=>{
@@ -35,8 +36,9 @@ router.post('/management/:sport/sponsor',async(req,res)=>{
  const {id,cl}=await context(c,res.locals.user.id,sport);
  const {rows:[co]}=await c.query('SELECT reputation FROM dynasty.companies WHERE id=$1',[id]);if(co.reputation<rule.min)return fail('Şirket itibarı yetersiz');
  if((await c.query('SELECT 1 FROM dynasty.sponsor_contracts WHERE club_id=$1 AND ends_at>clock_timestamp()',[cl.id])).rowCount)return fail('Aktif sponsorluk sözleşmesi var');
- const {rows:[s]}=await c.query("INSERT INTO dynasty.sponsor_contracts(club_id,sponsor_code,payout,ends_at) VALUES($1,$2,$3,clock_timestamp()+interval '7 days') RETURNING *",[cl.id,rule.code,rule.payout.toString()]);
- await cashMove(c,id,'sponsor_bonus',rule.payout,'sponsor:'+s.id);return s;
+ const payout=rule.payout*BigInt(100+await socialBonus(c,res.locals.user.id))/100n;
+ const {rows:[s]}=await c.query("INSERT INTO dynasty.sponsor_contracts(club_id,sponsor_code,payout,ends_at) VALUES($1,$2,$3,clock_timestamp()+interval '7 days') RETURNING *",[cl.id,rule.code,payout.toString()]);
+ await cashMove(c,id,'sponsor_bonus',payout,'sponsor:'+s.id);return s;
  }));
 });
 router.post('/management/:sport/scout',async(req,res)=>{

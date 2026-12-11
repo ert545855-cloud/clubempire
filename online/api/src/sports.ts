@@ -146,7 +146,7 @@ export async function executePurchase(c:Client,listing:string,buyer:string,hint:
   if(l.status==='sold'){const {rows:[t]}=await c.query('SELECT * FROM dynasty.transfers WHERE listing_id=$1 AND buyer_club_id=$2',[listing,target.id]);if(t)return t;return bad('Sporcu satıldı')}
   if(l.status!=='open')return bad('İlan kapalı');
   const {rows:[seller]}=await c.query('SELECT u.suspended FROM dynasty.companies co JOIN dynasty.users u ON u.id=co.owner_id WHERE co.id=$1',[hint.seller]);if(seller.suspended)return bad('Satıcı hesabı pasif');
-  const a=await ownedAthlete(c,l.seller_club_id,l.athlete_id);
+  const a=await ownedAthlete(c,l.seller_club_id,l.athlete_id);if(!(await c.query('SELECT 1 FROM dynasty.athlete_contracts WHERE athlete_id=$1 AND ended_at IS NULL AND expires_at>now()',[a.id])).rowCount)return bad('Sözleşme süresi dolmuş');
   const {rows:[sourceCount]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[l.seller_club_id]);if(sourceCount.n<=1&&hint.sport!=='boxing')return bad('Satıcının son sporcusu');
   const {rows:[targetCount]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[target.id]);if(targetCount.n>=40)return bad('Kadro kapasitesi dolu');
   const price=agreedPrice??BigInt(l.price),fee=transferFee(price);

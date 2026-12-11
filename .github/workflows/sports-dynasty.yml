@@ -23,6 +23,7 @@ jobs:
         working-directory: online/api
     env:
       DATABASE_URL: postgresql://dynasty:dynasty@localhost:5432/dynasty
+      NODE_ENV: test
       TEST_DATABASE_URL: postgresql://dynasty:dynasty@localhost:5432/dynasty
     steps:
       - uses: actions/checkout@v4
