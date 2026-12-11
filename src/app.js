@@ -22,9 +22,11 @@ import { transfers } from './screens/transfers.js';
 import { goalScreen, honors } from './screens/goals.js';
 import { competitions, businessScreen, personalScreen } from './screens/empire.js';
 import { openLive } from './screens/live.js';
-import { squad, player, tactics, matchday } from './screens/football.js';
+import { squad, player, tactics, matchday, training } from './screens/football.js';
 import { openMatchCentre, showReport, weekSummary } from './screens/matchcentre.js';
 import { settings } from './screens/settings.js';
+import { splash, mainMenu } from './screens/intro.js';
+import { staff } from './screens/staff.js';
 import { footballTransfers, readBid, readTerms, readRenewal, readLoan } from './screens/market.js';
 import { mountScene } from './scene.js';
 
@@ -35,6 +37,8 @@ const SCREENS = {
   squad,
   player,
   tactics,
+  training,
+  staff,
   transfers: () =>
     app.selected === 'football' && app.s.teams.football?.tactic ? footballTransfers() : transfers(),
   sports: sport,
@@ -56,6 +60,7 @@ const NAV = [
       ['match', '◷', 'Maç günü'],
       ['squad', '☰', 'Kadro'],
       ['tactics', '▦', 'Taktik'],
+      ['training', '⚑', 'Antrenman'],
       ['transfers', '⇄', 'Transfer'],
     ],
   ],
@@ -63,6 +68,7 @@ const NAV = [
     'Kulüp',
     [
       ['sports', '◎', 'Branşlar'],
+      ['staff', '☷', 'Teknik ekip'],
       ['finance', '€', 'Finans'],
       ['campus', '▧', 'Tesisler'],
       ['competitions', '✪', 'Turnuvalar'],
@@ -77,6 +83,7 @@ const NAV = [
       ['business', '▥', 'Yatırımlar'],
       ['personal', '♟', 'Başkan'],
       ['settings', '⚙', 'Ayarlar'],
+      ['mainmenu', '⏏', 'Ana menü'],
     ],
   ],
 ];
@@ -114,6 +121,7 @@ function start() {
       .join('') +
     '</select></label>' +
     '<button class="btn gold" type="submit">Kariyere başla</button>' +
+    '<button class="btn ghost" type="button" data-menu="menu">‹ Ana menü</button>' +
     '<label class="btn ghost import">Kayıt dosyası yükle<input id="import-save" type="file" accept="application/json,.json"></label>' +
     '</form></div>';
 }
@@ -168,7 +176,10 @@ function layout(content) {
     s.season +
     ' · hafta ' +
     s.week +
-    ' / 18</small><h1>' +
+    ' / ' +
+    E.SEASON_WEEKS +
+    (s.world ? ' · ' + E.DIVISIONS[E.ourDivision(s)] : '') +
+    '</small><h1>' +
     esc(s.club) +
     '</h1></div></div>' +
     (s.tw
@@ -196,7 +207,18 @@ function layout(content) {
 }
 
 export function render() {
-  if (!app.s) return start();
+  if (app.screen === 'menu') {
+    root.innerHTML = mainMenu();
+    return;
+  }
+  if (app.screen === 'menuSettings') {
+    root.innerHTML =
+      '<div class="menu-settings"><button type="button" class="btn ghost" data-menu="back">‹ Ana menü</button>' +
+      settings() +
+      '</div>';
+    return;
+  }
+  if (!app.s || app.screen === 'new') return start();
   const screen = SCREENS[app.page] || home;
   layout(screen());
   if (app.page === 'campus') {
@@ -245,7 +267,8 @@ function moreSheet() {
     const b = e.target.closest('[data-go]');
     if (b) {
       d.close();
-      go(b.dataset.go);
+      if (b.dataset.go === 'mainmenu') menuAction('menu');
+      else go(b.dataset.go);
     }
   });
 }
@@ -378,7 +401,14 @@ const split = (id) => {
 };
 
 root.addEventListener('click', async (e) => {
+  const m = e.target.closest('[data-menu]');
+  if (m && !m.disabled) return menuAction(m.dataset.menu, m.dataset.id);
   const b = e.target.closest('[data-action]');
+  if (b?.dataset.action === 'setting' && !app.s) {
+    const [k, v] = split(b.dataset.id);
+    if (k !== 'audio') setSetting(k, k === 'speed' ? Number(v) : v);
+    return render();
+  }
   if (!b || !app.s || b.disabled) return;
   const a = b.dataset.action,
     id = b.dataset.id,
@@ -386,6 +416,7 @@ root.addEventListener('click', async (e) => {
   try {
     switch (a) {
       case 'nav':
+        if (id === 'mainmenu') return menuAction('menu');
         return go(id);
       case 'more':
         return moreSheet();
@@ -537,6 +568,10 @@ root.addEventListener('click', async (e) => {
         return id === 'football' || !id ? openMatchCentre() : openLive(id);
       case 'replay':
         return replay(id);
+      case 'cupReport': {
+        const [ci, si] = id.split(':').map(Number);
+        return showReport(s.empire.cups[ci]?.stages[si]?.report, 'Kupa maçı raporu');
+      }
       case 'report':
         return showReport(s.teams.football.results[Number(id)]?.report);
       case 'facility':
@@ -568,6 +603,34 @@ root.addEventListener('click', async (e) => {
         E.setInstruction(s, k, v);
         break;
       }
+      case 'pressAnswer': {
+        const [qid, ans] = id.split('|');
+        const log = E.pressAnswer(s, qid, ans);
+        app.message = log.length ? 'Basın: ' + log.join(', ') + '.' : 'Yanıt kaydedildi.';
+        break;
+      }
+      case 'pressSkip':
+        E.pressSkip(s);
+        break;
+      case 'preTalk':
+        E.setPreTalk(s, id);
+        break;
+      case 'playerTalk': {
+        const [pid, kind] = id.split('|');
+        app.message = E.talkToPlayer(s, pid, kind).text;
+        break;
+      }
+      case 'hireStaff': {
+        const r = E.hireStaff(s, id);
+        app.message = (r.old ? r.old.name + ' ile yollar ayrıldı. ' : '') + 'Yeni isim göreve başladı.';
+        break;
+      }
+      case 'trainFocus':
+        E.setTrainingFocus(s, id);
+        break;
+      case 'trainIntensity':
+        E.training(s, 'football', id);
+        break;
       case 'autoPick':
         E.autoSelect(s);
         app.message = 'Yardımcı antrenör en iyi on biri seçti.';
@@ -597,6 +660,7 @@ root.addEventListener('click', async (e) => {
         return render();
       case 'slotLoad':
         loadSlot(Number(id));
+        app.screen = 'game';
         app.page = 'home';
         app.message = app.s ? 'Yuva ' + (Number(id) + 1) + ' yüklendi.' : '';
         return render();
@@ -634,6 +698,16 @@ root.addEventListener('click', async (e) => {
 });
 
 root.addEventListener('change', async (e) => {
+  if (e.target.dataset.ptrain || e.target.dataset.taker) {
+    try {
+      if (e.target.dataset.taker) E.setTaker(app.s, e.target.dataset.taker, e.target.value);
+      else E.setPlayerTraining(app.s, e.target.dataset.ptrain, { [e.target.dataset.kind]: e.target.value });
+      save();
+    } catch (err) {
+      toast(err.message, 'bad');
+    }
+    return render();
+  }
   if (e.target.id === 'formation') {
     try {
       E.setFormation(app.s, e.target.value);
@@ -654,6 +728,7 @@ root.addEventListener('change', async (e) => {
     if (app.s && !(await ask('Açık yuvadaki kariyer bu dosyayla değiştirilsin mi?', 'Değiştir', true)))
       return;
     app.s = v;
+    app.screen = 'game';
     app.page = 'home';
     save();
     app.message = 'Kayıt yüklendi.';
@@ -672,6 +747,7 @@ root.addEventListener('submit', (e) => {
     localStorage.setItem('clubempire-active-slot', String(app.slot));
   } catch {}
   app.s = E.migrate(E.newGame(data));
+  app.screen = 'game';
   app.page = 'home';
   save();
   render();
@@ -707,8 +783,50 @@ function rotateHint() {
   addEventListener('pointerdown', lock, { once: true });
 }
 
+function menuAction(action, id) {
+  switch (action) {
+    case 'continue':
+      app.screen = 'game';
+      app.page = 'home';
+      break;
+    case 'new':
+      app.screen = 'new';
+      break;
+    case 'load':
+      app.menuPanel = app.menuPanel === 'load' ? null : 'load';
+      break;
+    case 'slot':
+      try {
+        loadSlot(Number(id));
+        app.screen = 'game';
+        app.page = 'home';
+        app.message = 'Yuva ' + (Number(id) + 1) + ' yüklendi.';
+      } catch (err) {
+        toast(err.message, 'bad');
+      }
+      break;
+    case 'settings':
+      app.screen = 'menuSettings';
+      break;
+    case 'back':
+    case 'menu':
+      app.screen = 'menu';
+      app.menuPanel = null;
+      break;
+  }
+  render();
+  scrollTo(0, 0);
+}
+
 boot();
 rotateHint();
-render();
+let introShown = false;
+try {
+  introShown = sessionStorage.getItem('clubempire-intro') === '1';
+  sessionStorage.setItem('clubempire-intro', '1');
+} catch {}
+app.screen = 'menu';
+if (introShown) render();
+else splash(root, render);
 if ('serviceWorker' in navigator && location.protocol !== 'file:')
   navigator.serviceWorker.register('./sw.js').catch(() => {});

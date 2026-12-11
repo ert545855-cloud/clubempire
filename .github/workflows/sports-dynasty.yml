@@ -35,7 +35,7 @@ jobs:
       - run: |
           npm start > /tmp/dynasty-api.log 2>&1 &
           for i in $(seq 1 30); do
-            if curl -fsS http://localhost:8080/health; then exit 0; fi
+            if curl -fsS http://localhost:8080/health; then node test/http-smoke.mjs; exit $?; fi
             sleep 1
           done
           cat /tmp/dynasty-api.log

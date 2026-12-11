@@ -7,6 +7,7 @@ import {
   currentAbility,
   bestPosition,
   ATTRIBUTES,
+  familiarity,
 } from './model.js';
 
 const PHYSICAL = ATTRIBUTES.physical.map(([k]) => k);
@@ -18,10 +19,62 @@ export function marketValue(p) {
 }
 
 /** Applies one week of training to a football squad. rnd() is the career's seeded random. */
+export const TRAINING_FOCUS = {
+  general: { label: 'Genel', text: 'Dengeli gelişim.' },
+  attacking: {
+    label: 'Hücum',
+    text: 'Bitiricilik, pas, top sürme ve yaratıcılık gelişir.',
+    keys: [
+      'finishing',
+      'passing',
+      'dribbling',
+      'offTheBall',
+      'vision',
+      'technique',
+      'crossing',
+      'firstTouch',
+      'composure',
+      'longShots',
+    ],
+  },
+  defending: {
+    label: 'Savunma',
+    text: 'Top kapma, markaj, pozisyon ve hava topları gelişir.',
+    keys: [
+      'tackling',
+      'marking',
+      'positioning',
+      'heading',
+      'anticipation',
+      'concentration',
+      'bravery',
+      'jumping',
+    ],
+  },
+  physical: {
+    label: 'Fiziksel',
+    text: 'Hız, dayanıklılık ve güç gelişir; oyuncular biraz daha yorulur.',
+    keys: ['pace', 'acceleration', 'stamina', 'strength', 'agility', 'naturalFitness', 'balance', 'jumping'],
+  },
+  tactical: { label: 'Taktik', text: 'Taktik uyumu iki kat hızlı artar; bireysel gelişim yavaşlar.' },
+  setpieces: {
+    label: 'Duran top',
+    text: 'Korner ve serbest vuruş etkinliği bir sonraki maçta artar.',
+    keys: ['corners', 'freeKick', 'penalty', 'heading', 'jumping'],
+  },
+  matchprep: {
+    label: 'Maç hazırlığı',
+    text: 'Rakibe özel hazırlık: bir sonraki maçta takım avantajı ve moral; gelişim yarıya iner.',
+  },
+};
 export function trainWeek(team, ctx, rnd) {
+  const focus = team.focus || 'general',
+    F = TRAINING_FOCUS[focus] || TRAINING_FOCUS.general;
+  const focusKeys = new Set(F.keys || []);
   const mode = team.training || 'balanced',
     load = mode === 'rest' ? 0.45 : mode === 'intense' ? 1.45 : 1,
     coach = 0.7 + (team.coach || 60) / 160,
+    st = ctx.staff,
     facility = 0.85 + (ctx.academy || 0) * 0.07;
   const changes = [];
   for (const p of team.roster) {
@@ -32,14 +85,29 @@ export function trainWeek(team, ctx, rnd) {
     const ageF = p.age <= 20 ? 1 : p.age <= 23 ? 0.8 : p.age <= 26 ? 0.45 : p.age <= 29 ? 0.18 : 0;
     const gap = (p.potential || p.rating) - p.rating;
     const played = (p.stats?.apps || 0) > 0 ? 1.15 : 0.9;
-    const chance = 0.16 * ageF * clamp(gap / 8, 0, 1.2) * load * coach * facility * played;
+    const focusF = focus === 'tactical' ? 0.7 : focus === 'matchprep' ? 0.5 : 1;
+    // Staff quality: the relevant coach for this player and this week's focus.
+    const lvl = !st
+      ? null
+      : pos === 'GK'
+        ? st.gk
+        : focus === 'attacking'
+          ? st.att
+          : focus === 'defending'
+            ? st.def
+            : focus === 'physical'
+              ? st.fit
+              : (st.att + st.def + st.fit) / 3;
+    const coachF = lvl === null ? coach : 0.7 + (lvl / 20) * 0.6;
+    const chance = 0.16 * ageF * clamp(gap / 8, 0, 1.2) * load * coachF * facility * played * focusF;
     const before = p.rating;
     if (rnd() < chance) {
       const pool = keys.filter((k) => p.attrs[k] < 20);
       let total = 0;
-      const w = pool.map((k) => (total += (weights[k] || 0.4) + 0.2));
+      const w = pool.map((k) => (total += ((weights[k] || 0.4) + 0.2) * (focusKeys.has(k) ? 3 : 1)));
       const r = rnd() * total;
-      const k = pool[w.findIndex((x) => x >= r)] || pool[0];
+      let k = pool[w.findIndex((x) => x >= r)] || pool[0];
+      if (p.trainFocus && p.attrs[p.trainFocus] < 20 && rnd() < 0.4) k = p.trainFocus;
       if (k) p.attrs[k]++;
     }
     if (p.age >= 30 && rnd() < 0.035 * (p.age - 29)) {
@@ -50,13 +118,32 @@ export function trainWeek(team, ctx, rnd) {
       const k = keys[Math.floor(rnd() * keys.length)];
       p.attrs[k] = clamp(p.attrs[k] - 1, 1, 20);
     }
+    // Learning a new position (FM "new position" training).
+    if (p.trainPos && p.positions && (p.positions[p.trainPos] || 0) < 20) {
+      const cur = p.positions[p.trainPos] || familiarity(p, p.trainPos);
+      if (rnd() < (p.age <= 23 ? 0.55 : p.age <= 28 ? 0.4 : 0.25) * (0.7 + (p.attrs.decisions || 10) / 30)) {
+        p.positions[p.trainPos] = Math.min(20, cur + 1);
+        if (p.positions[p.trainPos] >= 18) {
+          changes.push({ id: p.id, name: p.name, from: p.rating, to: p.rating, learned: p.trainPos });
+          p.trainPos = null;
+        }
+      }
+    }
+    if (focus === 'physical') p.fitness = clamp((p.fitness ?? 90) - 3, 40, 100);
     p.rating = currentAbility(p);
     p.potential = Math.max(p.potential || p.rating, p.rating);
     if (p.rating !== before) changes.push({ id: p.id, name: p.name, from: before, to: p.rating });
   }
   // Tactical familiarity grows with time on the training ground.
   if (team.tactic)
-    team.tactic.familiarity = clamp((team.tactic.familiarity ?? 70) + (mode === 'rest' ? 1 : 3), 0, 100);
+    team.tactic.familiarity = clamp(
+      (team.tactic.familiarity ?? 70) +
+        (mode === 'rest' ? 1 : 3) * (focus === 'tactical' ? 2 : 1) * (st ? 0.8 + st.assistant / 25 : 1),
+      0,
+      100,
+    );
+  team.prep = { setpieces: focus === 'setpieces', matchprep: focus === 'matchprep' };
+  if (focus === 'matchprep') team.morale = clamp((team.morale ?? 65) + 2, 20, 100);
   return changes;
 }
 
@@ -81,7 +168,7 @@ export function ensureStats(p, season) {
 }
 
 /** Writes the result of a finished match back to the club's real players. */
-export function applyMatch(team, match, season, rnd) {
+export function applyMatch(team, match, season, rnd, physio = 10) {
   const ours = match.teams[0];
   const byId = new Map(team.roster.map((p) => [p.id, p]));
   const report = [];
@@ -115,7 +202,7 @@ export function applyMatch(team, match, season, rnd) {
     p.fitness = clamp(Math.round(mp.cond), 30, 100);
     p.morale = clamp((p.morale ?? 70) + (mp.rt >= 7.5 ? 4 : mp.rt >= 6.8 ? 1 : mp.rt < 6 ? -3 : 0), 20, 100);
     if (mp.injured) {
-      p.injury = 2 + Math.floor(rnd() * 4);
+      p.injury = Math.max(1, 2 + Math.floor(rnd() * 4) - (physio >= 15 ? 1 : 0) - (physio >= 18 ? 1 : 0));
       report.push(p.name + ' ' + p.injury + ' hafta sahalardan uzak kalacak.');
     }
   }

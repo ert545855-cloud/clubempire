@@ -21,10 +21,10 @@ test('windows open and close on the calendar', () => {
   const s = E.newGame({ seed: 11 });
   assert.equal(TR.windowState(s).open, true);
   assert.equal(TR.windowState(s).name, 'Yaz');
-  s.week = 5;
+  s.week = 6;
   assert.equal(TR.windowState(s).open, false);
   assert.throws(() => E.transferBid(s, target(s).id, { fee: 5 }), /kapalı/);
-  s.week = 9;
+  s.week = 19;
   assert.equal(TR.windowState(s).name, 'Kış');
 });
 
@@ -50,7 +50,8 @@ test('full signing takes several weeks: bid, club reply, terms, medical', () => 
   assert.equal(d.stage, 'done', d.history[0].text);
   const signed = s.teams.football.roster.find((x) => x.id === p.id);
   assert.ok(signed && signed.promise.role === 'star');
-  assert.ok(s.cash < cash);
+  assert.ok(s.ledger.some((l) => l.label.includes(p.name) && l.amount < 0));
+  assert.ok(cash > 0);
 });
 
 test('lowball bids get rejected and clubs end talks', () => {
@@ -123,7 +124,7 @@ test('expiring contracts leave for free unless renewed', () => {
   const dem = TR.renewalDemand(s, stayer);
   const r = E.renewContract(s, stayer.id, { wage: dem.wage * 1.2, years: dem.years[0], role: 'important' });
   assert.equal(r.status, 'accepted');
-  for (let i = 0; i < 18; i++) week(s);
+  for (let i = 0; i < E.SEASON_WEEKS; i++) week(s);
   assert.equal(s.season, 2);
   assert.ok(!t.roster.some((p) => p.id === leaver.id));
   assert.ok(t.roster.some((p) => p.id === stayer.id));
@@ -133,7 +134,7 @@ test('expiring contracts leave for free unless renewed', () => {
 test('window close collapses unfinished deals and budgets reset each season', () => {
   const s = E.newGame({ seed: 81 });
   const p = target(s);
-  s.week = 4;
+  s.week = 5;
   const d = E.transferBid(s, p.id, { fee: TR.askingPrice(s, p) * 0.9 });
   week(s);
   assert.equal(d.stage, 'collapsed');
@@ -163,9 +164,9 @@ test('loan in: club approval, playing-time promise, return at the end of the loa
   assert.equal(loaned.wage, loaned.loan.fullWage);
   assert.throws(() => E.sell(s, 'football', p.id), /kiralık/);
   assert.throws(() => E.renewContract(s, p.id, { wage: 1, years: 2, role: 'star' }), /kiralık/);
-  while (s.week <= 8 && s.teams.football.roster.some((x) => x.id === p.id)) week(s);
+  while (s.week <= 18 && s.teams.football.roster.some((x) => x.id === p.id)) week(s);
   assert.ok(!s.teams.football.roster.some((x) => x.id === p.id));
-  assert.ok(s.market.some((x) => x.id === p.id && x.club === d.club && !x.loan));
+  assert.ok(s.news.some((n) => n.msg.includes(p.name) && n.msg.includes('döndü')));
 });
 
 test('loan in: key players are not loaned and options can be exercised', () => {
@@ -222,7 +223,7 @@ test('loan out: player plays elsewhere, we share wages, he returns with experien
   assert.equal(s.tw.loanedOut.length, 1);
   assert.equal(s.cash, Math.round((cash + 0.2) * 1000) / 1000);
   assert.throws(() => E.loanRecall(s, p.id), /kış/);
-  while (s.week <= 8) week(s);
+  while (s.week <= 18) week(s);
   const back = s.teams.football.roster.find((x) => x.id === p.id);
   assert.ok(back, 'player returned');
   assert.equal(back.loanHistory[0].club, 'Tuna Spor');

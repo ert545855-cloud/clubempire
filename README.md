@@ -74,5 +74,15 @@ Adds nine new branches with abstract head-to-head series, fictional region selec
 - Kiralık oyuncu satılamaz, sözleşmesi yenilenemez; süre bitince kulübüne döner. Opsiyon transfer döneminde kullanılabilir, zorunlu alım süre sonunda otomatik gerçekleşir. Söz verilen forma süresi tutulmazsa kulüp oyuncuyu geri çağırır.
 - Kiraya verme: kiralık listesine konan oyunculara (ve az oynayan gençlere) teklif gelir. Kiralıktaki oyuncu orada oynar, gelişir, maaşın bizim payı ödenir; süre sonunda maç, gol ve ortalama reytingiyle döner. Geri çağırma maddesi varsa kış döneminde geri çağrılabilir.
 
+## Alfa 0.11 – FM dünyası
+- **Açılış:** Swipeverse ve Odd Sparrow Studios logolarıyla açılış, ardından FM tarzı ana menü (devam et, yeni kariyer, kariyer yükle, ayarlar).
+- **Lig sistemi:** Süper Lig ve 1. Lig, 20'şer takım, 38 haftalık sezon; her sezon 3 takım yükselir, 3 takım düşer. Rakiplerin kalıcı kadroları yaşlanır, gelişir, emekli olur, altyapıdan oyuncu alır ve transfer yapar; rakibe satılan oyuncu onların kadrosuna geçer, rakiplerin satılık oyuncuları pazara düşer.
+- **Kupalar:** Futbol kupaları gerçek maç motoruyla oynanır; beraberlikte penaltılar, her tur için maç raporu.
+- **Kayıt boyutu:** Eski raporlar, görüşmeler ve scout verisi budanır; kayıt sezonlar boyunca ~250–270 KB'ta kalır.
+- **Antrenman:** Haftalık odak (genel, hücum, savunma, fiziksel, taktik, duran top, maç hazırlığı), yoğunluk, oyuncuya özel çalışma ve yeni mevki eğitimi. Kaptan, penaltıcı, kornerci ve serbest vuruşçu seçimi maç motorunda kullanılır.
+- **Medya ve oyuncu yönetimi:** Haftalık basın toplantısı (takım/oyuncu morali, taraftar, rakip motivasyonu), oyuncuyla birebir konuşmalar, maç öncesi takım konuşması.
+- **Teknik ekip:** Yardımcı antrenör, hücum/savunma/kaleci antrenörü, kondisyoner, baş scout ve fizyoterapist; 1–20 özellikler, maaş, sözleşme, işe alma pazarı ve gerçek etkiler.
+- **2D maç görünümü:** Motorun her dakikadaki gerçek aksiyonları (kimde top, nerede, ne yaptı) dizilişlere göre 2D sahada oynatılır; 3D görünüm isteğe bağlı.
+
 **Henüz yok**
 - İngilizce dil seçeneği, futbol dışı branşlarda FM seviyesinde motor, bulut kayıt (hangi servisin kullanılacağına karar verilmeli).

@@ -13,12 +13,14 @@ import {
   familiarity,
 } from './model.js';
 import { marketValue, trainWeek } from './development.js';
+import { SEASON_WEEKS, addToClub, removeFromClub } from './world.js';
 
 export const WINDOWS = [
-  { id: 'summer', name: 'Yaz', from: 1, to: 4 },
-  { id: 'winter', name: 'Kış', from: 9, to: 10 },
+  { id: 'summer', name: 'Yaz', from: 1, to: 5 },
+  { id: 'winter', name: 'Kış', from: 19, to: 21 },
 ];
-export const INTERNATIONAL_BREAKS = [6, 13];
+export const INTERNATIONAL_BREAKS = [10, 24, 33];
+const MID_SEASON = 18;
 export const CLUBS = [
   'Atlantik FC',
   'Rhône Olimpik',
@@ -149,7 +151,11 @@ export function windowState(s) {
   const w = WINDOWS.find((x) => s.week >= x.from && s.week <= x.to);
   if (w) return { open: true, ...w, weeksLeft: w.to - s.week + 1 };
   const next = WINDOWS.find((x) => x.from > s.week) || WINDOWS[0];
-  return { open: false, ...next, opensIn: next.from > s.week ? next.from - s.week : 18 - s.week + next.from };
+  return {
+    open: false,
+    ...next,
+    opensIn: next.from > s.week ? next.from - s.week : SEASON_WEEKS - s.week + next.from,
+  };
 }
 const requireWindow = (s) => {
   if (!windowState(s).open)
@@ -559,6 +565,8 @@ function complete(s, d, ctx) {
   delete signed.importance;
   delete signed.club;
   team.roster.push(signed);
+  if (p.rivalClub && s.world) removeFromClub(s.world, p.club, p.id);
+  delete signed.rivalClub;
   s.market = s.market.filter((x) => x.id !== p.id);
   s.shortlist = (s.shortlist || []).filter((x) => x !== p.id);
   d.stage = 'done';
@@ -613,6 +621,7 @@ export function sellPlayer(s, p, club, fee, o = null, ctx = null) {
     s.cash = r3(s.cash + a);
     s.ledger.unshift({ season: s.season, week: s.week, label: l, amount: r3(a) });
   };
+  if (s.world) addToClub(s.world, club, p);
   add(p.name + ' satışı (' + club + ')', fee);
   if (cut) add(p.name + ' sonraki satıştan pay (' + p.sellOn.club + ')', -cut);
   s.tw.budget.transfer = r3(s.tw.budget.transfer + fee * 0.5);
@@ -775,7 +784,7 @@ export function transferWeek(s, ctx) {
         if (bidValue(s, p, d.bid) < d.rival.fee) {
           s.market = s.market.filter((x) => x.id !== p.id);
           const rv = team.table.find((x) => x.name === d.rival.club);
-          if (rv) rv.q = clamp(rv.q + 1.5, 42, 95);
+          if (rv && !(s.world && addToClub(s.world, rv.name, p))) rv.q = clamp(rv.q + 1.5, 42, 95);
           collapse(
             s,
             d,
@@ -851,10 +860,10 @@ export function transferWeek(s, ctx) {
       p.wantsOut = true;
       ctx.news(p.name + ' kulüpten ayrılmak istediğini açıkladı.');
     }
-  if (s.week === 9 || s.week === 18) checkPromises(s, ctx);
+  if (s.week === MID_SEASON + 1 || s.week === SEASON_WEEKS) checkPromises(s, ctx);
   loanWeek(s, ctx);
   if (INTERNATIONAL_BREAKS.includes(s.week)) internationalBreak(s, ctx);
-  if (s.week === 12)
+  if (s.week === 26)
     for (const p of team.roster)
       if (p.contract <= 1)
         ctx.news(p.name + ' için sözleşme bitiyor; yenilenmezse sezon sonunda bedelsiz ayrılacak.');
@@ -873,7 +882,7 @@ function aiMarketMoves(s, ctx) {
     if (!target) continue;
     s.market = s.market.filter((x) => x.id !== target.id);
     rv.budget = r3((rv.budget ?? 10) - target.value);
-    rv.q = clamp(rv.q + 1, 42, 95);
+    if (!(s.world && addToClub(s.world, rv.name, target))) rv.q = clamp(rv.q + 1, 42, 95);
     if (s.shortlist?.includes(target.id) || s.tw.know[target.id] > 20)
       ctx.news('Takip listendeki ' + target.name + ', ' + rv.name + ' kulübüne transfer oldu.');
     else if (ctx.rnd() < 0.4)
@@ -1022,7 +1031,7 @@ export function seasonTransfers(s, ctx) {
 }
 
 /** Builds a fresh football market at the start of a window, keeping players you are working on. */
-export function refreshMarket(s, make) {
+export function refreshMarket(s, make, extra = []) {
   const t = initTransfers(s);
   const keep = new Set([
     ...(s.shortlist || []),
@@ -1031,8 +1040,8 @@ export function refreshMarket(s, make) {
   ]);
   const old = s.market.filter((p) => p.sport === 'football');
   const kept = old.filter((p) => keep.has(p.id) || (t.know[p.id] || 0) >= 60 || p.club === 'Serbest');
-  const fresh = [];
-  for (let i = 0; kept.length + fresh.length < 26 && i < 40; i++) fresh.push(make(i, i % 9 === 8));
+  const fresh = extra.filter((p) => !kept.some((k) => k.id === p.id));
+  for (let i = 0; kept.length + fresh.length < 30 && i < 40; i++) fresh.push(make(i, i % 9 === 8));
   return [...kept, ...fresh];
 }
 
@@ -1045,9 +1054,9 @@ export const loanDurations = (s) =>
         ['season', 'Sezon sonuna kadar'],
       ]
     : [['season', 'Sezon sonuna kadar']];
-const loanEnd = (duration) => (duration === 'half' ? 8 : 18);
+const loanEnd = (duration) => (duration === 'half' ? MID_SEASON : SEASON_WEEKS);
 export const loanDurationLabel = (l) =>
-  l.until?.week === 8 || l.duration === 'half' ? 'devre arasına kadar' : 'sezon sonuna kadar';
+  l.until?.week === MID_SEASON || l.duration === 'half' ? 'devre arasına kadar' : 'sezon sonuna kadar';
 
 /** Loan offer for a market player: duration, wage share, loan fee, option/obligation to buy, playing time. */
 export function makeLoanBid(s, id, loan) {
@@ -1216,6 +1225,7 @@ function completeLoan(s, d, ctx) {
   delete player.importance;
   delete player.loanListed;
   team.roster.push(player);
+  if (p.rivalClub && s.world) removeFromClub(s.world, p.club, p.id);
   s.market = s.market.filter((x) => x.id !== p.id);
   s.shortlist = (s.shortlist || []).filter((x) => x !== p.id);
   d.stage = 'done';
@@ -1254,7 +1264,7 @@ function returnLoanee(s, p, ctx) {
     promise: null,
   };
   delete back.loan;
-  s.market.push(back);
+  if (!(s.world && addToClub(s.world, back.club, back))) s.market.push(back);
   ctx.news(p.name + ' kiralık süresi bitti ve ' + back.club + ' kulübüne döndü.');
 }
 

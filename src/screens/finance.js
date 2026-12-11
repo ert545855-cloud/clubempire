@@ -33,7 +33,7 @@ export function finance() {
             '/hf · ' +
             s.sponsor.left +
             ' hafta kaldı</p>'
-        : '<p>18 haftalık sözleşme. İtibar ve pazarlama teklifi etkiler.</p>' +
+        : '<p>Bir sezonluk sözleşme. İtibar ve pazarlama teklifi etkiler.</p>' +
             btn('sponsor', 'Sözleşme yap', '', 'gold'),
     ) +
     '</div>' +
