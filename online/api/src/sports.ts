@@ -1,0 +1,167 @@
+import {randomInt} from 'node:crypto';
+import {Router} from 'express';
+import {z} from 'zod';
+import type pg from 'pg';
+import {pool,tx} from './db.js';
+import {settle} from './economy.js';
+import {SPORTS,RULES,STAFF,FACILITIES,createAthlete,fictionalName,upgradeCost,trainingGain,transferFee,priceBounds,simulatePractice,type Sport} from './game-rules.js';
+export class GameError extends Error{constructor(public status:number,message:string){super(message)}}
+const bad=(msg:string,status=409):never=>{throw new GameError(status,msg)};
+const sportParam=z.enum(SPORTS);
+const uuid=z.string().uuid();
+const name=z.string().trim().min(3).max(48);
+const empty=z.object({}).strict();
+const roles=z.enum(['coach','scout','doctor','analyst']);
+type Client=pg.PoolClient;
+async function company(c:Client,uid:string){const {rows:[x]}=await c.query('SELECT id FROM dynasty.companies WHERE owner_id=$1',[uid]);if(!x)return bad('Önce şirketini kur',404);return x.id as string}
+async function club(c:Client,companyId:string,sport:Sport){const {rows:[x]}=await c.query('SELECT * FROM dynasty.clubs WHERE company_id=$1 AND sport=$2',[companyId,sport]);if(!x)return bad('Önce kulübünü kur',404);return x}
+async function cashMove(c:Client,id:string,kind:string,amount:bigint,eventKey:string){
+ // Caller must already hold company_finances row lock through settle().
+ const {rows:[f]}=await c.query('SELECT cash FROM dynasty.company_finances WHERE company_id=$1',[id]);
+ const balance=BigInt(f.cash)+amount;if(amount<0n&&balance<0n)return bad('Yetersiz nakit');
+ await c.query('UPDATE dynasty.company_finances SET cash=$2 WHERE company_id=$1',[id,balance.toString()]);
+ await c.query('INSERT INTO dynasty.financial_ledger(company_id,event_key,kind,amount,balance_after) VALUES($1,$2,$3,$4,$5)',[id,eventKey,kind,amount.toString(),balance.toString()]);
+}
+async function rates(c:Client,id:string){
+ // Rate mutations take effect at the next unaccounted minute; no resetting the accrual cursor.
+ const {rows}=await c.query('SELECT sport FROM dynasty.clubs WHERE company_id=$1',[id]);
+ const income=500n+rows.reduce((n,x)=>n+RULES[x.sport as Sport].income,0n);
+ const {rows:[w]}=await c.query("SELECT (COALESCE((SELECT sum(ac.wage_per_min) FROM dynasty.athlete_contracts ac JOIN dynasty.clubs cl ON cl.id=ac.club_id WHERE cl.company_id=$1 AND ac.ended_at IS NULL),0)+COALESCE((SELECT sum(e.wage_per_min) FROM dynasty.employees e JOIN dynasty.clubs cl ON cl.id=e.club_id WHERE cl.company_id=$1),0))::text AS wage",[id]);
+ await c.query('UPDATE dynasty.company_finances SET income_per_min=$2,expense_per_min=$3 WHERE company_id=$1',[id,income.toString(),(200n+BigInt(w.wage)+BigInt(rows.length)*80n).toString()]);
+}
+async function completeUpgrades(c:Client,clubId:string){
+ await c.query("WITH due AS (UPDATE dynasty.facility_upgrades u SET completed_at=clock_timestamp() FROM dynasty.company_facilities f WHERE u.facility_id=f.id AND f.club_id=$1 AND u.completed_at IS NULL AND u.completes_at<=clock_timestamp() RETURNING u.facility_id,u.target_level) UPDATE dynasty.company_facilities f SET level=due.target_level FROM due WHERE f.id=due.facility_id",[clubId]);
+}
+async function ownedAthlete(c:Client,clubId:string,id:string){
+ const {rows:[a]}=await c.query('SELECT * FROM dynasty.athletes WHERE id=$1 AND club_id=$2 FOR UPDATE',[id,clubId]);if(!a)return bad('Sporcu bulunamadı',404);return a;
+}
+async function athleteNotListed(c:Client,id:string){
+ if((await c.query("SELECT 1 FROM dynasty.transfer_listings WHERE athlete_id=$1 AND status='open'",[id])).rowCount)return bad('Önce transfer ilanını kaldır');
+}
+const router=Router();
+router.get('/sports/:sport',async(req,res)=>{
+ const sport=sportParam.parse(req.params.sport);
+ const result=await tx(async c=>{
+  const id=await company(c,res.locals.user.id);await settle(c,id);
+  const {rows:[cl]}=await c.query('SELECT * FROM dynasty.clubs WHERE company_id=$1 AND sport=$2',[id,sport]);
+  const rules={foundingCost:RULES[sport].cost.toString(),staff:Object.entries(STAFF).map(([role,v])=>({role,cost:v.cost.toString(),wage:v.wage.toString()}))};
+  if(!cl)return {club:null,rules};
+  await completeUpgrades(c,cl.id);
+  const {rows:athletes}=await c.query("SELECT a.*,ac.wage_per_min,l.id AS listing_id,l.price AS listing_price,(a.last_trained_at+interval '4 hours') AS next_training_at FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL LEFT JOIN dynasty.transfer_listings l ON l.athlete_id=a.id AND l.status='open' WHERE a.club_id=$1 ORDER BY a.rating DESC,a.id",[cl.id]);
+  const {rows:facilities}=await c.query('SELECT f.*,u.completes_at,u.target_level FROM dynasty.company_facilities f LEFT JOIN dynasty.facility_upgrades u ON u.facility_id=f.id AND u.completed_at IS NULL WHERE f.club_id=$1 ORDER BY f.kind',[cl.id]);
+  const {rows:employees}=await c.query('SELECT * FROM dynasty.employees WHERE club_id=$1 ORDER BY role',[cl.id]);
+  const {rows:matches}=await c.query('SELECT * FROM dynasty.practice_matches WHERE club_id=$1 ORDER BY created_at DESC LIMIT 10',[cl.id]);
+  return {club:cl,rules,athletes,facilities,employees,matches};
+ });res.json(result);
+});
+router.post('/sports/:sport/found',async(req,res)=>{
+ const sport=sportParam.parse(req.params.sport),v=z.object({name}).strict().parse(req.body);
+ const result=await tx(async c=>{
+  const id=await company(c,res.locals.user.id);await settle(c,id);
+  const {rows:[existing]}=await c.query('SELECT id FROM dynasty.clubs WHERE company_id=$1 AND sport=$2',[id,sport]);if(existing)return existing;
+  await c.query('INSERT INTO dynasty.company_branches(company_id,sport) VALUES($1,$2)',[id,sport]);
+  const {rows:[cl]}=await c.query('INSERT INTO dynasty.clubs(company_id,sport,name) VALUES($1,$2,$3) RETURNING id',[id,sport,v.name]);
+  await cashMove(c,id,'club_foundation',-RULES[sport].cost,'found:'+cl.id);
+  for(const pos of RULES[sport].positions){const a=createAthlete(sport,pos);const {rows:[p]}=await c.query('INSERT INTO dynasty.athletes(club_id,name,age,position,rating,potential,attributes,value) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[cl.id,a.name,a.age,a.position,a.rating,a.potential,JSON.stringify(a.attributes),a.value.toString()]);await c.query('INSERT INTO dynasty.athlete_contracts(athlete_id,club_id,wage_per_min) VALUES($1,$2,$3)',[p.id,cl.id,a.wage.toString()])}
+  for(const kind of FACILITIES)await c.query('INSERT INTO dynasty.company_facilities(club_id,kind) VALUES($1,$2)',[cl.id,kind]);
+  await rates(c,id);await c.query('UPDATE dynasty.companies SET reputation=reputation+10,fans=fans+100 WHERE id=$1',[id]);return cl;
+ });res.status(201).json(result);
+});
+router.post('/sports/:sport/train',async(req,res)=>{
+ const sport=sportParam.parse(req.params.sport),v=z.object({athleteId:uuid}).strict().parse(req.body);
+ const result=await tx(async c=>{
+  const id=await company(c,res.locals.user.id);await settle(c,id);const cl=await club(c,id,sport);await completeUpgrades(c,cl.id);
+  const a=await ownedAthlete(c,cl.id,v.athleteId);await athleteNotListed(c,a.id);
+  const {rows:[clock]}=await c.query('SELECT clock_timestamp() AS now');
+  if(a.last_trained_at&&clock.now.getTime()-a.last_trained_at.getTime()<4*3600000)return bad('Antrenman için 4 saat beklemelisin');
+  const {rows:[f]}=await c.query("SELECT level FROM dynasty.company_facilities WHERE club_id=$1 AND kind='training'",[cl.id]);
+  const {rows:[coach]}=await c.query("SELECT skill FROM dynasty.employees WHERE club_id=$1 AND role='coach'",[cl.id]);
+  const gain=trainingGain(a.rating,a.potential,f.level,coach?.skill??0);if(!gain)return bad('Sporcu potansiyel sınırında');
+  const cost=50000n+BigInt(a.rating)*1000n;
+  const {rows:[session]}=await c.query('INSERT INTO dynasty.training_sessions(athlete_id,club_id,cost,gain) VALUES($1,$2,$3,$4) RETURNING id',[a.id,cl.id,cost.toString(),gain]);
+  await cashMove(c,id,'training',-cost,'train:'+session.id);
+  const attrs=Object.fromEntries(Object.entries(a.attributes as Record<string,number>).map(([k,val])=>[k,Math.min(100,val+gain)]));
+  await c.query('UPDATE dynasty.athletes SET rating=rating+$2,attributes=$3,value=value+$4,last_trained_at=$5 WHERE id=$1',[a.id,gain,JSON.stringify(attrs),(BigInt(gain)*100000n).toString(),clock.now]);return {gain};
+ });res.json(result);
+});
+router.post('/sports/:sport/upgrade',async(req,res)=>{
+ const sport=sportParam.parse(req.params.sport),v=z.object({facilityId:uuid}).strict().parse(req.body);
+ const result=await tx(async c=>{
+  const id=await company(c,res.locals.user.id);await settle(c,id);const cl=await club(c,id,sport);await completeUpgrades(c,cl.id);
+  const {rows:[f]}=await c.query('SELECT * FROM dynasty.company_facilities WHERE id=$1 AND club_id=$2 FOR UPDATE',[v.facilityId,cl.id]);if(!f)return bad('Tesis bulunamadı',404);
+  if(f.level>=10)return bad('En yüksek seviyede');
+  if((await c.query('SELECT 1 FROM dynasty.facility_upgrades WHERE facility_id=$1 AND completed_at IS NULL',[f.id])).rowCount)return bad('İnşaat zaten sürüyor');
+  const cost=upgradeCost(f.level);
+  const {rows:[u]}=await c.query("INSERT INTO dynasty.facility_upgrades(facility_id,target_level,cost,completes_at) VALUES($1,$2,$3,clock_timestamp()+$4::int*interval '1 hour') RETURNING id,completes_at",[f.id,f.level+1,cost.toString(),f.level]);
+  await cashMove(c,id,'facility_upgrade',-cost,'upgrade:'+u.id);return u;
+ });res.json(result);
+});
+router.post('/sports/:sport/hire',async(req,res)=>{
+ const sport=sportParam.parse(req.params.sport),v=z.object({role:roles}).strict().parse(req.body);
+ const result=await tx(async c=>{
+  const id=await company(c,res.locals.user.id);await settle(c,id);const cl=await club(c,id,sport);
+  if((await c.query('SELECT 1 FROM dynasty.employees WHERE club_id=$1 AND role=$2',[cl.id,v.role])).rowCount)return bad('Bu pozisyon dolu');
+  const rule=STAFF[v.role];
+  const {rows:[e]}=await c.query('INSERT INTO dynasty.employees(club_id,role,name,skill,wage_per_min) VALUES($1,$2,$3,$4,$5) RETURNING id',[cl.id,v.role,fictionalName(),randomInt(60,91),rule.wage.toString()]);
+  await cashMove(c,id,'staff_hire',-rule.cost,'hire:'+e.id);await rates(c,id);return e;
+ });res.json(result);
+});
+router.post('/sports/:sport/practice',async(req,res)=>{
+ const sport=sportParam.parse(req.params.sport);empty.parse(req.body);
+ const result=await tx(async c=>{
+  const id=await company(c,res.locals.user.id);await settle(c,id);const cl=await club(c,id,sport);
+  if((await c.query("SELECT 1 FROM dynasty.practice_matches WHERE club_id=$1 AND created_at>clock_timestamp()-interval '4 hours'",[cl.id])).rowCount)return bad('Yeni hazırlık maçı için 4 saat bekle');
+  const {rows:[a]}=await c.query('SELECT count(*)::int AS n,coalesce(avg(rating),0)::float AS rating FROM dynasty.athletes WHERE club_id=$1',[cl.id]);if(a.n<RULES[sport].positions.length)return bad('Kadro eksik');
+  const {rows:[coach]}=await c.query("SELECT skill FROM dynasty.employees WHERE club_id=$1 AND role='coach'",[cl.id]);
+  const result=simulatePractice(sport,a.rating,coach?.skill??0);
+  const {rows:[match]}=await c.query('INSERT INTO dynasty.practice_matches(club_id,own_score,opponent_score,opponent_name,events) VALUES($1,$2,$3,$4,$5) RETURNING *',[cl.id,result.own,result.opp,'Dynasty Akademi (AI)',JSON.stringify(result.events)]);
+  await c.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+$2)),form=greatest(0,least(100,form+$3)) WHERE club_id=$1',[cl.id,result.own>result.opp?3:result.own<result.opp?-2:0,result.own>result.opp?2:result.own<result.opp?-1:0]);return match;
+ });res.json(result);
+});
+router.get('/market',async(req,res)=>{
+ const sport=req.query.sport?sportParam.parse(req.query.sport):null;
+ const {rows}=await pool.query("SELECT l.id,l.price,l.created_at,a.id AS athlete_id,a.name,a.age,a.position,a.rating,a.potential,a.value,cl.name AS club_name,cl.sport,ac.wage_per_min,(co.owner_id=$1) AS own FROM dynasty.transfer_listings l JOIN dynasty.athletes a ON a.id=l.athlete_id JOIN dynasty.clubs cl ON cl.id=l.seller_club_id JOIN dynasty.companies co ON co.id=cl.company_id JOIN dynasty.users u ON u.id=co.owner_id JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE l.status='open' AND NOT u.suspended AND ($2::text IS NULL OR cl.sport=$2) ORDER BY l.created_at DESC LIMIT 100",[res.locals.user.id,sport]);
+ res.json({listings:rows});
+});
+router.post('/sports/:sport/list',async(req,res)=>{
+ const sport=sportParam.parse(req.params.sport),v=z.object({athleteId:uuid,price:z.string().regex(/^[1-9][0-9]{0,11}$/)}).strict().parse(req.body);
+ const result=await tx(async c=>{
+  const id=await company(c,res.locals.user.id);await settle(c,id);const cl=await club(c,id,sport);const a=await ownedAthlete(c,cl.id,v.athleteId);
+  const {rows:[n]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[cl.id]);if(n.n<=1&&sport!=='boxing')return bad('Son sporcunu satışa çıkaramazsın');
+  const price=BigInt(v.price),bounds=priceBounds(BigInt(a.value));if(price<bounds.min||price>bounds.max)return bad('Fiyat piyasa değerinin %50–200 aralığında olmalı',400);
+  const {rows:[existing]}=await c.query("SELECT id,price FROM dynasty.transfer_listings WHERE athlete_id=$1 AND status='open'",[a.id]);if(existing)return existing;
+  const {rows:[l]}=await c.query('INSERT INTO dynasty.transfer_listings(athlete_id,seller_club_id,price) VALUES($1,$2,$3) RETURNING id,price',[a.id,cl.id,price.toString()]);return l;
+ });res.status(201).json(result);
+});
+router.post('/market/:listing/cancel',async(req,res)=>{
+ const listing=uuid.parse(req.params.listing);empty.parse(req.body);
+ await tx(async c=>{const id=await company(c,res.locals.user.id);await settle(c,id);
+ const result=await c.query("UPDATE dynasty.transfer_listings l SET status='cancelled',closed_at=clock_timestamp() FROM dynasty.clubs cl WHERE l.id=$1 AND l.seller_club_id=cl.id AND cl.company_id=$2 AND l.status='open' RETURNING l.id",[listing,id]);if(!result.rowCount)return bad('İlan bulunamadı veya kapalı',404)});
+ res.json({ok:true});
+});
+router.post('/market/:listing/buy',async(req,res)=>{
+ const listing=uuid.parse(req.params.listing);empty.parse(req.body);
+ const result=await tx(async c=>{
+  const buyer=await company(c,res.locals.user.id);
+  const {rows:[hint]}=await c.query('SELECT cl.company_id AS seller,cl.sport FROM dynasty.transfer_listings l JOIN dynasty.clubs cl ON cl.id=l.seller_club_id WHERE l.id=$1',[listing]);if(!hint)return bad('İlan bulunamadı',404);if(hint.seller===buyer)return bad('Kendi ilanını satın alamazsın');
+  // All game mutations acquire finance locks before locking domain rows, ordered by company UUID.
+  for(const id of [buyer,hint.seller as string].sort())await settle(c,id);
+  const {rows:[l]}=await c.query('SELECT * FROM dynasty.transfer_listings WHERE id=$1 FOR UPDATE',[listing]);if(!l)return bad('İlan bulunamadı',404);
+  const target=await club(c,buyer,hint.sport as Sport);
+  if(l.status==='sold'){const {rows:[t]}=await c.query('SELECT * FROM dynasty.transfers WHERE listing_id=$1 AND buyer_club_id=$2',[listing,target.id]);if(t)return t;return bad('Sporcu satıldı')}
+  if(l.status!=='open')return bad('İlan kapalı');
+  const {rows:[seller]}=await c.query('SELECT u.suspended FROM dynasty.companies co JOIN dynasty.users u ON u.id=co.owner_id WHERE co.id=$1',[hint.seller]);if(seller.suspended)return bad('Satıcı hesabı pasif');
+  const a=await ownedAthlete(c,l.seller_club_id,l.athlete_id);
+  const {rows:[sourceCount]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[l.seller_club_id]);if(sourceCount.n<=1&&hint.sport!=='boxing')return bad('Satıcının son sporcusu');
+  const {rows:[targetCount]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[target.id]);if(targetCount.n>=40)return bad('Kadro kapasitesi dolu');
+  const price=BigInt(l.price),fee=transferFee(price);
+  const {rows:[contract]}=await c.query('UPDATE dynasty.athlete_contracts SET ended_at=clock_timestamp() WHERE athlete_id=$1 AND ended_at IS NULL RETURNING wage_per_min',[a.id]);if(!contract)throw Error('missing contract');
+  await cashMove(c,buyer,'transfer_purchase',-price,'purchase:'+listing);await cashMove(c,hint.seller,'transfer_sale',price-fee,'sale:'+listing);
+  await c.query('UPDATE dynasty.athletes SET club_id=$2 WHERE id=$1',[a.id,target.id]);
+  await c.query('INSERT INTO dynasty.athlete_contracts(athlete_id,club_id,wage_per_min) VALUES($1,$2,$3)',[a.id,target.id,contract.wage_per_min]);
+  await c.query("UPDATE dynasty.transfer_listings SET status='sold',closed_at=clock_timestamp() WHERE id=$1",[listing]);
+  const {rows:[t]}=await c.query('INSERT INTO dynasty.transfers(listing_id,athlete_id,seller_club_id,buyer_club_id,price,fee) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',[listing,a.id,l.seller_club_id,target.id,price.toString(),fee.toString()]);
+  await rates(c,buyer);await rates(c,hint.seller);return t;
+ });res.json(result);
+});
+export default router;

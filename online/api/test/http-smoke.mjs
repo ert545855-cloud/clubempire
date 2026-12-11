@@ -19,3 +19,35 @@ assert.ok((await call('/world',undefined,other.token)).companies.some(x=>x.id===
 await call('/auth/logout',{},token);await call('/me',undefined,token,401);
 assert.equal((await call('/me',undefined,second.token)).company.id,a.id);
 console.log('HTTP smoke passed: register, validation, concurrent onboarding, two devices, isolation, world and logout');
+
+const suffix=randomUUID().slice(0,8);
+const register=async n=>{const {token}=await call('/auth/register',{email:n+suffix+'@example.test',password:creds.password},undefined,201);await call('/company',{username:n+'_'+suffix,ceoName:'Test CEO',companyName:n+' '+suffix,country:'TR',avatar:'executive',logo:'crown'},token,201);return token};
+const seller=await register('seller'),buyer=await register('buyer');
+const before=await call('/sports/football',undefined,seller);assert.equal(before.club,null);
+const [f1,f2]=await Promise.all([call('/sports/football/found',{name:'FC '+suffix},seller,201),call('/sports/football/found',{name:'FC '+suffix},seller,201)]);assert.equal(f1.id,f2.id);
+let fc=await call('/sports/football',undefined,seller);assert.equal(fc.athletes.length,11);assert.equal(fc.facilities.length,4);
+assert.equal((await call('/me',undefined,seller)).ledger.filter(l=>l.kind==='club_foundation').length,1);
+const a1=fc.athletes[0];await call('/sports/football/train',{athleteId:a1.id},seller);await call('/sports/football/train',{athleteId:a1.id},seller,409);
+const afterTrain=await call('/sports/football',undefined,seller);assert.ok(afterTrain.athletes.find(x=>x.id===a1.id).rating>a1.rating);
+await call('/sports/football/hire',{role:'coach'},seller);await call('/sports/football/hire',{role:'coach'},seller,409);
+await call('/sports/football/upgrade',{facilityId:fc.facilities[0].id},seller);await call('/sports/football/upgrade',{facilityId:fc.facilities[0].id},seller,409);
+await call('/sports/football/practice',{},seller);await call('/sports/football/practice',{},seller,409);
+for(const [sport,n] of [['basketball',5],['esports',5],['boxing',1]]){await call('/sports/'+sport+'/found',{name:sport+' '+suffix},seller,201);assert.equal((await call('/sports/'+sport,undefined,seller)).athletes.length,n)}
+await call('/sports/football/found',{name:'Buyer FC '+suffix},buyer,201);
+await call('/sports/football/train',{athleteId:a1.id},buyer,404);
+const offerAthlete=afterTrain.athletes.find(x=>x.id===a1.id);
+await call('/sports/football/list',{athleteId:a1.id,price:'1'},seller,400);
+const listing=await call('/sports/football/list',{athleteId:a1.id,price:offerAthlete.value},seller,201);
+assert.ok((await call('/market?sport=football',undefined,buyer)).listings.some(x=>x.id===listing.id));
+await call('/market/'+listing.id+'/buy',{},seller,409);
+const [purchase1,purchase2]=await Promise.all([call('/market/'+listing.id+'/buy',{},buyer),call('/market/'+listing.id+'/buy',{},buyer)]);
+assert.equal(purchase1.id,purchase2.id);
+const buyerAfter=await call('/me',undefined,buyer),sellerAfter=await call('/me',undefined,seller);
+assert.equal(buyerAfter.ledger.filter(l=>l.kind==='transfer_purchase').length,1);
+assert.equal(sellerAfter.ledger.filter(l=>l.kind==='transfer_sale').length,1);
+assert.equal(BigInt(buyerAfter.ledger.find(l=>l.kind==='transfer_purchase').amount),-BigInt(offerAthlete.value));
+assert.equal(BigInt(sellerAfter.ledger.find(l=>l.kind==='transfer_sale').amount),BigInt(offerAthlete.value)-BigInt(offerAthlete.value)*5n/100n);
+assert.equal((await call('/sports/football',undefined,buyer)).athletes.length,12);
+assert.equal((await call('/sports/football',undefined,seller)).athletes.length,10);
+assert.ok(!(await call('/market?sport=football',undefined,buyer)).listings.some(x=>x.id===listing.id));
+console.log('Sports smoke passed: all four clubs, training, staff, upgrades, practice, protected ownership, concurrent purchase');

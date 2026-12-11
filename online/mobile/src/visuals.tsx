@@ -19,8 +19,8 @@ export function ArtHero({source,kicker,title,subtitle}:{source:ImageSourcePropTy
  return <ImageBackground source={source} resizeMode="cover" style={v.hero} imageStyle={{borderRadius:16}}><View style={v.shade}/><View style={v.heroContent}><Text style={v.kicker}>{kicker}</Text><Text style={v.headline}>{title.replace('\\n','\n')}</Text><Text style={v.subtitle}>{subtitle}</Text></View></ImageBackground>;
 }
 export function SportTile({item,index,active,onPress}:{item:typeof PORTFOLIO[number];index:number;active:boolean;onPress:()=>void}){
- return <Pressable accessibilityRole="button" accessibilityLabel={item.name+' '+(active?'Aktif':'Henüz açılmadı')} onPress={onPress} style={({pressed})=>[v.tile,pressed&&{opacity:.8}]}>
- <ImageBackground source={item.source} style={v.tileImage} resizeMode="cover"><View style={v.tileShade}/><Text style={v.tileIndex}>0{index+1}</Text><View style={v.tileBottom}><Text style={v.tileTitle}>{item.name}</Text><View style={v.tileStatus}><View style={[v.dot,active&&{backgroundColor:'#63d5a4'}]}/><Text style={v.tileLabel}>{active?'AKTİF':'YAKINDA'}</Text><Text style={v.chevron}>›</Text></View></View></ImageBackground></Pressable>
+ return <Pressable accessibilityRole="button" accessibilityLabel={item.name+' '+(active?'Aktif':'Kulüp kur')} onPress={onPress} style={({pressed})=>[v.tile,pressed&&{opacity:.8}]}>
+ <ImageBackground source={item.source} style={v.tileImage} resizeMode="cover"><View style={v.tileShade}/><Text style={v.tileIndex}>0{index+1}</Text><View style={v.tileBottom}><Text style={v.tileTitle}>{item.name}</Text><View style={v.tileStatus}><View style={[v.dot,active&&{backgroundColor:'#63d5a4'}]}/><Text style={v.tileLabel}>{active?'AKTİF':'KULÜP KUR'}</Text><Text style={v.chevron}>›</Text></View></View></ImageBackground></Pressable>
 }
 type Ledger={id:string;balance_after:string;created_at:string};
 export function FinanceTrend({ledger}:{ledger:Ledger[]}){
