@@ -741,6 +741,7 @@ function action(m) {
   if (!m.ball.lane && m.ball.lane !== 0) m.ball.lane = 1;
   // Set pieces
   if (m.ball.setup === 'corner' || m.ball.setup === 'freekick') {
+    (m.trace ??= []).push({ s: side, z: 3, l: m.ball.lane, c: null, k: m.ball.setup });
     const taker =
       m.ball.setup === 'corner' ? designated(t, 'corner', K.corner) : designated(t, 'freeKick', K.freeKick);
     const res = aerial(
@@ -826,6 +827,7 @@ function action(m) {
   if (options.shot) options.shot *= TUNE.shot;
   if (options.longShot) options.longShot *= TUNE.shot;
   const kind = pick(m, kinds, (k) => options[k]);
+  (m.trace ??= []).push({ s: side, z: zone, l: m.ball.lane, c: carrier.id, k: kind });
   const press = opp.ins.press === 'high' ? 1 : opp.ins.press === 'low' ? -1 : 0;
   const weather = m.weather === 'rain' ? -0.02 : m.weather === 'snow' ? -0.04 : 0;
   const dUnit =
@@ -1040,6 +1042,7 @@ function fatigue(m) {
 
 function minute(m) {
   m.clock++;
+  m.trace = [];
   const budget = TUNE.actions + (m.teams[m.ball.team].ins.tempo === 'high' ? 1 : 0);
   let n = budget;
   while (n-- > 0) {

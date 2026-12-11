@@ -196,3 +196,13 @@ test('press conference, player talks and pre-match team talk', () => {
   assert.equal(m.teams[0].preTalkDone, true);
   assert.throws(() => E.livePreTalk(s, 'calm'));
 });
+
+test('engine records the actions of each minute for the 2D view', () => {
+  const m = createMatch({ teams: [aiSquad('A', 66, 'tr1'), aiSquad('B', 64, 'tr2')], seed: 5 });
+  playMinutes(m, 1);
+  assert.ok(m.trace.length >= 5);
+  for (const a of m.trace) {
+    assert.ok([0, 1].includes(a.s) && a.z >= 0 && a.z <= 3 && a.k);
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(m.trace)), m.trace);
+});

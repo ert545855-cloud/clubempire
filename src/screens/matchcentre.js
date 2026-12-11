@@ -3,6 +3,7 @@ import * as E from '../engine.js';
 import { esc, money, dialog, segmented, ratingClass, toast } from '../ui/dom.js';
 import { app, save, backup } from '../ui/state.js';
 import { mountScene } from '../scene.js';
+import { mount2D } from '../pitch2d.js';
 import { matchAudio } from '../audio.js';
 
 const FM = E.FM;
@@ -297,13 +298,19 @@ export function openMatchCentre() {
     clearInterval(timer);
     timer = null;
   };
-  function remount() {
+  let mounted2d = false;
+  function remount(force = false) {
+    if ((app.settings.matchView || '2d') === '2d' && mounted2d && !force) return;
+    mounted2d = (app.settings.matchView || '2d') === '2d';
     dispose?.();
     // A fresh canvas each time: a canvas that once held a 2D fallback context cannot be reused for WebGL.
     const old = $('canvas'),
       canvas = old.cloneNode(false);
     old.replaceWith(canvas);
-    dispose = mountScene(canvas, { kind: 'match', sport: 'football', count: 11, match: m });
+    dispose =
+      (app.settings.matchView || '2d') === '2d'
+        ? mount2D(canvas, m)
+        : mountScene(canvas, { kind: 'match', sport: 'football', count: 11, match: m });
   }
   function head() {
     const st = m.finished
@@ -490,7 +497,13 @@ export function openMatchCentre() {
         (timer ? '⏸ Duraklat' : '▶ Oynat') +
         '</button><button type="button" class="btn ghost" data-do="audio">' +
         (s.audio === false ? 'Sesi aç' : 'Sesi kapat') +
-        '</button><button type="button" class="btn ghost" data-do="camera">Kamera</button><button type="button" class="btn ghost" data-do="close">Sonra devam et</button>';
+        '</button><button type="button" class="btn ghost" data-do="view">' +
+        ((app.settings.matchView || '2d') === '2d' ? '3D görünüm' : '2D görünüm') +
+        '</button>' +
+        ((app.settings.matchView || '2d') === '3d'
+          ? '<button type="button" class="btn ghost" data-do="camera">Kamera</button>'
+          : '') +
+        '<button type="button" class="btn ghost" data-do="close">Sonra devam et</button>';
   }
   function draw(full = true) {
     head();
@@ -588,6 +601,15 @@ export function openMatchCentre() {
       case 'camera':
         m.camera = ((m.camera || 0) + 1) % 3;
         remount();
+        break;
+      case 'view':
+        app.settings.matchView = (app.settings.matchView || '2d') === '2d' ? '3d' : '2d';
+        mounted2d = false;
+        try {
+          localStorage.setItem('clubempire-settings', JSON.stringify(app.settings));
+        } catch {}
+        remount();
+        controls();
         break;
       case 'finish': {
         const before = { week: s.week, season: s.season, cash: s.cash };
