@@ -37,6 +37,7 @@ router.post('/leagues/:sport/join',async(req,res)=>{
  // All entries serialized by season row; this route does not hold finance locks.
  const id=await company(c,res.locals.user.id);const cl=await club(c,id,sport);const s=await season(c,sport);
  if((await c.query('SELECT 1 FROM dynasty.competition_entries WHERE season_id=$1 AND club_id=$2',[s.id,cl.id])).rowCount)return {ok:true};
+ if((await c.query('SELECT 1 FROM dynasty.competition_entries e JOIN dynasty.seasons prev ON prev.id=e.season_id WHERE e.club_id=$1 AND prev.ends_at<=$2 AND NOT EXISTS(SELECT 1 FROM dynasty.season_rewards r WHERE r.season_id=e.season_id AND r.club_id=e.club_id) LIMIT 1',[cl.id,s.starts_at])).rowCount)throw new GameError(409,'Önceki sezon sonuçları işleniyor');
  const {rows:[n]}=await c.query('SELECT count(*)::int AS n FROM dynasty.competition_entries WHERE season_id=$1 AND division=$2',[s.id,cl.division]);if(n.n>=32)throw new GameError(409,'Lig dolu');
  const {rows:[clock]}=await c.query('SELECT clock_timestamp() AS now');if(s.ends_at.getTime()-clock.now.getTime()<3*DAY)throw new GameError(409,'Sezon kaydı kapandı');
  await c.query('INSERT INTO dynasty.competition_entries(season_id,club_id,division) VALUES($1,$2,$3)',[s.id,cl.id,cl.division]);
