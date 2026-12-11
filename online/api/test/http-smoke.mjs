@@ -135,6 +135,9 @@ assert.ok(!(await call('/community/feed',undefined,buyer)).posts.some(x=>x.id===
 assert.equal((await fetch(host+'/media/'+media.id+'/file',{headers:{Authorization:'Bearer '+buyer}})).status,404);
 assert.equal((await fetch(host+'/media/'+media.id+'/file',{headers:{Authorization:'Bearer '+seller}})).status,200);
 await call('/media/moderation',undefined,buyer,403);
+assert.equal((await call('/voice/status',undefined,buyer)).enabled,false);
+await call('/voice/general/join',{},buyer,503);
+await call('/voice/moderation',undefined,buyer,403);
 await call('/cups/football/join',{},seller);
 assert.ok((await call('/cups/football',undefined,seller)).entries.some(x=>x.own));
 const career=await call('/career/football',undefined,buyer);

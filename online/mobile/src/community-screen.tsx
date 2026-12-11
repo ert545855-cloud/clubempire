@@ -1,3 +1,4 @@
+import {VoiceScreen} from './voice-screen';
 import {MediaScreen,MediaPreview} from './media-screen';
 import {NewsScreen,EditorialScreen,PollCard,GroupCreate} from './expansion-screens';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -65,7 +66,7 @@ function RoomChat(props:Props&{room:Room;onBack:()=>void;onProfile:(id:string)=>
  useEffect(()=>{setOlder([]);setCursor(null)},[path,props.revision]);
  const more=async()=>{if(paging)return;const c=cursor??resource.data?.next;if(!c)return;setPaging(true);try{const d=await props.request<{messages:Entry[];next:string|null}>(path+'?before='+c,props.token);setOlder(x=>unique([...d.messages,...x]));setCursor(d.next??'end')}finally{setPaging(false)}};
  const art=PORTFOLIO.find(p=>p.key===props.room.code)?.source??ART.office;
- return <><Button quiet label="Odalara dön" onPress={props.onBack}/><ArtHero source={art} kicker="CANLI SOHBET" title={props.room.name} subtitle={props.room.description}/><Text style={s.note}>Herkese açık oda · Mesajlar topluluk kurallarına tabidir.</Text><ErrorText error={resource.error||action.error}/>
+ return <><Button quiet label="Odalara dön" onPress={props.onBack}/><ArtHero source={art} kicker="CANLI SOHBET" title={props.room.name} subtitle={props.room.description}/><VoiceScreen roomCode={props.room.code} token={props.token} request={props.request}/><Text style={s.note}>Herkese açık oda · Mesajlar topluluk kurallarına tabidir.</Text><ErrorText error={resource.error||action.error}/>
  {(cursor!=='end'&&(cursor||resource.data?.next))&&<Button quiet label="Eski mesajları yükle" disabled={paging} onPress={()=>void more().catch(()=>{})}/>}
  {!resource.data&&!resource.error&&<ActivityIndicator color={gold}/>}
  {resource.data?.messages.length===0&&<Text style={s.note}>Henüz mesaj yok. Sohbeti başlat.</Text>}

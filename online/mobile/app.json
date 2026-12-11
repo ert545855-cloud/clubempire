@@ -21,6 +21,14 @@
           "microphonePermission": false,
           "cameraPermission": false
         }
+      ],
+      "@livekit/react-native-expo-plugin",
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "microphonePermission": "Ses odalarında konuşmak için mikrofon erişimi.",
+          "cameraPermission": "Ses odalarında kamera kullanılmaz."
+        }
       ]
     ]
   }

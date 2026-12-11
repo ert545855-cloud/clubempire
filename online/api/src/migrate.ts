@@ -4,7 +4,7 @@ export async function migrate(){
  await tx(async c=>{
   await c.query('SELECT pg_advisory_xact_lock(78124001)');
   await c.query('CREATE SCHEMA IF NOT EXISTS dynasty; CREATE TABLE IF NOT EXISTS dynasty.migrations (version int PRIMARY KEY, applied_at timestamptz DEFAULT now())');
-  for(const [version,file] of [[1,'001_foundation.sql'],[2,'002_sports.sql'],[3,'003_advanced.sql'],[4,'004_community.sql'],[5,'005_expansion.sql'],[6,'006_media.sql']] as const){
+  for(const [version,file] of [[1,'001_foundation.sql'],[2,'002_sports.sql'],[3,'003_advanced.sql'],[4,'004_community.sql'],[5,'005_expansion.sql'],[6,'006_media.sql'],[7,'007_voice.sql']] as const){
    if(!(await c.query('SELECT 1 FROM dynasty.migrations WHERE version=$1',[version])).rowCount){await c.query(await readFile(new URL('../sql/'+file,import.meta.url),'utf8'));await c.query('INSERT INTO dynasty.migrations(version) VALUES($1)',[version])}
   }
  });
