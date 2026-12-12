@@ -9,7 +9,7 @@ const stadiumLevels=[require('../assets/game/stadium-1.jpg'),require('../assets/
 const tiers=(level:number)=>Math.max(0,Math.min(2,Math.floor((level-1)/3.34)));
 export function FacilityArtwork({kind,level,target,sport='football',canUpgrade=true}:{kind:string;level:number;target?:number|null;sport?:string;canUpgrade?:boolean}){
  const modelKind=kind==='arena'?sport:kind;const preview=target??level;const [show3D,setShow3D]=useState(false);
- const stadium=modelKind==='football';const artwork=stadium?stadiumLevels[Math.max(0,Math.min(9,preview-1))]:FACILITY_ART[modelKind]??FACILITY_ART.hq;
+ const stadium=modelKind==='football';const artwork=stadium?(preview===10?FACILITY_ART.football:stadiumLevels[Math.max(0,Math.min(9,preview-1))]):FACILITY_ART[modelKind]??FACILITY_ART.hq;
  return <View style={{gap:8}}><View style={a.build}><Image source={artwork} style={a.buildImage} resizeMode={stadium?'cover':'contain'}/><View style={a.buildLabel}><Text style={a.gold}>LVL {level}{target?' › '+target:''}</Text><Text style={a.micro}>{FACILITY_NAMES[modelKind]??'Tesis'} · {stadium?'Seviye görseli':'Mimari tasarım'}</Text></View></View><Pressable accessibilityRole="button" onPress={()=>setShow3D(true)} style={{backgroundColor:'#142c40',borderWidth:1,borderColor:'#cfad70',padding:12,borderRadius:10,alignItems:'center'}}><Text style={{color:'#efd08a',fontWeight:'900'}}>3D TESİSİ İNCELE · 360°</Text></Pressable>{show3D&&<StadiumModal kind={modelKind} canUpgrade={canUpgrade} visible={show3D} onClose={()=>setShow3D(false)} level={level} target={target}/>}</View>
 }
 type Piece={slot:number;position:string;name:string;rating?:number};

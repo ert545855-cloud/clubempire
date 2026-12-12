@@ -25,7 +25,7 @@ const register=async n=>{const {token}=await call('/auth/register',{email:n+suff
 const seller=await register('seller'),buyer=await register('buyer');
 const before=await call('/sports/football',undefined,seller);assert.equal(before.club,null);
 const [f1,f2]=await Promise.all([call('/sports/football/found',{name:'FC '+suffix},seller,201),call('/sports/football/found',{name:'FC '+suffix},seller,201)]);assert.equal(f1.id,f2.id);
-let fc=await call('/sports/football',undefined,seller);assert.equal(fc.athletes.length,11);assert.equal(fc.facilities.length,4);
+let fc=await call('/sports/football',undefined,seller);assert.equal(fc.athletes.length,11);assert.equal(fc.facilities.length,5);assert.ok(fc.facilities.some(f=>f.kind==='residence'));
 assert.equal((await call('/me',undefined,seller)).ledger.filter(l=>l.kind==='club_foundation').length,1);
 const a1=fc.athletes[0];await call('/sports/football/train',{athleteId:a1.id},seller);await call('/sports/football/train',{athleteId:a1.id},seller,409);
 const afterTrain=await call('/sports/football',undefined,seller);assert.ok(afterTrain.athletes.find(x=>x.id===a1.id).rating>a1.rating);
@@ -120,7 +120,7 @@ const group=await call('/groups',{name:'Test Taraftar',description:'Test grubu'}
 await call('/groups/'+group.code+'/join',{},buyer);
 await call('/community/rooms/'+group.code+'/messages',{body:'Merhaba grup'},buyer,201);
 assert.ok((await call('/community/rooms/'+group.code+'/messages',undefined,seller)).messages.length);
-assert.ok((await call('/news',undefined,buyer)).news.some(n=>n.kind==='transfer'));
+const newsDesk=await call('/news',undefined,buyer);assert.ok(newsDesk.news.some(n=>n.kind==='transfer'));assert.ok(newsDesk.news.some(n=>n.kind==='club'));assert.ok(Array.isArray(newsDesk.live)&&Array.isArray(newsDesk.upcoming)&&Array.isArray(newsDesk.editorials));assert.ok(newsDesk.live.every(m=>m.home_score===null&&m.away_score===null));
 await call('/rewards/club/claim',{},seller);
 await call('/rewards/club/claim',{},seller,409);
 await call('/rewards/holding/claim',{},seller);

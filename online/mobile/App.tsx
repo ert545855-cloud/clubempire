@@ -1,3 +1,4 @@
+import {FacilitiesOverview} from './src/facilities-overview';
 import {NewsScreen} from './src/expansion-screens';
 import {FacilityArtwork} from './src/arena-art';
 import React,{useState,useEffect,useCallback} from 'react';
@@ -74,7 +75,7 @@ function Game(){
  <View style={s.row}><Metric label="Gelir" value={money(income)} color={colors.green}/><Metric label="Gider" value={money(expense)} color={colors.red}/></View>
  <View style={s.row}><Metric label="Net kâr" value={money(income-expense)} color={colors.gold}/><Metric label="Net nakit" value={money(BigInt(f.cash)-BigInt(f.debt))}/></View>
  <FinanceTrend ledger={me.ledger}/>
- <Button secondary title="Haberler · canlı maçlar ve spor gündemi" onPress={()=>setPage('Haberler')}/><View style={s.sectionRow}><Text style={s.section}>SPOR PORTFÖYÜ</Text><Text style={s.micro}>{me.branches.length}/4 AKTİF</Text></View>
+ <Button title="Tesisler · tüm yatırımlar" onPress={()=>setPage('Tesisler')}/><Button secondary title="Haberler · canlı maçlar ve spor gündemi" onPress={()=>setPage('Haberler')}/><View style={s.sectionRow}><Text style={s.section}>SPOR PORTFÖYÜ</Text><Text style={s.micro}>{me.branches.length}/4 AKTİF</Text></View>
  <View style={s.grid}>{PORTFOLIO.map((item,index)=><SportTile key={item.key} item={item} index={index} active={me.branches.some(b=>b.sport===item.key)} onPress={()=>setPage('Branş:'+item.key)}/>)}</View>
  </>}
  {page.startsWith('Branş:')&&(()=>{const item=PORTFOLIO.find(i=>i.key===page.slice(6));return item?<><ClubScreen key={item.key} sport={item.key} token={token} request={request} onChanged={()=>refresh(token)}/><Button secondary title="Portföye dön" onPress={()=>setPage('Ana Sayfa')}/></>:null})()}
@@ -84,7 +85,7 @@ function Game(){
  {page==='Yönetim'&&<AdminScreen token={token} request={request}/>}
  {page==='Transfer'&&<MarketScreen token={token} request={request} onChanged={()=>refresh(token)}/>}
  {page==='Ligler'&&<LeagueScreen token={token} request={request} onChanged={()=>refresh(token)}/>}
- {page==='Haberler'&&<><Button secondary title="Ana sayfaya dön" onPress={()=>setPage('Ana Sayfa')}/><NewsScreen token={token} request={request}/></>}{page==='Mesajlar'&&<CommunityScreen token={token} request={request} revision={live.communityRevision} online={live.online} connected={live.connected} onFriends={()=>setPage('Sosyal')}/>}
+ {page==='Tesisler'&&<><Button secondary title="Ana sayfaya dön" onPress={()=>setPage('Ana Sayfa')}/><FacilitiesOverview token={token} request={request} companyLevel={c.level} sports={me.branches.map(b=>b.sport)} onChanged={()=>refresh(token)}/></>}{page==='Haberler'&&<><Button secondary title="Ana sayfaya dön" onPress={()=>setPage('Ana Sayfa')}/><NewsScreen token={token} request={request}/></>}{page==='Mesajlar'&&<CommunityScreen token={token} request={request} revision={live.communityRevision} online={live.online} connected={live.connected} onFriends={()=>setPage('Sosyal')}/>}
  {page==='Sosyal'&&<><Button secondary title="Genel sohbete dön" onPress={()=>setPage('Mesajlar')}/><SocialScreen revision={live.communityRevision} token={token} request={request} onChanged={()=>refresh(token)}/></>}
  {page==='Bildirimler'&&<NotificationsScreen revision={live.communityRevision} token={token} request={request} onChanged={async()=>{live.clear();await refresh(token)}}/>}
  </ScrollView><View style={s.nav}>{['Ana Sayfa','Şirketim','Transfer','Ligler','Dünya','Mesajlar'].map((n,i)=><Pressable accessibilityRole="tab" accessibilityState={{selected:page===n}} key={n} onPress={()=>setPage(n)} style={s.tab}><View style={[s.navMark,page===n&&s.navMarkActive]}><ArenaNav index={i} active={page===n}/></View><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{fontSize:9,textAlign:'center',fontWeight:page===n?'700':'500',color:page===n?colors.gold:colors.muted}}>{n}</Text></Pressable>)}</View></SafeAreaView>;
