@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {roundRobin} from '../src/ai-league.js';
+test('20 AI clubs play 190 unique pairs in 19 rounds',()=>{const r=roundRobin(Array.from({length:20},(_,i)=>i));assert.equal(r.length,19);assert.equal(new Set(r.flatMap(x=>x.map(p=>p.slice().sort((a,b)=>a-b).join(':')))).size,190);for(const round of r){assert.equal(round.length,10);assert.equal(new Set(round.flat()).size,20)}});
