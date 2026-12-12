@@ -40,6 +40,14 @@ assert.ok((await call('/news',undefined,seller)).news.some(n=>n.event_key==='pra
 await call('/sports/football/practice',{},seller,409);
 for(const [sport,n] of [['basketball',5],['esports',5],['boxing',1]]){await call('/sports/'+sport+'/found',{name:sport+' '+suffix},seller,201);assert.equal((await call('/sports/'+sport,undefined,seller)).athletes.length,n)}
 await call('/sports/football/found',{name:'Buyer FC '+suffix},buyer,201);
+const friendlyOpponent=(await call('/sports/football',undefined,buyer)).club.id;
+const invitation=await call('/friendlies/football/invite',{opponentId:friendlyOpponent,delay:5},seller);
+assert.equal((await call('/friendlies/football/invite',{opponentId:friendlyOpponent,delay:5},seller)).id,invitation.id);
+assert.equal((await call('/friendlies/football',undefined,buyer)).matches.find(x=>x.id===invitation.id).outgoing,false);
+await call('/friendly/'+invitation.id+'/respond',{action:'accept'},seller,403);
+assert.equal((await call('/friendly/'+invitation.id+'/respond',{action:'accept'},buyer)).status,'scheduled');
+const planned=(await call('/friendlies/football',undefined,buyer)).matches.find(x=>x.id===invitation.id);assert.equal(planned.home_score,null);assert.deepEqual(planned.events,[]);
+
 await call('/sports/football/train',{athleteId:a1.id},buyer,404);
 const offerAthlete=afterTrain.athletes.find(x=>x.id===a1.id);
 await call('/sports/football/list',{athleteId:a1.id,price:'1'},seller,400);
