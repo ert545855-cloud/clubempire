@@ -216,3 +216,30 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
  console.log('Contract expiry and free-agent signing passed');
  }finally{await db.end()}
 }
+
+// New economy and loans, independent of the calendar.
+const creditKey=randomUUID(),credit={requestId:creditKey,amount:'1000000'};
+const creditBefore=await call('/me',undefined,seller);
+const credits=await Promise.all([call('/bank/borrow',credit,seller),call('/bank/borrow',credit,seller)]);
+assert.equal(credits[0].id,credits[1].id);
+assert.equal((await call('/bank',undefined,seller)).debt,'1050000');
+await call('/bank/repay',{requestId:randomUUID(),amount:'1050000'},seller);
+assert.equal((await call('/bank',undefined,seller)).debt,'0');
+const order={requestId:randomUUID(),symbol:'ARENA',side:'buy',shares:3};
+const trades=await Promise.all([call('/exchange/trade',order,seller),call('/exchange/trade',order,seller)]);
+assert.equal(trades[0].id,trades[1].id);assert.equal((await call('/exchange',undefined,seller)).quotes.find(x=>x.symbol==='ARENA').shares,3);
+await call('/exchange/trade',{requestId:randomUUID(),symbol:'ARENA',side:'sell',shares:4},seller,409);
+await call('/exchange/trade',{requestId:randomUUID(),symbol:'ARENA',side:'sell',shares:3},seller);
+const fed=await call('/federations/football/create',{name:'Federation '+suffix},seller);
+await call('/federation/'+fed.id+'/join',{},buyer);assert.equal((await call('/federation/'+fed.id,undefined,buyer)).members.length,2);
+await call('/federation/'+fed.id+'/leave',{},seller);assert.equal((await call('/federation/'+fed.id,undefined,buyer)).members.length,1);
+const loanAthlete=(await call('/sports/football',undefined,seller)).athletes.find(x=>!x.listing_id);
+const oldCount=(await call('/sports/football',undefined,buyer)).athletes.length;
+const loan=await call('/player-loans/create',{sport:'football',athleteId:loanAthlete.id,days:7,fee:(BigInt(loanAthlete.value)/10n).toString()},seller);
+await call('/sports/football/list',{athleteId:loanAthlete.id,price:loanAthlete.value},seller,409);
+const accepted=await Promise.all([call('/player-loans/'+loan.id+'/accept',{},buyer),call('/player-loans/'+loan.id+'/accept',{},buyer)]);
+assert.equal(accepted[0].id,accepted[1].id);
+assert.equal((await call('/sports/football',undefined,buyer)).athletes.length,oldCount+1);
+await call('/sports/football/list',{athleteId:loanAthlete.id,price:loanAthlete.value},buyer,409);
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});try{await db.query("UPDATE dynasty.player_loans SET ends_at=clock_timestamp()-interval '1 second' WHERE id=$1",[loan.id]);let returned=false;for(let i=0;i<20;i++){if((await call('/sports/football',undefined,seller)).athletes.some(x=>x.id===loanAthlete.id)){returned=true;break}await new Promise(r=>setTimeout(r,2000))}assert.ok(returned,'loan returns');}finally{await db.end()}}
+console.log('Bank idempotency, exchange, federation succession and player loan return verified');
