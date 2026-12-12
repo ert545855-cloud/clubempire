@@ -1,5 +1,5 @@
-import React from 'react';
-import {ImageBackground,Pressable,StyleSheet,Text,View,type ImageSourcePropType} from 'react-native';
+import React,{useEffect,useRef} from 'react';
+import {Animated,AccessibilityInfo,useWindowDimensions,ImageBackground,Pressable,StyleSheet,Text,View,type ImageSourcePropType} from 'react-native';
 export const ART={
  office:require('../assets/dynasty/office.jpg') as ImageSourcePropType,
  football:require('../assets/dynasty/football.jpg') as ImageSourcePropType,
@@ -16,10 +16,12 @@ export const PORTFOLIO=[
 ];
 export function BrandMark(){return <View style={v.mark}><Text style={v.markText}>SD</Text><View style={v.markLine}/></View>}
 export function ArtHero({source,kicker,title,subtitle}:{source:ImageSourcePropType;kicker:string;title:string;subtitle:string}){
- return <ImageBackground source={source} resizeMode="cover" style={v.hero} imageStyle={{borderRadius:16}}><View style={v.shade}/><View style={v.heroContent}><Text style={v.kicker}>{kicker}</Text><Text style={v.headline}>{title.replace('\\n','\n')}</Text><Text style={v.subtitle}>{subtitle}</Text></View></ImageBackground>;
+ const {width,height}=useWindowDimensions(); const opacity=useRef(new Animated.Value(1)).current; const rise=useRef(new Animated.Value(0)).current;
+ useEffect(()=>{let alive=true;void AccessibilityInfo.isReduceMotionEnabled().then(reduced=>{if(!alive||reduced)return;opacity.setValue(.65);rise.setValue(5);Animated.parallel([Animated.timing(opacity,{toValue:1,duration:220,useNativeDriver:true}),Animated.timing(rise,{toValue:0,duration:220,useNativeDriver:true})]).start()});return()=>{alive=false;opacity.stopAnimation();rise.stopAnimation()}},[title,opacity,rise]);
+ return <Animated.View style={{opacity,transform:[{translateY:rise}]}}><ImageBackground source={source} resizeMode="cover" style={[v.hero,{minHeight:height<480?142:width<360?180:218}]} imageStyle={{borderRadius:16}}><View style={v.shade}/><View style={v.heroContent}><Text style={v.kicker}>{kicker}</Text><Text style={[v.headline,{fontSize:width<360?23:height<480?25:31,lineHeight:width<360?28:height<480?29:35}]}>{title.replace('\\n','\n')}</Text><Text style={v.subtitle}>{subtitle}</Text></View></ImageBackground></Animated.View>;
 }
 export function SportTile({item,index,active,onPress}:{item:typeof PORTFOLIO[number];index:number;active:boolean;onPress:()=>void}){
- return <Pressable accessibilityRole="button" accessibilityLabel={item.name+' '+(active?'Aktif':'Kulüp kur')} onPress={onPress} style={({pressed})=>[v.tile,pressed&&{opacity:.8}]}>
+ return <Pressable accessibilityRole="button" accessibilityLabel={item.name+' '+(active?'Aktif':'Kulüp kur')} onPress={onPress} style={({pressed})=>[v.tile,pressed&&{opacity:.86,transform:[{scale:.98}]}]}>
  <ImageBackground source={item.source} style={v.tileImage} resizeMode="cover"><View style={v.tileShade}/><Text style={v.tileIndex}>0{index+1}</Text><View style={v.tileBottom}><Text style={v.tileTitle}>{item.name}</Text><View style={v.tileStatus}><View style={[v.dot,active&&{backgroundColor:'#63d5a4'}]}/><Text style={v.tileLabel}>{active?'AKTİF':'KULÜP KUR'}</Text><Text style={v.chevron}>›</Text></View></View></ImageBackground></Pressable>
 }
 type Ledger={id:string;balance_after:string;created_at:string};
