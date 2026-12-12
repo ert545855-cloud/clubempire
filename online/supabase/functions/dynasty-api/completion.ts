@@ -9,10 +9,10 @@ const router=Router(),empty=z.object({}).strict(),uuid=z.string().uuid(),sport=z
 const fail=(m:string,status=409):never=>{throw new GameError(status,m)};
 const admin=(id:string)=>(process.env.DYNASTY_ADMIN_IDS??'').split(',').map(x=>x.trim()).includes(id);
 export async function releaseExpiredContracts(){
- const {rows}=await pool.query("SELECT DISTINCT cl.company_id FROM dynasty.athlete_contracts ac JOIN dynasty.clubs cl ON cl.id=ac.club_id WHERE ac.ended_at IS NULL AND ac.expires_at<=clock_timestamp() LIMIT 20");
+ const {rows}=await pool.query("SELECT DISTINCT cl.company_id FROM dynasty.athlete_contracts ac JOIN dynasty.clubs cl ON cl.id=ac.club_id WHERE ac.ended_at IS NULL AND ac.expires_at<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM dynasty.player_loans l WHERE l.athlete_id=ac.athlete_id AND l.status='active') LIMIT 20");
  for(const {company_id:id} of rows)await tx(async c=>{
  await settle(c,id);
- const {rows:expired}=await c.query("SELECT ac.id AS contract_id,a.id,cl.sport,cl.id AS club_id FROM dynasty.athlete_contracts ac JOIN dynasty.clubs cl ON cl.id=ac.club_id JOIN dynasty.athletes a ON a.id=ac.athlete_id AND a.club_id=cl.id WHERE cl.company_id=$1 AND ac.ended_at IS NULL AND ac.expires_at<=clock_timestamp() FOR UPDATE OF ac,a",[id]);
+ const {rows:expired}=await c.query("SELECT ac.id AS contract_id,a.id,cl.sport,cl.id AS club_id FROM dynasty.athlete_contracts ac JOIN dynasty.clubs cl ON cl.id=ac.club_id JOIN dynasty.athletes a ON a.id=ac.athlete_id AND a.club_id=cl.id WHERE cl.company_id=$1 AND ac.ended_at IS NULL AND ac.expires_at<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM dynasty.player_loans l WHERE l.athlete_id=ac.athlete_id AND l.status='active') FOR UPDATE OF ac,a",[id]);
  for(const a of expired){
  await c.query("UPDATE dynasty.transfer_offers SET status='expired',updated_at=now() WHERE status='pending' AND listing_id IN (SELECT id FROM dynasty.transfer_listings WHERE athlete_id=$1 AND status='open')",[a.id]);
  await c.query("UPDATE dynasty.transfer_listings SET status='cancelled',closed_at=now() WHERE athlete_id=$1 AND status='open'",[a.id]);
