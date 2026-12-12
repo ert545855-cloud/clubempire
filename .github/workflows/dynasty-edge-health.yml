@@ -1,0 +1,19 @@
+name: Verify hosted Dynasty API
+on:
+  push:
+    branches: ['sports-dynasty/edge-health']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check database-backed HTTPS health
+        run: |
+          set -e
+          BASE=https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api
+          curl -fsS --max-time 45 "$BASE/health" | tee /tmp/health.json
+          jq -e '.ok==true and .game=="SPORTS DYNASTY" and .schema==8' /tmp/health.json
+          CODE=$(curl -sS --max-time 30 -o /tmp/auth.json -w '%{http_code}' "$BASE/api/v1/me")
+          test "$CODE" = 401
+          cat /tmp/auth.json
