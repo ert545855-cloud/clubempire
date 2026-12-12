@@ -37,4 +37,4 @@ BEGIN
  RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION dynasty.facility_news(),dynasty.sponsor_news(),dynasty.club_news() FROM PUBLIC;
-DO $ BEGIN IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='anon') THEN EXECUTE 'REVOKE ALL ON FUNCTION dynasty.facility_news(),dynasty.sponsor_news(),dynasty.club_news() FROM anon'; END IF; IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN EXECUTE 'REVOKE ALL ON FUNCTION dynasty.facility_news(),dynasty.sponsor_news(),dynasty.club_news() FROM authenticated'; END IF; END $;
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='anon') THEN EXECUTE 'REVOKE ALL ON FUNCTION dynasty.facility_news(),dynasty.sponsor_news(),dynasty.club_news() FROM anon'; END IF; IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN EXECUTE 'REVOKE ALL ON FUNCTION dynasty.facility_news(),dynasty.sponsor_news(),dynasty.club_news() FROM authenticated'; END IF; END $$;
