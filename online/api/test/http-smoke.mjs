@@ -193,6 +193,7 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
  await call('/sports/basketball/found',{name:'Buyer Basket '+suffix},buyer,201);
  await call('/free-agents/'+a.id+'/sign',{},buyer);
  assert.ok((await call('/sports/basketball',undefined,buyer)).athletes.some(x=>x.id===a.id));
+ assert.ok((await call('/news',undefined,buyer)).news.some(n=>n.event_key.startsWith('free-agent:')&&n.title.includes(a.name)));
  await call('/free-agents/'+a.id+'/sign',{},buyer,409);
  console.log('Contract expiry and free-agent signing passed');
  }finally{await db.end()}

@@ -32,7 +32,8 @@ router.post('/free-agents/:id/sign',async(req,res)=>{
  const cl=await club(c,id,a.free_agent_sport);const {rows:[n]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[cl.id]);if(n.n>=40)return fail('Kadro dolu');
  const {rows:[contract]}=await c.query("INSERT INTO dynasty.athlete_contracts(athlete_id,club_id,wage_per_min) VALUES($1,$2,$3) RETURNING id",[aid,cl.id,Math.ceil(a.rating/5)*5]);
  await cashMove(c,id,'free_agent_signing',-BigInt(a.value)/5n,'free-agent:'+contract.id);
- await c.query('UPDATE dynasty.athletes SET club_id=$2,free_agent_sport=NULL WHERE id=$1',[aid,cl.id]);await rates(c,id);return {ok:true};
+ await c.query('UPDATE dynasty.athletes SET club_id=$2,free_agent_sport=NULL WHERE id=$1',[aid,cl.id]);await rates(c,id);
+ await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'transfer',$2,$3,$4) ON CONFLICT DO NOTHING",['free-agent:'+contract.id,a.free_agent_sport,a.name+' yeni kulübünde',cl.name+' ile 90 günlük serbest oyuncu sözleşmesi · İmza bedeli '+(Number(BigInt(a.value)/5n)/100).toFixed(2)+' oyun ₺']);return {ok:true};
  }));
 });
 const TIERS=[{tier:1,xp:20,sku:'season_badge',name:'Sezon rozeti'},{tier:2,xp:50,sku:'season_silver',name:'Gümüş sezon unvanı'},{tier:3,xp:100,sku:'season_gold',name:'Altın sezon unvanı'},{tier:4,xp:150,sku:'season_platinum',name:'Platin sezon unvanı'},{tier:5,xp:220,sku:'season_champion',name:'Şampiyon sezon unvanı'}];
