@@ -1,0 +1,3 @@
+# Phase 1: club and friendly matches
+
+Club opens at overview with real roster metrics, roster value, injury and recent friendly results. Separate tabs for tactics, league/cup, friendly, facilities, staff, management. AI friendly can choose an existing AI club of the same sport, or the academy opponent. Server stores the existing league engine's event scores and football physical frames. New completed friendlies can be replayed using the same 3D replay component. Historical score-only friendlies are explicitly not reconstructed. Match creation retains four-hour cooldown and updates form/morale, adds game news, no league points. No human invitations or scheduled friendlies yet. Portrait and pitch redesign not included. Production deployment requires tests.

@@ -2,7 +2,7 @@ import {MatchReplay} from './scene-screen';
 import React,{useState} from 'react';
 import {ImageBackground,Pressable,Text,View,StyleSheet} from 'react-native';
 import {PORTFOLIO,ART} from './visuals';
-type Event={phase:string;home:number;away:number;text:string};
+type Event={phase:string;home:number;away:number;text:string;frames?:number[][]};
 type Match={id:string;home_name:string;away_name:string;scheduled_at:string;status:'scheduled'|'live'|'finished';home_score:number|null;away_score:number|null;events:Event[]};
 function eventKind(e:Event){const t=e.text.toLocaleLowerCase('tr-TR');return /^gol!|golü buldu/.test(t)?'goal':/devre arası|maç bitti|sonuç/.test(t+' '+e.phase.toLowerCase())?'end':/korner|köşe vuruşu/.test(t)?'corner':/faul/.test(t)?'foul':/kurtar|kaleci|şut|hızlı hücum/.test(t)?'shot':'play'}
 const marks={goal:'⚽',end:'◉',corner:'⚑',foul:'▰',shot:'◎',play:'·'};

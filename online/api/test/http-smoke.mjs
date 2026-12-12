@@ -31,7 +31,13 @@ const a1=fc.athletes[0];await call('/sports/football/train',{athleteId:a1.id},se
 const afterTrain=await call('/sports/football',undefined,seller);assert.ok(afterTrain.athletes.find(x=>x.id===a1.id).rating>a1.rating);
 await call('/sports/football/hire',{role:'coach'},seller);await call('/sports/football/hire',{role:'coach'},seller,409);
 await call('/sports/football/upgrade',{facilityId:fc.facilities[0].id},seller);await call('/sports/football/upgrade',{facilityId:fc.facilities[0].id},seller,409);
-await call('/sports/football/practice',{},seller);await call('/sports/football/practice',{},seller,409);
+await call('/sports/football/practice',{opponentId:randomUUID()},seller,404);
+const practice=await call('/sports/football/practice',{},seller);
+assert.ok(practice.events.length>10);assert.ok(practice.events.some(e=>e.frames?.length>1));
+assert.equal(practice.events.at(-1).home,practice.own_score);assert.equal(practice.events.at(-1).away,practice.opponent_score);
+const practiceHistory=(await call('/sports/football',undefined,seller)).matches.find(m=>m.id===practice.id);assert.deepEqual(practiceHistory.events,practice.events);
+assert.ok((await call('/news',undefined,seller)).news.some(n=>n.event_key==='practice:'+practice.id));
+await call('/sports/football/practice',{},seller,409);
 for(const [sport,n] of [['basketball',5],['esports',5],['boxing',1]]){await call('/sports/'+sport+'/found',{name:sport+' '+suffix},seller,201);assert.equal((await call('/sports/'+sport,undefined,seller)).athletes.length,n)}
 await call('/sports/football/found',{name:'Buyer FC '+suffix},buyer,201);
 await call('/sports/football/train',{athleteId:a1.id},buyer,404);
