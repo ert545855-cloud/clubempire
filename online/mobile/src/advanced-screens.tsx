@@ -1,3 +1,4 @@
+import {isEdgeApi} from './api-config';
 import {CupScreen,divisions} from './expansion-screens';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
@@ -57,6 +58,7 @@ type Notification={id:string;kind:string;body:string;created_at:string;read_at:s
 export function NotificationsScreen(props:Props){const {data,error,busy,act}=useData<{notifications:Notification[]}>('/notifications',props,10000);return <><Title>Bildirim merkezi</Title><Status error={error} busy={busy}/><Button quiet disabled={busy} title="Tümünü okundu işaretle" onPress={()=>void act('/notifications/read',{})}/>{data?.notifications.length===0&&<Note>Bildirim yok.</Note>}{data?.notifications.map(n=><Card key={n.id}><Label>{n.read_at?'OKUNDU':'YENİ'}</Label><Title>{n.body}</Title><Note>{date(n.created_at)}</Note></Card>)}</>}
 export function useRealtime(api:string,token:string|null){const [online,setOnline]=useState<number|null>(null),[unread,setUnread]=useState(0),[communityRevision,setCommunityRevision]=useState(0);const seen=useRef(new Set<string>());
  useEffect(()=>{setOnline(null);setUnread(0);seen.current.clear();if(!api||!token)return;let stopped=false,socket:WebSocket|null=null,timer:ReturnType<typeof setTimeout>|undefined;
+ if(isEdgeApi(api)){const poll=async()=>{try{const res=await fetch(api+'/api/v1/notifications',{headers:{Authorization:'Bearer '+token}});if(res.ok&&!stopped){const data=await res.json();setUnread((data.notifications??[]).filter((x:any)=>!x.read_at).length);setCommunityRevision(n=>n+1)}}catch{} };void poll();const interval=setInterval(()=>void poll(),20000);return()=>{stopped=true;clearInterval(interval)}}
  const connect=()=>{if(stopped)return;socket=new WebSocket(api.replace(/^http/,'ws')+'/realtime');socket.onopen=()=>socket?.send(JSON.stringify({type:'auth',token}));socket.onmessage=e=>{try{const m=JSON.parse(String(e.data));if(m.type==='presence')setOnline(m.online);if(m.type==='community'||m.type==='ready')setCommunityRevision(n=>n+1);if(m.type==='notifications'){let added=0;for(const n of m.items){if(!seen.current.has(String(n.id))){seen.current.add(String(n.id));if(!n.read_at)added++}}setUnread(n=>n+added)}}catch{}};socket.onerror=()=>socket?.close();socket.onclose=()=>{setOnline(null);if(!stopped)timer=setTimeout(connect,5000)}};
  connect();return()=>{stopped=true;if(timer)clearTimeout(timer);socket?.close()}},[api,token]);
  return {online,unread,communityRevision,clear:()=>setUnread(0)};
