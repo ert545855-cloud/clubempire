@@ -1,3 +1,4 @@
+import {mediaBonus} from './offline-community.js';
 import { phasePlay } from './tactics.js';
 import { tacticalShot } from './physics.js';
 import {
@@ -572,7 +573,7 @@ export function sponsor(s) {
   if (s.sponsor) throw Error('Aktif sponsor mevcut.');
   s.sponsor = {
     name: 'Apex Sports',
-    weekly: r(0.15 + s.reputation * 0.009 + s.staff.marketing * 0.002),
+    weekly: r((0.15 + s.reputation * 0.009 + s.staff.marketing * 0.002)*(1+mediaBonus(s))),
     left: SEASON_WEEKS,
   };
   news(s, 'Yeni sponsorluk imzalandı.');

@@ -32,7 +32,13 @@ if shutil.which('convert') and shutil.which('identify'):
     for p in res.glob('mipmap-anydpi-v26/ic_launcher*.xml'):
         p.unlink()
 PY
+python3 - <<'PY'
+from pathlib import Path
+p=Path('android/app/build.gradle')
+s=p.read_text().replace('versionCode 1','versionCode 52').replace('versionName "1.0"','versionName "0.5.2"')
+p.write_text(s)
+PY
 cd android
 chmod +x gradlew
 ./gradlew --no-daemon assembleDebug
-cp app/build/outputs/apk/debug/app-debug.apk ../ClubEmpire-alpha.apk
+cp app/build/outputs/apk/debug/app-debug.apk ../SPORTS-DYNASTY-OFFLINE.apk

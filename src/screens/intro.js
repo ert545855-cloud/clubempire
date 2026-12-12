@@ -68,7 +68,7 @@ export function mainMenu() {
     '<div class="main-menu">' +
     '<div class="menu-bg" aria-hidden="true"></div>' +
     '<div class="menu-col">' +
-    '<div class="menu-brand"><img src="./assets/crest.svg" alt=""><h1>Club <span>Empire</span></h1></div>' +
+    '<div class="menu-brand"><img src="./assets/crest.svg" alt=""><h1>Sports <span>Dynasty</span></h1></div>' +
     '<nav class="menu-items" aria-label="Ana menü">' +
     (s ? '<button type="button" data-menu="continue" class="primary">Devam et</button>' : '') +
     '<button type="button" data-menu="new"' +
@@ -79,7 +79,7 @@ export function mainMenu() {
     '>Kariyer yükle</button>' +
     '<button type="button" data-menu="settings">Ayarlar</button>' +
     '</nav>' +
-    '<div class="menu-studios"><img src="./assets/swipeverse.jpg" alt="Swipeverse"><img src="./assets/odd-sparrow.jpg" alt="Odd Sparrow Studios"><small>Alfa 0.11</small></div>' +
+    '<div class="menu-studios"><img src="./assets/swipeverse.jpg" alt="Swipeverse"><img src="./assets/odd-sparrow.jpg" alt="Odd Sparrow Studios"><small>Çevrimdışı 0.5.2</small></div>' +
     '</div>' +
     '<div class="menu-side">' +
     (loading
@@ -101,7 +101,7 @@ export function mainMenu() {
         '<label class="btn ghost import">Kayıt dosyası yükle<input id="import-save" type="file" accept="application/json,.json"></label></div>'
       : s
         ? continueCard(s)
-        : '<div class="menu-panel"><h2>Kulübünü kur</h2><p>Başkan ve teknik direktör olarak bir kulübü yönet: kadro, taktik, transfer dönemleri, kiralıklar, maç günü ve kulübün tüm işletmesi.</p></div>') +
+        : '<div class="menu-panel"><h2>Kulübünü kur</h2><p>Sunucu adresi veya hesap gerekmez. Cihazında kayıtlı kariyerinde kadro, taktik, transfer dönemleri, kiralıklar, maç günü ve kulübün tüm işletmesi.</p></div>') +
     '</div></div>'
   );
 }

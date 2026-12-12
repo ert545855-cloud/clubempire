@@ -7,7 +7,7 @@ export function home() {
   const s = app.s;
   return (
     decisionCard() +
-    hero('stadium', 'İmparatorluğun senin kararlarınla büyür.', 'BAŞKANLIK OFİSİ') +
+    '<div class="hero"><img src="./assets/dynasty/office.jpg" alt=""><div><small>SPORTS DYNASTY · OFFLINE</small><h2>İmparatorluğun senin kararlarınla büyür.</h2></div></div>'+btn('nav','Dynasty Connect · Haberler ve görevler','community','gold') +
     metrics(
       metric('Kulüp değeri', money(E.value(s)), 'Tahmini varlık değeri'),
       metric('Toplam borç', money(s.debt), 'Banka yükümlülüğü'),

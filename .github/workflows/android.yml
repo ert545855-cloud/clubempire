@@ -1,12 +1,12 @@
-name: Club Empire APK
+name: SPORTS DYNASTY Offline APK
 on:
   push:
-    branches: [main]
+    branches: ['sports-dynasty/offline-edition']
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: club-empire-android
+  group: dynasty-offline-android
   cancel-in-progress: true
 jobs:
   apk:
@@ -38,16 +38,16 @@ jobs:
       - run: bash scripts/android.sh
       - name: Verify debug APK
         run: |
-          test -s ClubEmpire-alpha.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose ClubEmpire-alpha.apk
+          test -s SPORTS-DYNASTY-OFFLINE.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose SPORTS-DYNASTY-OFFLINE.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ClubEmpire-APK
-          path: ClubEmpire-alpha.apk
+          name: SPORTS-DYNASTY-OFFLINE-APK
+          path: SPORTS-DYNASTY-OFFLINE.apk
           if-no-files-found: error
       - name: Publish test build to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="alpha-android-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" ClubEmpire-alpha.apk --target "$GITHUB_SHA" --title "Club Empire Android Alpha ${GITHUB_RUN_NUMBER}" --notes "Debug-signed Android test build. Not a Google Play release." --prerelease
+          tag="dynasty-offline-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" SPORTS-DYNASTY-OFFLINE.apk --target "$GITHUB_SHA" --title "SPORTS DYNASTY Offline 0.5.2 (${GITHUB_RUN_NUMBER})" --notes "Offline career APK. No server URL or account required. Real multiplayer is not available in this edition. Debug-signed test build." --prerelease

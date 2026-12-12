@@ -29,6 +29,8 @@ import { splash, mainMenu } from './screens/intro.js';
 import { staff } from './screens/staff.js';
 import { footballTransfers, readBid, readTerms, readRenewal, readLoan } from './screens/market.js';
 import { mountScene } from './scene.js';
+import {offlineCommunity} from './screens/offline-community.js';
+import {publishLocal,claimLocal,buyLocal} from './offline-community.js';
 
 const root = document.querySelector('#app');
 const SCREENS = {
@@ -51,6 +53,7 @@ const SCREENS = {
   business: businessScreen,
   personal: personalScreen,
   settings,
+  community: offlineCommunity,
 };
 const NAV = [
   [
@@ -80,6 +83,7 @@ const NAV = [
     'Başkanlık',
     [
       ['board', '♜', 'Yönetim'],
+      ['community', '◉', 'Medya ve görevler'],
       ['business', '▥', 'Yatırımlar'],
       ['personal', '♟', 'Başkan'],
       ['settings', '⚙', 'Ayarlar'],
@@ -102,7 +106,7 @@ function start() {
     img('stadium') +
     '<form id="new">' +
     img('crest', 'Club Empire') +
-    '<h1>Club <span>Empire</span></h1><p>Bir kulübün başkanı ve teknik direktörü ol. Her karar bir miras bırakır.</p>' +
+    '<h1>Sports <span>Dynasty</span></h1><p>Bir kulübün başkanı ve teknik direktörü ol. Her karar bir miras bırakır.</p>' +
     '<label>Başkan adı<input name="president" maxlength="40" value="Başkan" required></label>' +
     '<label>Kulüp adı<input name="club" maxlength="40" value="İstanbul United" required></label>' +
     '<label>Senaryo<select name="mode"><option value="career">Başkanlık kariyeri · 85 Mn €</option><option value="found">Sıfırdan kulüp · 30 Mn €</option><option value="crisis">Krizde kulüp · 12 Mn € kasa, 75 Mn € borç</option></select></label>' +
@@ -415,6 +419,11 @@ root.addEventListener('click', async (e) => {
     s = app.s;
   try {
     switch (a) {
+      case 'localPost':
+        publishLocal(s,document.querySelector('#local-post-body').value,document.querySelector('#local-post-type').value,[document.querySelector('#local-option-a').value,document.querySelector('#local-option-b').value]);
+        app.message='Yerel medya gönderisi yayımlandı.';break;
+      case 'localClaim': claimLocal(s,id);app.message='Ödül alındı.';break;
+      case 'localBuy': buyLocal(s,id);app.message='Kozmetik satın alındı.';break;
       case 'nav':
         if (id === 'mainmenu') return menuAction('menu');
         return go(id);
@@ -826,7 +835,5 @@ try {
   sessionStorage.setItem('clubempire-intro', '1');
 } catch {}
 app.screen = 'menu';
-if (introShown) render();
-else splash(root, render);
-if ('serviceWorker' in navigator && location.protocol !== 'file:')
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+render();
+// Native APK includes every game asset; no service worker or network required.

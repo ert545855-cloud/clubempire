@@ -1998,3 +1998,5 @@ table.mini tr.zone-down td:first-child {
 .line.staff-cand small {
   display: block;
 }
+
+.main-menu .menu-bg{background-image:linear-gradient(90deg,rgba(5,12,22,.92),rgba(5,12,22,.22)),url('./assets/dynasty/football.jpg');background-size:cover;background-position:center}#local-post-body{width:100%;min-height:76px;background:#101923;color:#eaf0fb;border:1px solid #45516a;border-radius:8px;padding:10px} #local-post-type,#local-option-a,#local-option-b{max-width:100%;margin:4px 0}
