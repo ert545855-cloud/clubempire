@@ -124,6 +124,10 @@ assert.ok((await call('/news',undefined,buyer)).news.some(n=>n.kind==='transfer'
 await call('/rewards/club/claim',{},seller);
 await call('/rewards/club/claim',{},seller,409);
 await call('/rewards/holding/claim',{},seller);
+await call('/rewards/train/claim',{},seller);await call('/rewards/practice/claim',{},seller);await call('/rewards/post/claim',{},seller);
+await call('/shop/season_pass/buy',{},seller);
+const pass=await call('/season-pass',undefined,seller);assert.equal(pass.active,true);assert.ok(pass.xp>=125);await call('/season-pass/1/claim',{},seller);await call('/season-pass/1/claim',{},seller,409);
+assert.ok((await call('/season-pass',undefined,seller)).tiers[0].claimed);
 await call('/shop/gold_frame/buy',{},seller);
 assert.ok((await call('/shop',undefined,seller)).owned.some(x=>x.sku==='gold_frame'));
 await call('/admin/overview',undefined,buyer,403);
@@ -136,6 +140,8 @@ assert.equal((await fetch(host+'/media/'+media.id+'/file',{headers:{Authorizatio
 assert.equal((await fetch(host+'/media/'+media.id+'/file',{headers:{Authorization:'Bearer '+seller}})).status,200);
 await call('/media/moderation',undefined,buyer,403);
 assert.equal((await call('/voice/status',undefined,buyer)).enabled,false);
+assert.ok(Array.isArray((await call('/free-agents',undefined,buyer)).athletes));
+await call('/news-moderation',undefined,buyer,403);
 await call('/voice/general/join',{},buyer,503);
 await call('/voice/moderation',undefined,buyer,403);
 await call('/cups/football/join',{},seller);
