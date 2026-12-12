@@ -1,4 +1,5 @@
-import React from 'react';
+import React,{useState} from 'react';
+import {StadiumModal} from './stadium-modal';
 import {Image,ImageBackground,Pressable,StyleSheet,Text,View,type ImageSourcePropType} from 'react-native';
 const nav=[require('../assets/game/nav-home.png'),require('../assets/game/nav-club.png'),require('../assets/game/nav-transfer.png'),require('../assets/game/nav-league.png'),require('../assets/game/nav-world.png'),require('../assets/game/nav-social.png')];
 export function ArenaNav({index,active}:{index:number;active:boolean}){return <Image source={nav[index]??nav[0]} resizeMode="contain" style={{width:33,height:33,opacity:active?1:.58}}/>}
@@ -6,8 +7,8 @@ const buildings:Record<string,ImageSourcePropType[]>={arena:[require('../assets/
 const stadiumLevels=[require('../assets/game/stadium-1.jpg'),require('../assets/game/stadium-2.jpg'),require('../assets/game/stadium-3.jpg'),require('../assets/game/stadium-4.jpg'),require('../assets/game/stadium-5.jpg'),require('../assets/game/stadium-6.jpg'),require('../assets/game/stadium-7.jpg'),require('../assets/game/stadium-8.jpg'),require('../assets/game/stadium-9.jpg'),require('../assets/game/stadium-10.jpg')];
 const tiers=(level:number)=>Math.max(0,Math.min(2,Math.floor((level-1)/3.34)));
 export function FacilityArtwork({kind,level,target,sport='football'}:{kind:string;level:number;target?:number|null;sport?:string}){
- const stadium=kind==='arena'&&sport==='football';const pics=buildings[kind]??buildings.arena; const preview=target??level;
- return <View style={a.build}><Image source={stadium?stadiumLevels[Math.max(0,Math.min(9,preview-1))]:pics[tiers(preview)]} style={a.buildImage} resizeMode="cover"/><View style={a.buildLabel}><Text style={a.gold}>LVL {level}{target?' › '+target:''}</Text><Text style={a.micro}>{target?'İNŞAAT ÖNİZLEMESİ':stadium?'STADYUM · '+level+'/10':'MEVCUT TESİS'}</Text></View></View>
+ const stadium=kind==='arena'&&sport==='football';const pics=buildings[kind]??buildings.arena; const preview=target??level;const [show3D,setShow3D]=useState(false);
+ return <><View style={a.build}><Image source={stadium?stadiumLevels[Math.max(0,Math.min(9,preview-1))]:pics[tiers(preview)]} style={a.buildImage} resizeMode="cover"/><View style={a.buildLabel}><Text style={a.gold}>LVL {level}{target?' › '+target:''}</Text><Text style={a.micro}>{target?'İNŞAAT ÖNİZLEMESİ':stadium?'STADYUM · '+level+'/10':'MEVCUT TESİS'}</Text></View></View>{stadium&&<><Pressable accessibilityRole="button" onPress={()=>setShow3D(true)} style={{backgroundColor:'#142c40',borderWidth:1,borderColor:'#cfad70',padding:12,borderRadius:10,alignItems:'center'}}><Text style={{color:'#efd08a',fontWeight:'900'}}>3D STADYUMU İNCELE · 360°</Text></Pressable>{show3D&&<StadiumModal visible={show3D} onClose={()=>setShow3D(false)} level={level} target={target}/>}</>}</>
 }
 type Piece={slot:number;position:string;name:string;rating?:number};
 function grouping(pos:string){const p=pos.toUpperCase();if(p==='GK')return 4;if(/^(CB|LB|RB|LWB|RWB|DF|DC|DL|DR)$/.test(p))return 3;if(/^(DM|CM|AM|LM|RM|MF|MC|DMC|AMC)$/.test(p))return 2;return 1}
