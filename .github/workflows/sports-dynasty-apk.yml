@@ -49,13 +49,13 @@ jobs:
           mkdir -p dist-apk
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
-          cp "$APK" dist-apk/SPORTS-DYNASTY-0.7.0-online.apk
+          cp "$APK" dist-apk/SPORTS-DYNASTY-0.7.1-online.apk
           TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
-          "$TOOLS/apksigner" verify --verbose --print-certs dist-apk/SPORTS-DYNASTY-0.7.0-online.apk
-          "$TOOLS/aapt" dump badging dist-apk/SPORTS-DYNASTY-0.7.0-online.apk > dist-apk/badging.txt
+          "$TOOLS/apksigner" verify --verbose --print-certs dist-apk/SPORTS-DYNASTY-0.7.1-online.apk
+          "$TOOLS/aapt" dump badging dist-apk/SPORTS-DYNASTY-0.7.1-online.apk > dist-apk/badging.txt
           head -15 dist-apk/badging.txt
           cd dist-apk
-          sha256sum SPORTS-DYNASTY-0.7.0-online.apk > SHA256SUMS.txt
+          sha256sum SPORTS-DYNASTY-0.7.1-online.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: SPORTS-DYNASTY-Android-APK
@@ -67,4 +67,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "dynasty-online-${GITHUB_RUN_NUMBER}" SPORTS-DYNASTY-0.7.0-online.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "SPORTS DYNASTY Online 0.7.0 (${GITHUB_RUN_NUMBER})" --notes "Supabase API preconfigured. Android preview signed with test key. Not a production Play Store release." --prerelease
+          gh release create "dynasty-online-${GITHUB_RUN_NUMBER}" SPORTS-DYNASTY-0.7.1-online.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "SPORTS DYNASTY Online 0.7.1 (${GITHUB_RUN_NUMBER})" --notes "Supabase API preconfigured. Android preview signed with test key. Not a production Play Store release." --prerelease
