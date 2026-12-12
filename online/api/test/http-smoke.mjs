@@ -162,6 +162,14 @@ if(new Date(currentLeague.season.ends_at).getTime()-Date.now()>3*86400000+60000)
  assert.equal(league.standings.length,2);
  assert.equal(league.fixtures.length,1);
  assert.equal(league.fixtures[0].status,'scheduled');
+ const fixture=league.fixtures[0],info=await call('/matches/'+fixture.id+'/scout',undefined,seller);
+ assert.equal(info.report,null);assert.equal(info.cost,50);
+ const publicClub=await call('/clubs/'+info.opponentId+'/public',undefined,seller);
+ assert.equal(publicClub.club.tactic,undefined);assert.equal(publicClub.athletes.length>0,true);
+ await call('/matches/'+fixture.id+'/scout',undefined,second.token,404);
+ assert.ok((await call('/rankings',undefined,seller)).clubs.some(c=>c.id===publicClub.club.id));
+ assert.ok((await call('/clubs/directory?sport=football',undefined,seller)).clubs.some(c=>c.id===publicClub.club.id));
+ 
  // Isolated CI database only: advance scheduled game and scout deadlines without sleeping.
  if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
   const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
