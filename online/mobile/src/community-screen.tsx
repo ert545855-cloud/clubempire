@@ -5,7 +5,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ART,ArtHero,PORTFOLIO} from './visuals';
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
-type Props={token:string;request:Request;revision:number;online:number|null;onFriends:()=>void};
+type Props={token:string;request:Request;revision:number;online:number|null;connected?:boolean;onFriends:()=>void};
 type Entry={season_title?:string|null;premium?:boolean;gold_frame?:boolean;media_mime?:string|null;post_type?:string;verified?:boolean;has_poll?:boolean;id:string;author_id:string;username:string;company_name:string;logo:string;level:number;body:string;created_at:string;own:boolean;following?:boolean;liked?:boolean;reposted?:boolean;likes?:number;reposts?:number;replies?:number};
 type Profile={season_title?:string|null;premium?:boolean;gold_frame?:boolean;verified?:boolean;user_id:string;username:string;company_name:string;logo:string;country:string;level:number;own:boolean;following:boolean;followers:number;following_count:number};
 type Room={code:string;name:string;description:string};
@@ -87,7 +87,7 @@ export function CommunityScreen(props:Props){
  const [tab,setTab]=useState('feed'),[room,setRoom]=useState<Room|null>(null),[post,setPost]=useState<Entry|null>(null),[profile,setProfile]=useState<string|null>(null);
  const select=(v:string)=>{setTab(v);setRoom(null);setPost(null);setProfile(null)};
  const openPost=(e:Entry)=>{setProfile(null);setPost(e);setRoom(null);setTab('feed')};
- return <><ArtHero source={ART.office} kicker="DYNASTY CONNECT" title="Spor dünyasının sesi" subtitle="Şirketler · Taraftar sohbeti · Küresel gündem"/><View style={s.between}><View style={s.online}><View style={[s.dot,{backgroundColor:props.online===null?muted:green}]}/><Text style={s.note}>{props.online===null?'Canlı bağlantı bekleniyor':props.online+' çevrimiçi bağlantı'}</Text></View><Mini label="Arkadaşlar / DM" onPress={props.onFriends}/></View><Tabs items={[{key:'feed',label:'Akış'},{key:'rooms',label:'Sohbet odaları'},{key:'news',label:'Haberler'},{key:'editorial',label:'Basın'},{key:'media',label:'Medya'}]} value={tab} set={select}/>
+ return <><ArtHero source={ART.office} kicker="DYNASTY CONNECT" title="Spor dünyasının sesi" subtitle="Şirketler · Taraftar sohbeti · Küresel gündem"/><View style={s.between}><View style={s.online}><View style={[s.dot,{backgroundColor:props.connected||props.online!==null?green:muted}]}/><Text style={s.note}>{props.online===null?(props.connected?'Canlı bağlantı aktif':'Bağlantı yeniden kuruluyor'):props.online+' çevrimiçi bağlantı'}</Text></View><Mini label="Arkadaşlar / DM" onPress={props.onFriends}/></View><Tabs items={[{key:'feed',label:'Akış'},{key:'rooms',label:'Sohbet odaları'},{key:'news',label:'Haberler'},{key:'editorial',label:'Basın'},{key:'media',label:'Medya'}]} value={tab} set={select}/>
  {profile?<PublicProfile key={profile} {...props} id={profile} onBack={()=>setProfile(null)} onPost={openPost} onProfile={setProfile}/>:post?<Thread key={post.id} {...props} post={post} onBack={()=>setPost(null)} onProfile={setProfile}/>:tab==='news'?<NewsScreen {...props}/>:tab==='editorial'?<EditorialScreen {...props}/>:tab==='media'?<MediaScreen {...props}/>:tab==='rooms'?(room?<RoomChat key={room.code} {...props} room={room} onBack={()=>setRoom(null)} onProfile={setProfile}/>:<Rooms {...props} onRoom={setRoom}/>):<Feed {...props} onProfile={setProfile} onPost={openPost}/>}
  </>;
 }

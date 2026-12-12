@@ -4,7 +4,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ART,ArtHero,PORTFOLIO} from './visuals';
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
-type Props={token:string;request:Request;onChanged:()=>Promise<void>};
+type Props={token:string;request:Request;onChanged:()=>Promise<void>;revision?:number};
 const gold='#d9b36a',muted='#9aaac0',white='#f2f6ff';
 const money=(x:string|number|bigint)=>new Intl.NumberFormat('tr-TR',{maximumFractionDigits:2}).format(Number(x)/100)+' ₺';
 const date=(x:string)=>new Date(x).toLocaleString('tr-TR');
@@ -21,6 +21,7 @@ function useData<T>(path:string,props:Props,period=0){
  const [data,setData]=useState<T|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);const lock=useRef(false);
  const reload=useCallback(async()=>{const v=await request<T>(path,token);setData(v);setError('')},[path,request,token]);
  useEffect(()=>{let active=true;setData(null);const poll=async()=>{try{const v=await request<T>(path,token);if(active){setData(v);setError('')}}catch(e){if(active)setError(e instanceof Error?e.message:'Bağlantı hatası')}};void poll();const timer=period?setInterval(()=>void poll(),period):null;return()=>{active=false;if(timer)clearInterval(timer)}},[path,request,token,period]);
+ useEffect(()=>{if(props.revision!==undefined)void reload().catch(()=>{})},[props.revision,reload]);
  const act=async(url:string,body:object)=>{if(lock.current)return;lock.current=true;setBusy(true);try{await request(url,token,body);await reload();await onChanged()}catch(e){setError(e instanceof Error?e.message:'İşlem başarısız')}finally{lock.current=false;setBusy(false)}};
  return {data,error,busy,reload,act};
 }
@@ -56,11 +57,23 @@ function ChatScreen(props:Props&{person:Person;back:()=>void}){const path='/soci
 export function SocialScreen(props:Props){const {data,error,busy,act}=useData<{people:Person[]}>('/social/people',props,15000);const [person,setPerson]=useState<Person|null>(null),[query,setQuery]=useState('');return <><ArtHero source={ART.office} kicker="GLOBAL NETWORK" title="Sosyal merkez" subtitle="Şirketler, arkadaşlar ve özel mesajlar"/>{person?<ChatScreen {...props} person={person} back={()=>setPerson(null)}/>:<><Field value={query} set={setQuery} placeholder="Kullanıcı veya şirket ara"/><Status error={error} busy={busy}/>{data?.people.filter(p=>(p.username+' '+p.company_name).toLowerCase().includes(query.toLowerCase())).map(p=><Card key={p.user_id}><Title>{p.company_name}</Title><Note>@{p.username} · {p.country} · LVL {p.level}</Note>{p.friendship==='accepted'?<Button disabled={busy} title="Mesaj gönder" onPress={()=>setPerson(p)}/>:p.friendship==='pending'&&p.direction==='incoming'?<><Button disabled={busy} title="Arkadaşlığı kabul et" onPress={()=>void act('/social/'+p.user_id+'/friend/respond',{accept:true})}/><Button quiet disabled={busy} title="Reddet" onPress={()=>void act('/social/'+p.user_id+'/friend/respond',{accept:false})}/></>:p.friendship==='pending'?<Note>İstek gönderildi</Note>:p.friendship==='declined'?<Note>İstek reddedildi</Note>:<Button disabled={busy} title="Arkadaş ekle" onPress={()=>void act('/social/'+p.user_id+'/friend',{})}/>}<Button quiet disabled={busy} title="Engelle" onPress={()=>confirm('Kullanıcıyı engelle','Arkadaşlık ve mesaj erişimi kapanacak.',()=>void act('/social/'+p.user_id+'/block',{}))}/></Card>)}</>}</>}
 type Notification={id:string;kind:string;body:string;created_at:string;read_at:string|null};
 export function NotificationsScreen(props:Props){const {data,error,busy,act}=useData<{notifications:Notification[]}>('/notifications',props,10000);return <><Title>Bildirim merkezi</Title><Status error={error} busy={busy}/><Button quiet disabled={busy} title="Tümünü okundu işaretle" onPress={()=>void act('/notifications/read',{})}/>{data?.notifications.length===0&&<Note>Bildirim yok.</Note>}{data?.notifications.map(n=><Card key={n.id}><Label>{n.read_at?'OKUNDU':'YENİ'}</Label><Title>{n.body}</Title><Note>{date(n.created_at)}</Note></Card>)}</>}
-export function useRealtime(api:string,token:string|null){const [online,setOnline]=useState<number|null>(null),[unread,setUnread]=useState(0),[communityRevision,setCommunityRevision]=useState(0);const seen=useRef(new Set<string>());
- useEffect(()=>{setOnline(null);setUnread(0);seen.current.clear();if(!api||!token)return;let stopped=false,socket:WebSocket|null=null,timer:ReturnType<typeof setTimeout>|undefined;
- if(isEdgeApi(api)){const poll=async()=>{try{const res=await fetch(api+'/api/v1/notifications',{headers:{Authorization:'Bearer '+token}});if(res.ok&&!stopped){const data=await res.json();setUnread((data.notifications??[]).filter((x:any)=>!x.read_at).length);setCommunityRevision(n=>n+1)}}catch{} };void poll();const interval=setInterval(()=>void poll(),20000);return()=>{stopped=true;clearInterval(interval)}}
- const connect=()=>{if(stopped)return;socket=new WebSocket(api.replace(/^http/,'ws')+'/realtime');socket.onopen=()=>socket?.send(JSON.stringify({type:'auth',token}));socket.onmessage=e=>{try{const m=JSON.parse(String(e.data));if(m.type==='presence')setOnline(m.online);if(m.type==='community'||m.type==='ready')setCommunityRevision(n=>n+1);if(m.type==='notifications'){let added=0;for(const n of m.items){if(!seen.current.has(String(n.id))){seen.current.add(String(n.id));if(!n.read_at)added++}}setUnread(n=>n+added)}}catch{}};socket.onerror=()=>socket?.close();socket.onclose=()=>{setOnline(null);if(!stopped)timer=setTimeout(connect,5000)}};
- connect();return()=>{stopped=true;if(timer)clearTimeout(timer);socket?.close()}},[api,token]);
- return {online,unread,communityRevision,clear:()=>setUnread(0)};
+export function useRealtime(api:string,token:string|null){
+ const [online,setOnline]=useState<number|null>(null),[connected,setConnected]=useState(false),[unread,setUnread]=useState(0),[communityRevision,setCommunityRevision]=useState(0);
+ useEffect(()=>{setOnline(null);setConnected(false);setUnread(0);if(!api||!token)return;
+ let stopped=false,socket:WebSocket|null=null,timer:ReturnType<typeof setTimeout>|undefined,heartbeat:ReturnType<typeof setInterval>|undefined,delay=1000;
+ const edge=isEdgeApi(api),url=edge?api.replace(/^https/,'wss').replace(/\/dynasty-api$/,'/dynasty-realtime'):api.replace(/^http/,'ws')+'/realtime';
+ const connect=()=>{if(stopped)return;socket=new WebSocket(url);
+ socket.onopen=()=>socket?.send(JSON.stringify({type:'auth',token}));
+ socket.onmessage=e=>{try{const m=JSON.parse(String(e.data));if(m.type==='ready'){setConnected(true);delay=1000;setCommunityRevision(n=>n+1)}
+ if(m.type==='presence')setOnline(m.online);
+ if(m.type==='community'||m.type==='dm')setCommunityRevision(n=>n+1);
+ if(m.type==='notifications'){setUnread((m.items??[]).filter((n:any)=>!n.read_at).length);setCommunityRevision(n=>n+1)}
+ }catch{}};
+ socket.onerror=()=>socket?.close();
+ socket.onclose=()=>{setConnected(false);setOnline(null);if(!stopped){timer=setTimeout(connect,delay);delay=Math.min(15000,delay*2)}};
+ };
+ connect();heartbeat=setInterval(()=>{if(socket?.readyState===WebSocket.OPEN)socket.send(edge?'ping':JSON.stringify({type:'ping'}))},20000);
+ return()=>{stopped=true;if(timer)clearTimeout(timer);if(heartbeat)clearInterval(heartbeat);socket?.close()}
+ },[api,token]);return {online,connected,unread,communityRevision,clear:()=>setUnread(0)};
 }
 const s=StyleSheet.create({card:{backgroundColor:'#101a29',borderWidth:1,borderColor:'#28364a',borderRadius:12,padding:14,gap:9},label:{color:gold,fontSize:11,fontWeight:'800',letterSpacing:1.2},title:{color:white,fontWeight:'800',fontSize:17},note:{color:muted,fontSize:12,lineHeight:18},gold:{color:gold,fontWeight:'800',fontSize:13},button:{backgroundColor:gold,borderRadius:8,padding:12,alignItems:'center'},quiet:{backgroundColor:'#172335',borderWidth:1,borderColor:'#6c5637'},buttonText:{color:'#0a101a',fontSize:13,fontWeight:'800'},input:{padding:12,backgroundColor:'#0a121e',borderWidth:1,borderColor:'#28364a',borderRadius:8,color:white,fontSize:14},tabs:{flexDirection:'row',flexWrap:'wrap',gap:5},tab:{flex:1,minWidth:52,alignItems:'center',padding:9,backgroundColor:'#101a29',borderRadius:6},active:{borderBottomWidth:2,borderColor:gold,backgroundColor:'#29333f'},table:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},team:{flex:1,color:white,fontSize:13,fontWeight:'700'},score:{color:gold,fontWeight:'900',fontSize:29,textAlign:'center'},error:{color:'#ff8b8b',fontSize:13},track:{height:6,backgroundColor:'#28364a',borderRadius:3},fill:{height:6,backgroundColor:gold,borderRadius:3},message:{color:white,fontSize:15,lineHeight:21}});
