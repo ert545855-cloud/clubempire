@@ -180,3 +180,20 @@ if(new Date(currentLeague.season.ends_at).getTime()-Date.now()>3*86400000+60000)
  }
 }
 console.log('Advanced smoke passed: management, sponsors, scouting, holding, negotiated transfer, friendship, chat, reports, blocks and notifications');
+
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+ const a=(await call('/sports/basketball',undefined,seller)).athletes[0];
+ await call('/sports/basketball/list',{athleteId:a.id,price:a.value},seller,201);
+ await db.query("UPDATE dynasty.athlete_contracts SET expires_at=clock_timestamp()-interval '1 second' WHERE athlete_id=$1 AND ended_at IS NULL",[a.id]);
+ let found=false;for(let i=0;i<20;i++){if((await call('/free-agents?sport=basketball',undefined,buyer)).athletes.some(x=>x.id===a.id)){found=true;break}await new Promise(r=>setTimeout(r,2000))}
+ assert.ok(found,'expired athlete enters free agent market');
+ assert.ok(!(await call('/market?sport=basketball',undefined,buyer)).listings.some(x=>x.athlete_id===a.id));
+ await call('/sports/basketball/found',{name:'Buyer Basket '+suffix},buyer,201);
+ await call('/free-agents/'+a.id+'/sign',{},buyer);
+ assert.ok((await call('/sports/basketball',undefined,buyer)).athletes.some(x=>x.id===a.id));
+ await call('/free-agents/'+a.id+'/sign',{},buyer,409);
+ console.log('Contract expiry and free-agent signing passed');
+ }finally{await db.end()}
+}

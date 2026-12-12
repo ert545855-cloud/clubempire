@@ -72,6 +72,7 @@ router.post('/sports/:sport/train',async(req,res)=>{
  const result=await tx(async c=>{
   const id=await company(c,res.locals.user.id);await settle(c,id);const cl=await club(c,id,sport);await completeUpgrades(c,cl.id);
   const a=await ownedAthlete(c,cl.id,v.athleteId);await athleteNotListed(c,a.id);
+  if(!(await c.query('SELECT 1 FROM dynasty.athlete_contracts WHERE athlete_id=$1 AND ended_at IS NULL AND expires_at>now()',[a.id])).rowCount)return bad('Sözleşme süresi doldu');
   if(a.injured_until&&a.injured_until.getTime()>Date.now())return bad('Sporcu sakat');
   const {rows:[clock]}=await c.query('SELECT clock_timestamp() AS now');
   if(a.last_trained_at&&clock.now.getTime()-a.last_trained_at.getTime()<4*3600000)return bad('Antrenman için 4 saat beklemelisin');
@@ -128,6 +129,7 @@ router.post('/sports/:sport/list',async(req,res)=>{
  const sport=sportParam.parse(req.params.sport),v=z.object({athleteId:uuid,price:z.string().regex(/^[1-9][0-9]{0,11}$/)}).strict().parse(req.body);
  const result=await tx(async c=>{
   const id=await company(c,res.locals.user.id);await settle(c,id);const cl=await club(c,id,sport);const a=await ownedAthlete(c,cl.id,v.athleteId);
+  if(!(await c.query('SELECT 1 FROM dynasty.athlete_contracts WHERE athlete_id=$1 AND ended_at IS NULL AND expires_at>now()',[a.id])).rowCount)return bad('Sözleşme süresi doldu');
   const {rows:[n]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[cl.id]);if(n.n<=1&&sport!=='boxing')return bad('Son sporcunu satışa çıkaramazsın');
   const price=BigInt(v.price),bounds=priceBounds(BigInt(a.value));if(price<bounds.min||price>bounds.max)return bad('Fiyat piyasa değerinin %50–200 aralığında olmalı',400);
   const {rows:[existing]}=await c.query("SELECT id,price FROM dynasty.transfer_listings WHERE athlete_id=$1 AND status='open'",[a.id]);if(existing)return existing;

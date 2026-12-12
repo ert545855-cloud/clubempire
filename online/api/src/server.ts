@@ -14,7 +14,7 @@ import socialRouter from './social.js';
 import communityRouter from './community.js';
 import expansionRouter,{processCups} from './expansion.js';
 import mediaRouter from './media.js';
-import voiceRouter from './voice.js';
+import voiceRouter,{reconcileVoice} from './voice.js';
 import completionRouter,{releaseExpiredContracts} from './completion.js';
 import {attachRealtime} from './realtime.js';
 if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required');
@@ -102,4 +102,5 @@ const server=app.listen(Number(process.env.PORT??8080),'0.0.0.0',()=>console.log
 const realtime=attachRealtime(server);
 let running=false;const tick=async()=>{if(running)return;running=true;try{await releaseExpiredContracts();await processMatches();await processCups()}catch(e){console.error('match worker error',e instanceof Error?e.message:'unknown')}finally{running=false}};
 const timer=setInterval(()=>void tick(),15000);void tick();
-for(const signal of ['SIGTERM','SIGINT'] as const)process.on(signal,()=>{clearInterval(timer);realtime.close();server.close(()=>{void pool.end().then(()=>process.exit(0))})});
+let voiceRunning=false;const voiceTimer=setInterval(()=>{if(voiceRunning)return;voiceRunning=true;void reconcileVoice().catch(e=>console.error('voice reconciliation failed',e instanceof Error?e.name:'unknown')).finally(()=>{voiceRunning=false})},15000);
+for(const signal of ['SIGTERM','SIGINT'] as const)process.on(signal,()=>{clearInterval(timer);clearInterval(voiceTimer);realtime.close();server.close(()=>{void pool.end().then(()=>process.exit(0))})});

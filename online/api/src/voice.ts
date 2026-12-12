@@ -37,4 +37,16 @@ router.post('/voice/moderation/:id',async(req,res)=>{const actor=res.locals.user
  await c.query('UPDATE dynasty.voice_reports SET resolved_at=now() WHERE id=$1',[id]);await c.query('INSERT INTO dynasty.admin_audit(admin_id,action,target,reason) VALUES($1,$2,$3,$4)',[actor,v.ban?'voice_ban':'voice_dismiss',r.reported_id,v.reason]);return r.reported_id});
  let disconnectFailed=false;if(v.ban&&configured()){try{const svc=service();for(const room of await svc.listRooms()){if(!room.name.startsWith('dynasty-'))continue;const participants=await svc.listParticipants(room.name);if(participants.some(p=>p.identity===target))await svc.removeParticipant(room.name,target)}}catch{disconnectFailed=true}}res.json({ok:true,disconnectFailed});
 });
+// Independent reconciliation; does not block economy or match workers when the provider is unavailable.
+export async function reconcileVoice(){
+ if(!configured())return;
+ const svc=service();for(const room of await svc.listRooms()){
+ if(!room.name.startsWith('dynasty-'))continue;
+ const participants=await svc.listParticipants(room.name);const ids=participants.map(p=>p.identity).filter(x=>z.string().uuid().safeParse(x).success);if(!ids.length)continue;
+ const {rows:invalid}=await pool.query("SELECT u.id FROM dynasty.users u WHERE u.id=ANY($1::uuid[]) AND (u.suspended OR EXISTS(SELECT 1 FROM dynasty.voice_bans b WHERE b.user_id=u.id))",[ids]);
+ const {rows:blocks}=await pool.query('SELECT blocker_id,blocked_id FROM dynasty.blocks WHERE blocker_id=ANY($1::uuid[]) AND blocked_id=ANY($1::uuid[])',[ids]);
+ const remove=new Set<string>(invalid.map(x=>x.id));for(const b of blocks)remove.add(b.blocked_id);
+ for(const id of remove)await svc.removeParticipant(room.name,id);
+ }
+}
 export default router;
