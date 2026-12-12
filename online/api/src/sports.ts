@@ -132,7 +132,7 @@ router.get('/market',async(req,res)=>{
 router.post('/sports/:sport/list',async(req,res)=>{
  const sport=sportParam.parse(req.params.sport),v=z.object({athleteId:uuid,price:z.string().regex(/^[1-9][0-9]{0,11}$/)}).strict().parse(req.body);
  const result=await tx(async c=>{
-  const id=await company(c,res.locals.user.id);await settle(c,id);const cl=await club(c,id,sport);const a=await ownedAthlete(c,cl.id,v.athleteId);
+  const id=await company(c,res.locals.user.id);await settle(c,id);const cl=await club(c,id,sport);const a=await ownedAthlete(c,cl.id,v.athleteId);if((await c.query("SELECT 1 FROM dynasty.player_loans WHERE athlete_id=$1 AND status IN ('open','active')",[a.id])).rowCount)return bad('Kiralık oyuncu satılamaz');
   if(!(await c.query('SELECT 1 FROM dynasty.athlete_contracts WHERE athlete_id=$1 AND ended_at IS NULL AND expires_at>now()',[a.id])).rowCount)return bad('Sözleşme süresi doldu');
   const {rows:[n]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[cl.id]);if(n.n<=1&&sport!=='boxing')return bad('Son sporcunu satışa çıkaramazsın');
   const price=BigInt(v.price),bounds=priceBounds(BigInt(a.value));if(price<bounds.min||price>bounds.max)return bad('Fiyat piyasa değerinin %50–200 aralığında olmalı',400);
@@ -152,7 +152,7 @@ export async function executePurchase(c:Client,listing:string,buyer:string,hint:
   if(l.status==='sold'){const {rows:[t]}=await c.query('SELECT * FROM dynasty.transfers WHERE listing_id=$1 AND buyer_club_id=$2',[listing,target.id]);if(t)return t;return bad('Sporcu satıldı')}
   if(l.status!=='open')return bad('İlan kapalı');
   const {rows:[seller]}=await c.query('SELECT u.suspended FROM dynasty.companies co JOIN dynasty.users u ON u.id=co.owner_id WHERE co.id=$1',[hint.seller]);if(seller.suspended)return bad('Satıcı hesabı pasif');
-  const a=await ownedAthlete(c,l.seller_club_id,l.athlete_id);if(!(await c.query('SELECT 1 FROM dynasty.athlete_contracts WHERE athlete_id=$1 AND ended_at IS NULL AND expires_at>now()',[a.id])).rowCount)return bad('Sözleşme süresi dolmuş');
+  const a=await ownedAthlete(c,l.seller_club_id,l.athlete_id);if((await c.query("SELECT 1 FROM dynasty.player_loans WHERE athlete_id=$1 AND status IN ('open','active')",[a.id])).rowCount)return bad('Kiralık oyuncu satılamaz');if(!(await c.query('SELECT 1 FROM dynasty.athlete_contracts WHERE athlete_id=$1 AND ended_at IS NULL AND expires_at>now()',[a.id])).rowCount)return bad('Sözleşme süresi dolmuş');
   const {rows:[sourceCount]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[l.seller_club_id]);if(sourceCount.n<=1&&hint.sport!=='boxing')return bad('Satıcının son sporcusu');
   const {rows:[targetCount]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[target.id]);if(targetCount.n>=40)return bad('Kadro kapasitesi dolu');
   const price=agreedPrice??BigInt(l.price),fee=transferFee(price);

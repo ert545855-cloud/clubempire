@@ -30,6 +30,7 @@ router.post('/career/:sport/lineup',async(req,res)=>{
 router.post('/career/:sport/renew',async(req,res)=>{
  const sport=sportParam.parse(req.params.sport),v=z.object({athleteId:uuid,days:z.union([z.literal(30),z.literal(90),z.literal(180)])}).strict().parse(req.body);
  res.json(await tx(async c=>{const {id,cl}=await ctx(c,res.locals.user.id,sport);const a=await ownedAthlete(c,cl.id,v.athleteId);await athleteNotListed(c,a.id);
+ if((await c.query("SELECT 1 FROM dynasty.player_loans WHERE athlete_id=$1 AND status='active'",[a.id])).rowCount)return fail('Kiralık oyuncunun sözleşmesi yenilenemez');
  const {rows:[old]}=await c.query('SELECT * FROM dynasty.athlete_contracts WHERE athlete_id=$1 AND ended_at IS NULL',[a.id]);if(!old)return fail('Sözleşme bulunamadı',404);
  if(old.expires_at.getTime()<=Date.now())return fail('Sözleşme süresi doldu');
  if(old.expires_at.getTime()-Date.now()>30*86400000)return fail('Yenileme son 30 günde açılır');
