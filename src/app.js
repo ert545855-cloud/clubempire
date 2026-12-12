@@ -105,7 +105,7 @@ function start() {
     '<div class="start">' +
     img('stadium') +
     '<form id="new">' +
-    img('crest', 'Club Empire') +
+    img('crest', 'Sports Dynasty') +
     '<h1>Sports <span>Dynasty</span></h1><p>Bir kulübün başkanı ve teknik direktörü ol. Her karar bir miras bırakır.</p>' +
     '<label>Başkan adı<input name="president" maxlength="40" value="Başkan" required></label>' +
     '<label>Kulüp adı<input name="club" maxlength="40" value="İstanbul United" required></label>' +
@@ -171,9 +171,9 @@ function layout(content) {
   root.innerHTML =
     '<div class="shell"><aside><div class="brand">' +
     img('crest') +
-    '<b>Club<br><span>Empire</span></b></div><nav aria-label="Ana menü">' +
+    '<b>Sports<br><span>Dynasty</span></b></div><nav aria-label="Ana menü">' +
     side +
-    '</nav><small class="version">Alfa 0.9</small></aside>' +
+    '</nav><small class="version">Offline 0.5.3</small></aside>' +
     '<main><header><div class="club-title">' +
     img('crest') +
     '<div><small>Sezon ' +
@@ -204,7 +204,7 @@ function layout(content) {
     '</header>' +
     '<div class="content" id="content">' +
     content +
-    '</div><footer>Club Empire · kurgusal kulüpler ve sporcular · kayıt bu cihazda tutulur</footer></main>' +
+    '</div><footer>SPORTS DYNASTY · kurgusal kulüpler ve sporcular · kayıt bu cihazda tutulur</footer></main>' +
     '<nav class="tabbar-mobile" aria-label="Hızlı menü">' +
     mobile +
     '</nav></div>';
@@ -828,7 +828,6 @@ function menuAction(action, id) {
 }
 
 boot();
-rotateHint();
 let introShown = false;
 try {
   introShown = sessionStorage.getItem('clubempire-intro') === '1';

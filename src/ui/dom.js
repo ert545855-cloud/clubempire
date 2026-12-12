@@ -15,7 +15,8 @@ export const btn = (a, t, id = '', cls = '') =>
   '">' +
   t +
   '</button>';
-export const img = (id, alt = '') => '<img src="./assets/' + id + '.svg" alt="' + esc(alt) + '">';
+const cinematic = {stadium:'football',arena:'basketball',esports:'esports',boxing:'boxing',boardroom:'office',academy:'academy',campus:'academy'};
+export const img = (id, alt = '') => '<img src="./assets/' + (cinematic[id] ? 'dynasty/'+cinematic[id]+'.jpg' : id+'.svg') + '" alt="' + esc(alt) + '" decoding="async">';
 export const card = (t, b, cls = '') =>
   '<section class="card ' + cls + '"><h2>' + t + '</h2>' + b + '</section>';
 export const metric = (t, v, d) =>

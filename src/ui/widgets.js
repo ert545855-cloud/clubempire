@@ -75,12 +75,7 @@ export function cashChart() {
   );
 }
 export function portrait(p) {
-  const s = app.s;
-  let n = 0;
-  for (const c of p.id) n = (n * 31 + c.charCodeAt(0)) >>> 0;
-  return (
-    '<span class="portrait photo-portrait" role="img" aria-label="Kurgusal sporcu portresi" style="--face:' +
-    (n % 5) * 25 +
-    '%"></span>'
-  );
+  let n=0;
+  for(const c of String(p.id))n=(n*31+c.charCodeAt(0))>>>0;
+  return '<img class="portrait photo-portrait" src="./assets/dynasty/athlete-'+n%4+'.jpg" alt="Kurgusal sporcu portresi" loading="lazy" decoding="async">';
 }

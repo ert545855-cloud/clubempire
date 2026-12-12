@@ -79,7 +79,7 @@ export function mainMenu() {
     '>Kariyer yükle</button>' +
     '<button type="button" data-menu="settings">Ayarlar</button>' +
     '</nav>' +
-    '<div class="menu-studios"><img src="./assets/swipeverse.jpg" alt="Swipeverse"><img src="./assets/odd-sparrow.jpg" alt="Odd Sparrow Studios"><small>Çevrimdışı 0.5.2</small></div>' +
+    '<div class="menu-studios"><img src="./assets/swipeverse.jpg" alt="Swipeverse"><img src="./assets/odd-sparrow.jpg" alt="Odd Sparrow Studios"><small>Çevrimdışı 0.5.3</small></div>' +
     '</div>' +
     '<div class="menu-side">' +
     (loading

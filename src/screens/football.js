@@ -13,6 +13,7 @@ import {
   metrics,
 } from '../ui/dom.js';
 import { app } from '../ui/state.js';
+import { portrait } from '../ui/widgets.js';
 
 const FM = E.FM;
 const team = () => app.s.teams.football;
@@ -262,7 +263,7 @@ export function player() {
     '<div class="profile-grid">' +
     card(
       'Genel',
-      '<dl class="facts"><dt>Mevcut yetenek</dt><dd>' +
+      '<div class="dynasty-player-hero">'+portrait(p)+'<div><small>KURGUSAL SPORCU</small><h2>'+esc(p.name)+'</h2><strong>'+p.rating+' OVR</strong></div></div><dl class="facts"><dt>Mevcut yetenek</dt><dd>' +
         stars(p.rating, ref()) +
         ' <small>' +
         p.rating +

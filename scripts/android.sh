@@ -5,7 +5,7 @@ rm -rf dist
 mkdir -p dist
 npm install --no-save --package-lock=false @capacitor/core@8.0.0 @capacitor/cli@8.0.0 @capacitor/android@8.0.0
 npm run build
-cp index.html style.css ui.css manifest.webmanifest sw.js dist/
+cp index.html style.css ui.css dynasty-mobile.css manifest.webmanifest sw.js dist/
 cp -R src assets dist/
 npx --no-install cap add android
 npx --no-install cap sync android
@@ -15,7 +15,7 @@ from pathlib import Path
 m=Path('android/app/src/main/AndroidManifest.xml')
 x=m.read_text()
 if 'screenOrientation' not in x:
-    x=x.replace('<activity','<activity android:screenOrientation="sensorLandscape"',1)
+    x=x.replace('<activity','<activity android:screenOrientation="unspecified"',1)
     m.write_text(x)
 PY
 python3 - <<'PY'
@@ -35,7 +35,7 @@ PY
 python3 - <<'PY'
 from pathlib import Path
 p=Path('android/app/build.gradle')
-s=p.read_text().replace('versionCode 1','versionCode 52').replace('versionName "1.0"','versionName "0.5.2"')
+s=p.read_text().replace('versionCode 1','versionCode 53').replace('versionName "1.0"','versionName "0.5.3"')
 p.write_text(s)
 PY
 cd android

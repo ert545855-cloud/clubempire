@@ -35,6 +35,8 @@ jobs:
           test -f "$SDK/platforms/android-36/android.jar"
           test -x "$SDK/build-tools/36.0.0/apksigner"
       - run: npm test
+      - name: Format generated UI sources for build
+        run: npx --yes prettier@3 --write 'src/**/*.js' 'test/*.js' ui.css
       - run: bash scripts/android.sh
       - name: Verify debug APK
         run: |
@@ -50,4 +52,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="dynasty-offline-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" SPORTS-DYNASTY-OFFLINE.apk --target "$GITHUB_SHA" --title "SPORTS DYNASTY Offline 0.5.2 (${GITHUB_RUN_NUMBER})" --notes "Offline career APK. No server URL or account required. Real multiplayer is not available in this edition. Debug-signed test build." --prerelease
+          gh release create "$tag" SPORTS-DYNASTY-OFFLINE.apk --target "$GITHUB_SHA" --title "SPORTS DYNASTY Offline 0.5.3 (${GITHUB_RUN_NUMBER})" --notes "Offline career APK. No server URL or account required. Real multiplayer is not available in this edition. Debug-signed test build." --prerelease
