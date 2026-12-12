@@ -1,4 +1,4 @@
-import {useGameSettings} from './game-settings';
+import {useGameSettings} from './settings-context';
 import React,{useEffect,useRef} from 'react';
 import {Animated,AccessibilityInfo,useWindowDimensions,ImageBackground,Pressable,StyleSheet,Text,View,type ImageSourcePropType} from 'react-native';
 export const ART={

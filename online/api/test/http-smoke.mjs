@@ -174,6 +174,16 @@ if(new Date(currentLeague.season.ends_at).getTime()-Date.now()>3*86400000+60000)
  if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
   const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
   try{
+   const sid=(await call('/me',undefined,seller)).company.id;
+   await db.query('UPDATE dynasty.company_finances SET gold=100 WHERE company_id=$1',[sid]);
+   const buys=await Promise.all([call('/matches/'+fixture.id+'/scout',{},seller),call('/matches/'+fixture.id+'/scout',{},seller)]);
+   assert.equal(buys[0].report.tactic,buys[1].report.tactic);assert.equal((await call('/me',undefined,seller)).finances.gold,'50');
+   assert.equal((await call('/matches/'+fixture.id+'/scout',undefined,buyer)).report,null);
+   const injury=(await call('/sports/football',undefined,seller)).athletes[0];
+   await db.query("UPDATE dynasty.athletes SET injured_until=clock_timestamp()+interval '6 hours' WHERE id=$1",[injury.id]);
+   assert.ok((await call('/news',undefined,seller)).news.some(n=>n.kind==='injury'&&n.title.includes(injury.name)));
+   await db.query("UPDATE dynasty.athletes SET injured_until=injured_until-interval '1 hour' WHERE id=$1",[injury.id]);
+   assert.equal((await call('/news',undefined,seller)).news.filter(n=>n.kind==='injury'&&n.event_key.startsWith('injury:'+injury.id+':')).length,1);
    await db.query("UPDATE dynasty.matches SET scheduled_at=clock_timestamp()-interval '1 second' WHERE id=$1",[league.fixtures[0].id]);
    await db.query("UPDATE dynasty.scout_assignments SET completes_at=clock_timestamp()-interval '1 second' WHERE id=$1",[scout.id]);
    const discovered=(await call('/management/football',undefined,seller)).scout;assert.ok(discovered.candidate);
