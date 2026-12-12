@@ -28,7 +28,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Use preinstalled Android SDK
+        run: |
+          test -d "$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms"
+          ls "$ANDROID_HOME/build-tools"
+          ls "$ANDROID_HOME/ndk"
       - run: npm install
       - run: npm run typecheck
       - run: npx expo prebuild --platform android --clean --no-install
@@ -47,7 +52,8 @@ jobs:
           cp "$APK" dist-apk/SPORTS-DYNASTY-0.5.1-preview.apk
           TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
           "$TOOLS/apksigner" verify --verbose --print-certs dist-apk/SPORTS-DYNASTY-0.5.1-preview.apk
-          "$TOOLS/aapt" dump badging dist-apk/SPORTS-DYNASTY-0.5.1-preview.apk | head -15
+          "$TOOLS/aapt" dump badging dist-apk/SPORTS-DYNASTY-0.5.1-preview.apk > dist-apk/badging.txt
+          head -15 dist-apk/badging.txt
           cd dist-apk
           sha256sum SPORTS-DYNASTY-0.5.1-preview.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
