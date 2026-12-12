@@ -2,7 +2,7 @@ import express from 'npm:express@5.1.0';
 import helmet from 'npm:helmet@8.1.0';
 import {rateLimit} from 'npm:express-rate-limit@8.1.0';
 import {z} from 'npm:zod@4.1.12';
-import nodemailer from 'npm:nodemailer@7.0.11';
+import {mailConfigured,sendRecovery} from './mail.ts';
 import {pool,tx} from './db.ts';
 import {authenticate,digest,hashPassword,newSession,token,verifyPassword} from './auth.ts';
 import {settle} from './economy.ts';
@@ -13,7 +13,7 @@ import socialRouter from './social.ts';
 import communityRouter from './community.ts';
 import expansionRouter,{processCups} from './expansion.ts';
 import mediaRouter from './media.ts';
-import voiceRouter,{reconcileVoice} from './voice.ts';
+import voiceRouter,{reconcileVoice,voiceConfigured} from './voice.ts';
 import completionRouter,{releaseExpiredContracts} from './completion.ts';
 if(!Deno.env.get('SUPABASE_DB_URL'))throw new Error('Database unavailable');
 const app=express();
@@ -34,8 +34,8 @@ const password=z.string().min(12).max(128);
 const credentials=z.object({email,password}).strict();
 const profile=z.object({username:z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/),ceoName:z.string().trim().min(2).max(40),country:z.string().regex(/^[A-Z]{2}$/),companyName:z.string().trim().min(3).max(48),avatar:z.enum(['classic','executive','sport']),logo:z.enum(['crown','shield','star'])}).strict();
 const dummy=await hashPassword('unusable-dummy-password');
-app.get('/health',async(_q,res)=>{const result=await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=8');if(!result.rowCount){res.status(503).json({ok:false});return}const {rows:[clock]}=await pool.query('SELECT now() AS server_time,last_completed_at FROM dynasty.worker_state WHERE id=1');res.json({ok:true,game:'SPORTS DYNASTY',runtime:'supabase-edge',schema:8,serverTime:clock.server_time,lastWorkerRun:clock.last_completed_at})});
-app.post('/worker',async(req,res)=>{const key=req.get('x-dynasty-worker');if(!key||!/^[a-f0-9]{64}$/.test(key)){res.sendStatus(401);return}const auth=await pool.query("SELECT 1 FROM vault.decrypted_secrets WHERE name='sports_dynasty_worker' AND decrypted_secret=$1",[key]);if(!auth.rowCount){res.sendStatus(401);return}res.json({ok:true,processed:await worker()})});
+app.get('/health',async(_q,res)=>{const result=await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=8');if(!result.rowCount){res.status(503).json({ok:false});return}const {rows:[clock]}=await pool.query('SELECT now() AS server_time,last_completed_at FROM dynasty.worker_state WHERE id=1');res.json({ok:true,game:'SPORTS DYNASTY',runtime:'supabase-edge',schema:8,serverTime:clock.server_time,lastWorkerRun:clock.last_completed_at,features:{websocket:true,voiceConfigured:voiceConfigured(),recoveryEmailConfigured:mailConfigured()}})});
+app.post('/worker',async(req,res)=>{const key=req.get('x-dynasty-worker');if(!key||!/^[a-f0-9]{64}$/.test(key)){res.sendStatus(401);return}const auth=await pool.query("SELECT 1 FROM vault.decrypted_secrets WHERE name='sports_dynasty_worker' AND decrypted_secret=$1",[key]);if(!auth.rowCount){res.sendStatus(401);return}const processed=await worker();if(processed&&voiceConfigured()){try{await reconcileVoice()}catch{console.error('voice reconciliation failed')}}res.json({ok:true,processed})});
 app.get('/',(_q,res)=>res.json({game:'SPORTS DYNASTY',api:'/api/v1',health:'/health'}));
 app.post('/api/v1/auth/register',authLimit,async(req,res)=>{
  const v=credentials.parse(req.body);const hash=await hashPassword(v.password);
@@ -51,10 +51,10 @@ app.post('/api/v1/auth/login',authLimit,async(req,res)=>{
 });
 app.post('/api/v1/auth/reset-request',authLimit,async(req,res)=>{
  const v=z.object({email}).strict().parse(req.body);
- if(!process.env.SMTP_URL||!process.env.MAIL_FROM){res.status(503).json({error:'Şifre sıfırlama e-postası henüz yapılandırılmadı'});return}
+ if(!mailConfigured()){res.status(503).json({error:'Şifre sıfırlama e-postası henüz yapılandırılmadı'});return}
  const {rows:[u]}=await pool.query('SELECT id FROM dynasty.users WHERE email=$1 AND NOT suspended',[v.email]);
  if(u){const raw=token();await tx(async c=>{await c.query('SELECT id FROM dynasty.users WHERE id=$1 FOR UPDATE',[u.id]);await c.query('DELETE FROM dynasty.password_resets WHERE user_id=$1',[u.id]);await c.query("INSERT INTO dynasty.password_resets(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '20 minutes')",[digest(raw),u.id])});
- try{await nodemailer.createTransport(process.env.SMTP_URL).sendMail({from:process.env.MAIL_FROM,to:v.email,subject:'SPORTS DYNASTY şifre sıfırlama',text:'Uygulamadaki sıfırlama ekranına şu kodu girin: '+raw})}catch{console.error('reset mail failed')}}
+ try{await sendRecovery(v.email,raw)}catch{await pool.query('DELETE FROM dynasty.password_resets WHERE token_hash=$1',[digest(raw)]);console.error('recovery email delivery failed')}}
  res.json({ok:true});
 });
 app.post('/api/v1/auth/reset',authLimit,async(req,res)=>{
