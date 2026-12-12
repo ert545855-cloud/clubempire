@@ -22,12 +22,20 @@ export function simulateLeague(sport:Sport,home:number,away:number,ht:string,at:
  const edge=(home-away+2)/120;
  const homeChance=clamp(.5+edge+attack(ht)-def(at),.1,.9),awayChance=clamp(.5-edge+attack(at)-def(ht),.1,.9);
  if(sport==='football'){
-  for(let minute=5;minute<=90;minute+=5){
+  add('0′','Hakemin düdüğüyle karşılaşma başladı.');
+  for(let minute=3;minute<=90;minute+=3){
    const isHome=roll(clamp(.5+edge+attack(ht)-attack(at),.15,.85));
-   const side=isHome?'Ev sahibi':'Deplasman',quality=isHome?homeChance:awayChance;
-   if(roll(.62)){if(roll(.12+.10*quality)){if(isHome)h++;else a++;add(minute+"′",side+' golü buldu!')}else add(minute+"′",side+(roll(.5)?' şutu savunmadan döndü.':' kaleciye takıldı.'))}
-   else add(minute+"′",side+' topa sahip, oyun orta alanda.');
+   const side=isHome?'Ev sahibi':'Deplasman',other=isHome?'Deplasman':'Ev sahibi',quality=isHome?homeChance:awayChance;
+   const phase=minute+"′";
+   if(roll(.43)){
+    if(roll(.10+.12*quality)){if(isHome)h++;else a++;add(phase,'GOL! '+side+' ceza sahasında boşluğu buldu ve ağları havalandırdı.')}
+    else add(phase,side+(roll(.5)?' tehlikeli şut çekti, kaleci kurtardı.':' hızlı hücum yaptı ancak top dışarı gitti.'));
+   }else if(roll(.22))add(phase,side+' köşe vuruşu kazandı; savunma topu uzaklaştırdı.');
+   else if(roll(.18))add(phase,other+' faulle atağı kesti. Hakem oyunu durdurdu.');
+   else add(phase,side+(roll(.5)?' orta sahada paslarla pozisyon arıyor.':' kanattan ilerliyor, savunma kapanıyor.'));
+   if(minute===45)add('45′','DEVRE ARASI · Takımlar soyunma odasına gidiyor.');
   }
+  add('90′','MAÇ BİTTİ · Hakem son düdüğü çaldı.');
  }else if(sport==='basketball'){
   for(let q=1;q<=4;q++){const bh=h,ba=a;
    for(let i=0;i<24;i++){if(roll(homeChance))h+=roll(.35)?3:2;if(roll(awayChance))a+=roll(.35)?3:2}

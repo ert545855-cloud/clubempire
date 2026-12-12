@@ -1,0 +1,7 @@
+# v0.6.2 online update
+
+Default chat is general chat with grouped room list, DM and news. Twitter-style public feed is no longer a main navigation tab, and existing posts remain in profiles. Room/DM bubbles preserve authorization and reporting. Ten separate AI-generated football stadium illustrations are selected by facility level; other facility types retain the existing three-stage art. Current upgrade shows target illustration. These are images, not 3D meshes.
+
+Production Supabase schema 9 marks 20 internal football AI clubs with ai_strength, no login access, no simulated human identities in social features, no player salaries or rewards for bots. Bots are placed in division 5 and use fixed strengths (48–66) and varied tactics rather than individual rosters. The minute-scheduled worker seeds each active season's fixtures and processes due matches even if the owner is offline. The current season has 210 matches for 21 participants (one human and 20 AI). Fixtures use hourly free slots, actual kickoff may be delayed by scheduled worker cadence. Season remains 30 days; user league entry is required. Existing leagues in other divisions and sports are not populated by bots. Match narrative uses server-simulated events, revealed over approximately 90 seconds plus scheduler latency; results persist. Prior matches retain their original timeline. No OSM assets or code copied.
+
+Android/iOS exports and API checks passed. Physical phone test and recovery mail still outstanding; LiveKit and WebSocket preserved.
