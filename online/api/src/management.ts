@@ -78,7 +78,8 @@ router.post('/management/:sport/recover',async(req,res)=>{
  const {rows:[m]}=await c.query("SELECT level FROM dynasty.company_facilities WHERE club_id=$1 AND kind='medical'",[cl.id]);
  const {rows:[d]}=await c.query("SELECT skill FROM dynasty.employees WHERE club_id=$1 AND role='doctor'",[cl.id]);
  if(a.condition>=100&&(!a.injured_until||a.injured_until.getTime()<=Date.now()))return fail('Sporcu zaten sağlıklı');
- const gain=15+m.level*2+Math.floor((d?.skill??0)/10);
+ const {rows:[stay]}=await c.query("SELECT level FROM dynasty.company_facilities WHERE club_id=$1 AND kind='residence'",[cl.id]);
+ const gain=15+m.level*2+Math.floor((d?.skill??0)/10)+Math.max(0,(stay?.level??1)-1);
  await cashMove(c,id,'medical',-100000n,'medical:'+randomUUID());
  await c.query("UPDATE dynasty.athletes SET condition=least(100,condition+$2),injured_until=CASE WHEN injured_until IS NULL OR injured_until<=clock_timestamp()+interval '1 hour' THEN NULL ELSE injured_until-interval '1 hour' END WHERE id=$1",[a.id,gain]);return {ok:true};
  }));

@@ -32,6 +32,10 @@ export async function rates(c:Client,id:string){
 export async function completeUpgrades(c:Client,clubId:string){
  await c.query("WITH due AS (UPDATE dynasty.facility_upgrades u SET completed_at=clock_timestamp() FROM dynasty.company_facilities f WHERE u.facility_id=f.id AND f.club_id=$1 AND u.completed_at IS NULL AND u.completes_at<=clock_timestamp() RETURNING u.facility_id,u.target_level) UPDATE dynasty.company_facilities f SET level=due.target_level FROM due WHERE f.id=due.facility_id",[clubId]);
 }
+export async function completeDueFacilities(){
+ const {rows}=await pool.query("SELECT DISTINCT f.club_id FROM dynasty.facility_upgrades u JOIN dynasty.company_facilities f ON f.id=u.facility_id WHERE u.completed_at IS NULL AND u.completes_at<=clock_timestamp() LIMIT 40");
+ for(const row of rows)await tx(async c=>{await completeUpgrades(c,row.club_id)});
+}
 export async function ownedAthlete(c:Client,clubId:string,id:string){
  const {rows:[a]}=await c.query('SELECT * FROM dynasty.athletes WHERE id=$1 AND club_id=$2 FOR UPDATE',[id,clubId]);if(!a)return bad('Sporcu bulunamadı',404);return a;
 }

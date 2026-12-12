@@ -16,6 +16,7 @@ import expansionRouter,{processCups} from './expansion.js';
 import mediaRouter from './media.js';
 import voiceRouter,{reconcileVoice} from './voice.js';
 import completionRouter,{releaseExpiredContracts} from './completion.js';
+import {completeDueFacilities} from './sports.js';
 import {ensureAiLeague} from './ai-league.js';
 import {attachRealtime} from './realtime.js';
 if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required');
@@ -30,7 +31,7 @@ const password=z.string().min(12).max(128);
 const credentials=z.object({email,password}).strict();
 const profile=z.object({username:z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/),ceoName:z.string().trim().min(2).max(40),country:z.string().regex(/^[A-Z]{2}$/),companyName:z.string().trim().min(3).max(48),avatar:z.enum(['classic','executive','sport']),logo:z.enum(['crown','shield','star'])}).strict();
 const dummy=await hashPassword('unusable-dummy-password');
-app.get('/health',async(_q,res)=>{await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=9');res.json({ok:true,game:'SPORTS DYNASTY'})});
+app.get('/health',async(_q,res)=>{await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=10');res.json({ok:true,game:'SPORTS DYNASTY'})});
 app.get('/',(_q,res)=>res.json({game:'SPORTS DYNASTY',api:'/api/v1',health:'/health'}));
 app.post('/api/v1/auth/register',authLimit,async(req,res)=>{
  const v=credentials.parse(req.body);const hash=await hashPassword(v.password);
@@ -101,7 +102,7 @@ app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.Nex
 await migrate();
 const server=app.listen(Number(process.env.PORT??8080),'0.0.0.0',()=>console.log('SPORTS DYNASTY API ready'));
 const realtime=attachRealtime(server);
-let running=false;const tick=async()=>{if(running)return;running=true;try{await ensureAiLeague();await releaseExpiredContracts();await processMatches();await processCups()}catch(e){console.error('match worker error',e instanceof Error?e.message:'unknown')}finally{running=false}};
+let running=false;const tick=async()=>{if(running)return;running=true;try{await ensureAiLeague();await completeDueFacilities();await releaseExpiredContracts();await processMatches();await processCups()}catch(e){console.error('match worker error',e instanceof Error?e.message:'unknown')}finally{running=false}};
 const timer=setInterval(()=>void tick(),15000);void tick();
 let voiceRunning=false;const voiceTimer=setInterval(()=>{if(voiceRunning)return;voiceRunning=true;void reconcileVoice().catch(e=>console.error('voice reconciliation failed',e instanceof Error?e.name:'unknown')).finally(()=>{voiceRunning=false})},15000);
 for(const signal of ['SIGTERM','SIGINT'] as const)process.on(signal,()=>{clearInterval(timer);clearInterval(voiceTimer);realtime.close();server.close(()=>{void pool.end().then(()=>process.exit(0))})});

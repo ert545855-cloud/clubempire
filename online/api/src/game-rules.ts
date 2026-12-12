@@ -8,7 +8,7 @@ export const RULES={
  boxing:{positions:['BOXER'],stats:['power','speed','technique','stamina','defense','reflex','experience'],cost:4000000n,income:350n}
 } as const;
 export const STAFF={coach:{cost:2000000n,wage:60n},scout:{cost:1200000n,wage:35n},doctor:{cost:1500000n,wage:45n},analyst:{cost:1000000n,wage:30n}} as const;
-export const FACILITIES=['arena','training','medical','academy'] as const;
+export const FACILITIES=['arena','training','medical','academy','residence'] as const;
 const FIRST=['Arven','Talin','Miran','Lior','Kaven','Neris','Daren','Evin','Soren','Rivan','Leyan','Varen','Ilan','Toren','Marek','Arel'];
 const LAST=['Veloran','Noveris','Kardell','Avenor','Darmel','Rovenn','Selvar','Torvane','Miralen','Vardis','Eldran','Kestrel'];
 export function fictionalName(){return FIRST[randomInt(FIRST.length)]+' '+LAST[randomInt(LAST.length)]}
