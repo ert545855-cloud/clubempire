@@ -12,7 +12,7 @@ jobs:
         run: |
           set -euo pipefail
           BASE=https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api
-          EMAIL="dynasty-smoke-${GITHUB_RUN_ID}@example.invalid"
+          EMAIL="dynasty-smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@example.invalid"
           PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$PASSWORD"
           PAYLOAD="$(jq -nc --arg email "$EMAIL" --arg password "$PASSWORD" '{email:$email,password:$password}')"
