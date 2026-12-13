@@ -4,6 +4,7 @@ import type pg from 'npm:pg@8.16.3';
 import {pool,tx} from './db.ts';
 import {GameError} from './sports.ts';
 import {communityChanged} from './community-events.ts';
+import {badges} from './achievements.ts';
 const router=Router(),uuid=z.string().uuid(),id=z.string().regex(/^[1-9][0-9]{0,18}$/).refine(x=>BigInt(x)<=9223372036854775807n);
 const room=z.string().regex(/^(general|football|basketball|esports|boxing|market|(?:group|match)-[0-9a-f-]{36})$/);
 const empty=z.object({}).strict();
@@ -89,9 +90,12 @@ router.get('/community/profiles/:id',async(req,res)=>{
  const {rows:[p]}=await pool.query(`SELECT p.user_id,p.username,p.country,c.name AS company_name,c.level,c.logo,c.verified,(SELECT sku FROM dynasty.entitlements en WHERE en.company_id=c.id AND en.sku IN ('season_badge','season_silver','season_gold','season_platinum','season_champion') AND en.expires_at>now() ORDER BY array_position(ARRAY['season_champion','season_platinum','season_gold','season_silver','season_badge'],en.sku) LIMIT 1) AS season_title,EXISTS(SELECT 1 FROM dynasty.entitlements en WHERE en.company_id=c.id AND en.sku='premium' AND en.expires_at>now()) AS premium,EXISTS(SELECT 1 FROM dynasty.entitlements en WHERE en.company_id=c.id AND en.sku='gold_frame') AS gold_frame,(p.user_id=$1) AS own,
  EXISTS(SELECT 1 FROM dynasty.community_follows f WHERE f.follower_id=$1 AND f.followed_id=p.user_id) AS following,
  (SELECT count(*)::int FROM dynasty.community_follows f JOIN dynasty.users u ON u.id=f.follower_id AND NOT u.suspended WHERE f.followed_id=p.user_id AND ${visibility('f.follower_id')}) AS followers,
- (SELECT count(*)::int FROM dynasty.community_follows f JOIN dynasty.users u ON u.id=f.followed_id AND NOT u.suspended WHERE f.follower_id=p.user_id AND ${visibility('f.followed_id')}) AS following_count
+ (SELECT count(*)::int FROM dynasty.community_follows f JOIN dynasty.users u ON u.id=f.followed_id AND NOT u.suspended WHERE f.follower_id=p.user_id AND ${visibility('f.followed_id')}) AS following_count,
+ (SELECT coalesce(json_agg(json_build_object('id',cl.id,'name',cl.name,'sport',cl.sport,'division',cl.division) ORDER BY cl.sport),'[]'::json) FROM dynasty.clubs cl WHERE cl.company_id=c.id) AS clubs,
+ (SELECT CASE WHEN f.status='accepted' THEN 'friends' WHEN f.status='pending' AND f.requester_id=$1 THEN 'sent' WHEN f.status='pending' THEN 'received' WHEN f.status='declined' THEN 'declined' END FROM dynasty.friendships f WHERE (f.requester_id=$1 AND f.recipient_id=p.user_id) OR (f.requester_id=p.user_id AND f.recipient_id=$1) LIMIT 1) AS friendship,
+ u.created_at AS joined_at
  FROM dynasty.user_profiles p JOIN dynasty.companies c ON c.owner_id=p.user_id JOIN dynasty.users u ON u.id=p.user_id WHERE p.user_id=$2 AND NOT u.suspended AND ${visibility('p.user_id')}`,[uid,other]);
- if(!p)return fail('Profil bulunamadı',404);res.json(p);
+ if(!p)return fail('Profil bulunamadı',404);const {rows:[co]}=await pool.query('SELECT id FROM dynasty.companies WHERE owner_id=$1',[p.user_id]);res.json({...p,badges:co?await badges(pool,co.id,8):null});
 });
 router.post('/community/profiles/:id/follow',async(req,res)=>{
  const uid=res.locals.user.id,other=uuid.parse(req.params.id),v=z.object({enabled:z.boolean()}).strict().parse(req.body);
