@@ -1,10 +1,11 @@
+import type {TeamChemistry} from './team-chemistry.js';
 // Authoritative, deterministic compressed football highlight simulation.
 // Field units match the mobile renderer. A goal requires physical goal-line crossing.
 // Each 3-minute game interval contains a 4.6-second simulated action (not 90 minutes of tracking).
 export type PhysicsFrame=number[];
 export type FootballTelemetry={side:0|1;possessionSeconds:number;shots:number;onTarget:number;passes:number;completedPasses:number;threat:number;action:'goal'|'save'|'shot'|'pass'|'out';actorSlot:number};
 export type MatchAthlete={id:string|null;name:string;position:string;condition:number;rating:number;unavailable?:boolean};
-export type MatchSquad={formation:string;tactic:string;starters:MatchAthlete[];bench:MatchAthlete[]};
+export type MatchSquad={formation:string;tactic:string;starters:MatchAthlete[];bench:MatchAthlete[];chemistry?:TeamChemistry};
 export type MatchIncident={kind:'yellow'|'red'|'injury'|'substitution';side:0|1;slot:number;athlete:MatchAthlete;replacement?:MatchAthlete;manager?:boolean};
 export type FootballEvent={contributions?:Record<string,{goals:number;assists:number;saves:number}>;phase:string;home:number;away:number;text:string;frames?:PhysicsFrame[];telemetry?:FootballTelemetry;lineups?:[MatchSquad,MatchSquad];athlete?:MatchAthlete;incident?:MatchIncident;header?:boolean;dismissed?:number[];condition?:[number,number];telemetryBatch?:FootballTelemetry[];simulation?:'continuous';elapsedSeconds?:number;order?:{side:0|1;tactic:string};playerConditions?:{id:string;condition:number}[]};
 type Player={x:number;z:number;vx:number;vz:number;side:number;i:number};

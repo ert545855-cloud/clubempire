@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {intakeCount,makeProspect,potentialRange,seasonStart,youthProgress} from '../src/academy.js';
+test('season intake 3 to 5, ages 15–17, facility changes quality',()=>{assert.equal(intakeCount(1),3);assert.equal(intakeCount(5),4);assert.equal(intakeCount(10),5);const names=new Set<string>();for(let i=0;i<50;i++){const a=makeProspect(10,'ST',names);assert.ok(a.age>=15&&a.age<=17&&a.rating>=45&&a.potential>=a.rating)}assert.equal(names.size,50)});
+test('scout narrows potential interval and actual potential stays inside',()=>{const a=potentialRange(80,50,0),b=potentialRange(80,50,100);assert.ok(b.max-b.min<a.max-a.min);assert.ok(b.min<=80&&b.max>=80)});
+test('server time drives bounded weekly progression',()=>{const day=86400000;assert.equal(seasonStart(31*day),30*day);const a=youthProgress(45,60,15,0,14*day,1),b=youthProgress(45,60,15,0,14*day,10);assert.equal(a.rating,47);assert.equal(b.rating,49);assert.equal(b.history.length,3);assert.equal(youthProgress(59,60,17,0,90*day,10).rating,60)});
