@@ -39,8 +39,8 @@ export async function loadVendorPlayers(people,quality,shadows){
  }
  window.__dynastyVendor={loaded,clips:Object.keys(actions),triangles:Math.round(triangles),source:'soccerviewer MakeHuman/GameplayFootball',height:1.82};
 }
-export function updateVendor(p,dt,frameSpeed,moving,action,actor,header,ph,index){const v=p.vendor;if(!v)return;let key=moving&&frameSpeed>.08?(frameSpeed>.8?'sprint':'jog'):'idle';let single=false;
- if(moving&&ph>.08&&ph<.72){if(actor&&header){key='header';single=true}else if(actor&&['pass','shot','goal','tackle'].includes(action)){key=action==='goal'?'shot':action;single=true}else if(action==='save'&&p.i===0&&p.side!==actor?.side){key='save';single=true}}
+export function updateVendor(p,dt,frameSpeed,moving,action,actor,actorSide,header,ph,index){const v=p.vendor;if(!v)return;let key=moving&&frameSpeed>.08?(frameSpeed>.8?'sprint':'jog'):'idle';let single=false;
+ if(moving&&ph>.08&&ph<.72){if(actor&&header){key='header';single=true}else if(actor&&['pass','shot','goal','tackle'].includes(action)){key=action==='goal'?'shot':action;single=true}else if(action==='save'&&p.i===0&&p.side!==actorSide){key='save';single=true}}
  if(key!==v.key||(single&&v.lastEvent!==index)){const next=v.mixer.clipAction(v.actions[key]);next.reset();next.setLoop(single?THREE.LoopOnce:THREE.LoopRepeat,single?1:Infinity);next.clampWhenFinished=single;next.enabled=true;next.setEffectiveTimeScale(1);next.setEffectiveWeight(1);next.play();v.current.crossFadeTo(next,.12,false);v.current=next;v.key=key;v.lastEvent=index}
  if(moving)v.mixer.update(dt);else if(v.key==='idle')v.mixer.update(dt);
 }
