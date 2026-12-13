@@ -33,7 +33,7 @@ async function detail(c:pg.PoolClient,l:any,clubId:string){
  const {rows:teams}=await c.query('SELECT id,club_id,name,ai_strength FROM dynasty.friend_league_teams WHERE league_id=$1 ORDER BY id',[l.id]);
  const {rows:games}=await c.query('SELECT id,round,home_id,away_id,scheduled_at,finished_at,home_score,away_score FROM dynasty.friend_league_games WHERE league_id=$1 ORDER BY round,scheduled_at,id',[l.id]);
  const {rows:[champ]}=await c.query('SELECT team_id,club_id,awarded_at FROM dynasty.friend_league_badges WHERE league_id=$1',[l.id]);
- return {id:l.id,name:l.name,capacity:l.capacity,inviteCode:l.invite_code,status:l.status,owner:l.owner_club_id===clubId,teams,standings:privateStandings(teams,games),fixtures:games,champion:champ??null};
+ return {id:l.id,name:l.name,capacity:l.capacity,inviteCode:l.invite_code,status:l.status,owner:l.owner_club_id===clubId,ownerClubId:l.owner_club_id,teams,standings:privateStandings(teams,games),fixtures:games,champion:champ??null};
 }
 async function membershipLimit(c:pg.PoolClient,clubId:string){
  await c.query('SELECT id FROM dynasty.clubs WHERE id=$1 FOR UPDATE',[clubId]);
