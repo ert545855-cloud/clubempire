@@ -25,7 +25,7 @@ const register=async n=>{const {token}=await call('/auth/register',{email:n+suff
 const seller=await register('seller'),buyer=await register('buyer');
 const before=await call('/sports/football',undefined,seller);assert.equal(before.club,null);
 const [f1,f2]=await Promise.all([call('/sports/football/found',{name:'FC '+suffix},seller,201),call('/sports/football/found',{name:'FC '+suffix},seller,201)]);assert.equal(f1.id,f2.id);
-let fc=await call('/sports/football',undefined,seller);assert.equal(fc.athletes.length,11);assert.equal(fc.facilities.length,5);assert.ok(fc.facilities.some(f=>f.kind==='residence'));
+let fc=await call('/sports/football',undefined,seller);assert.equal(fc.athletes.length,20);assert.equal(fc.facilities.length,5);assert.ok(fc.facilities.some(f=>f.kind==='residence'));
 assert.equal((await call('/me',undefined,seller)).ledger.filter(l=>l.kind==='club_foundation').length,1);
 const a1=fc.athletes[0];await call('/sports/football/train',{athleteId:a1.id},seller);await call('/sports/football/train',{athleteId:a1.id},seller,409);
 const afterTrain=await call('/sports/football',undefined,seller);assert.ok(afterTrain.athletes.find(x=>x.id===a1.id).rating>a1.rating);
@@ -38,7 +38,7 @@ assert.equal(practice.events.at(-1).home,practice.own_score);assert.equal(practi
 const practiceHistory=(await call('/sports/football',undefined,seller)).matches.find(m=>m.id===practice.id);assert.deepEqual(practiceHistory.events,practice.events);
 assert.ok((await call('/news',undefined,seller)).news.some(n=>n.event_key==='practice:'+practice.id));
 await call('/sports/football/practice',{},seller,409);
-for(const [sport,n] of [['basketball',5],['esports',5],['boxing',1]]){await call('/sports/'+sport+'/found',{name:sport+' '+suffix},seller,201);assert.equal((await call('/sports/'+sport,undefined,seller)).athletes.length,n)}
+for(const [sport,n] of [['basketball',10],['esports',7],['boxing',1]]){await call('/sports/'+sport+'/found',{name:sport+' '+suffix},seller,201);assert.equal((await call('/sports/'+sport,undefined,seller)).athletes.length,n)}
 await call('/sports/football/found',{name:'Buyer FC '+suffix},buyer,201);
 const friendlyOpponent=(await call('/sports/football',undefined,buyer)).club.id;
 const invitation=await call('/friendlies/football/invite',{opponentId:friendlyOpponent,delay:5},seller);
@@ -61,8 +61,8 @@ assert.equal(buyerAfter.ledger.filter(l=>l.kind==='transfer_purchase').length,1)
 assert.equal(sellerAfter.ledger.filter(l=>l.kind==='transfer_sale').length,1);
 assert.equal(BigInt(buyerAfter.ledger.find(l=>l.kind==='transfer_purchase').amount),-BigInt(offerAthlete.value));
 assert.equal(BigInt(sellerAfter.ledger.find(l=>l.kind==='transfer_sale').amount),BigInt(offerAthlete.value)-BigInt(offerAthlete.value)*5n/100n);
-assert.equal((await call('/sports/football',undefined,buyer)).athletes.length,12);
-assert.equal((await call('/sports/football',undefined,seller)).athletes.length,10);
+assert.equal((await call('/sports/football',undefined,buyer)).athletes.length,21);
+assert.equal((await call('/sports/football',undefined,seller)).athletes.length,19);
 assert.ok(!(await call('/market?sport=football',undefined,buyer)).listings.some(x=>x.id===listing.id));
 console.log('Sports smoke passed: all four clubs, training, staff, upgrades, practice, protected ownership, concurrent purchase');
 
@@ -366,7 +366,7 @@ for(const [rarity,min,max] of [['standard',55,69],['epic',75,84],['mythic',85,94
  const [p1,p2]=await Promise.all([call('/card-market/packs/'+rarity,key,packOwner),call('/card-market/packs/'+rarity,key,packOwner)]);
  assert.equal(p1.card.id,p2.card.id);assert.equal(p1.card.card_rarity,rarity);assert.ok(p1.card.rating>=min&&p1.card.rating<=max);if(rarity==='standard')bought=p1.card;
 }
-assert.equal((await call('/sports/football',undefined,packOwner)).athletes.length,15);
+assert.equal((await call('/sports/football',undefined,packOwner)).athletes.length,24);
 assert.equal((await call('/me',undefined,packOwner)).ledger.filter(x=>x.kind==='card_pack').length,4);
 await call('/card-market/packs/standard',{requestId:randomUUID(),sport:'basketball'},packOwner,404);
 assert.ok((await call('/card-market',undefined,packOwner)).cards.some(x=>x.id===bought.id));

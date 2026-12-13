@@ -31,6 +31,7 @@ import playerLoanRouter,{returnPlayerLoans} from './player-loans.js';
 import friendlyRouter,{processFriendlies} from './friendlies.js';
 import {ensureAiLeague} from './ai-league.js';
 import {attachRealtime} from './realtime.js';
+import {recoverCondition,topUpSquads} from './squad-depth.js';
 if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required');
 const app=express();
 if(process.env.RENDER==='true')app.set('trust proxy',1);
@@ -116,7 +117,7 @@ app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.Nex
 await migrate();
 const server=app.listen(Number(process.env.PORT??8080),'0.0.0.0',()=>console.log('SPORTS DYNASTY API ready'));
 const realtime=attachRealtime(server);
-let running=false;const tick=async()=>{if(running)return;running=true;try{await collectBankLoans();await ensureAiLeague();await completeDueFacilities();await returnPlayerLoans();await releaseExpiredContracts();await manageAiClubs();await processMatches();await processFriendlies();await processCups();await processStaffContracts();await processTimedTraining()}catch(e){console.error('match worker error',e instanceof Error?e.message:'unknown')}finally{running=false}};
+let running=false;const tick=async()=>{if(running)return;running=true;try{await collectBankLoans();await ensureAiLeague();await completeDueFacilities();await returnPlayerLoans();await releaseExpiredContracts();await manageAiClubs();await processMatches();await processFriendlies();await processCups();await processStaffContracts();await processTimedTraining();await recoverCondition();await topUpSquads()}catch(e){console.error('match worker error',e instanceof Error?e.message:'unknown')}finally{running=false}};
 const timer=setInterval(()=>void tick(),15000);void tick();
 let voiceRunning=false;const voiceTimer=setInterval(()=>{if(voiceRunning)return;voiceRunning=true;void reconcileVoice().catch(e=>console.error('voice reconciliation failed',e instanceof Error?e.name:'unknown')).finally(()=>{voiceRunning=false})},15000);
 for(const signal of ['SIGTERM','SIGINT'] as const)process.on(signal,()=>{clearInterval(timer);clearInterval(voiceTimer);realtime.close();server.close(()=>{void pool.end().then(()=>process.exit(0))})});

@@ -29,6 +29,7 @@ import expansionRouter,{processCups} from './expansion.ts';
 import mediaRouter from './media.ts';
 import voiceRouter,{reconcileVoice,voiceConfigured} from './voice.ts';
 import completionRouter,{releaseExpiredContracts} from './completion.ts';
+import {recoverCondition,topUpSquads} from './squad-depth.ts';
 if(!Deno.env.get('SUPABASE_DB_URL'))throw new Error('Database unavailable');
 const app=express();
 app.set('trust proxy',1);
@@ -41,7 +42,7 @@ async function worker(){
  const queues=[processFriendlies,processMatches,processCups];
  const first=Math.floor(Date.now()/60000)%queues.length;
  for(let i=0;i<queues.length;i++)await queues[(first+i)%queues.length](budget);
- await processStaffContracts();await processTimedTraining();await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_completed_at=now() WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at]);return true}
+ await processStaffContracts();await processTimedTraining();await recoverCondition();await topUpSquads(5);await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_completed_at=now() WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at]);return true}
  catch(e){await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_error=$2 WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at,e instanceof Error?e.name:'unknown']);throw e}
 }
 app.disable('x-powered-by');

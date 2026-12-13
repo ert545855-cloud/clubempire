@@ -6,6 +6,7 @@ export type LineupAthlete = {
   expires_at?: string;
   injured_until?: string | null;
   suspension_matches?: number;
+  condition?: number;
 };
 export type LineupSlot = { athleteId: string; slot: number; instruction: string };
 
@@ -42,6 +43,10 @@ export function positionFit(position: string, slot: string) {
   if (a === 'GK' || b === 'GK') return 0.3;
   return NEAR[a]?.[b] ?? 0.55;
 }
+/** Tired players are picked later by the automatic lineup: 0 condition counts 50%. */
+export const freshness = (condition?: number) =>
+  condition === undefined ? 1 : 0.5 + (0.5 * Math.max(0, Math.min(100, condition))) / 100;
+export const TIRED = 70;
 export const slotRating = (a: { position: string; rating: number }, slot: string) =>
   Math.round(a.rating * positionFit(a.position, slot));
 
@@ -85,7 +90,7 @@ export function completeLineup(
       for (const a of pool) {
         if (used.has(a.id)) continue;
         // natural position first, then rating
-        const score = slotRating(a, slot) + positionFit(a.position, slot) * 0.01;
+        const score = slotRating(a, slot) * freshness(a.condition) + positionFit(a.position, slot) * 0.01;
         if (!best || score > best.score) best = { slot: i, id: a.id, score };
       }
     });
