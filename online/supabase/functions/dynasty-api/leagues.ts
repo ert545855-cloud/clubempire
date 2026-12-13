@@ -56,15 +56,18 @@ async function strength(c:pg.PoolClient,id:string,sport:Sport,tactic:string){
  const {rows:[coach]}=await c.query("SELECT skill FROM dynasty.employees WHERE club_id=$1 AND role='coach'",[id]);
  return teamStrength(sport,rows,coach?.skill??0,tactic);
 }
-export async function processMatches(){
- const {rows:due}=await pool.query("SELECT m.id,h.company_id AS home_company,a.company_id AS away_company FROM dynasty.matches m JOIN dynasty.clubs h ON h.id=m.home_id JOIN dynasty.clubs a ON a.id=m.away_id WHERE (m.status='scheduled' AND m.scheduled_at<=clock_timestamp()) OR (m.status='live' AND m.started_at<=clock_timestamp()-interval '90 seconds') ORDER BY m.scheduled_at LIMIT 20");
+export async function processMatches(budget:{starts:number}){
+ const {rows:due}=await pool.query("SELECT m.id,m.status,h.company_id AS home_company,a.company_id AS away_company FROM dynasty.matches m JOIN dynasty.clubs h ON h.id=m.home_id JOIN dynasty.clubs a ON a.id=m.away_id WHERE (m.status='scheduled' AND m.scheduled_at<=clock_timestamp()) OR (m.status='live' AND m.started_at<=clock_timestamp()-interval '90 seconds') ORDER BY (m.status='live') DESC,m.scheduled_at,(h.ai_strength IS NULL OR a.ai_strength IS NULL) DESC,m.id LIMIT 20");
  for(const hint of due)await tx(async c=>{
+ if(!budget.starts&&hint.status==='scheduled')return;
  for(const id of [hint.home_company,hint.away_company].sort())await settle(c,id);
  const {rows:[m]}=await c.query("SELECT * FROM dynasty.matches WHERE id=$1 AND ((status='scheduled' AND scheduled_at<=clock_timestamp()) OR (status='live' AND started_at<=clock_timestamp()-interval '90 seconds')) FOR UPDATE",[hint.id]);if(!m)return;
  const {rows:[h]}=await c.query('SELECT cl.*,co.owner_id FROM dynasty.clubs cl JOIN dynasty.companies co ON co.id=cl.company_id WHERE cl.id=$1',[m.home_id]);
  const {rows:[a]}=await c.query('SELECT cl.*,co.owner_id FROM dynasty.clubs cl JOIN dynasty.companies co ON co.id=cl.company_id WHERE cl.id=$1',[m.away_id]);
  if(m.status==='scheduled'){
  if((await c.query("SELECT 1 FROM dynasty.matches WHERE status='live' AND (home_id=ANY($1::uuid[]) OR away_id=ANY($1::uuid[])) UNION ALL SELECT 1 FROM dynasty.friendly_matches WHERE status='live' AND (home_id=ANY($1::uuid[]) OR away_id=ANY($1::uuid[])) LIMIT 1",[[h.id,a.id]])).rowCount)return;
+ if(budget.starts<=0)return;
+ budget.starts--;
  const hs=await selectedStrength(c,h.id,h.sport,h.tactic,true),as=await selectedStrength(c,a.id,a.sport,a.tactic,true);
  const result=simulateLeague(h.sport,hs||h.ai_strength||0,as||a.ai_strength||0,h.tactic,a.tactic,await footballSquads(c,h.sport,h.id,a.id,h.tactic,a.tactic,hs||h.ai_strength||0,as||a.ai_strength||0,true));
  await consumeMatchBans(c,h.sport,[h.id,a.id]);

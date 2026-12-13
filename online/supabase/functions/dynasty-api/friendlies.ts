@@ -46,16 +46,19 @@ router.post('/friendly/:id/respond',async(req,res)=>{const id=uuid.parse(req.par
  }
  await c.query("UPDATE dynasty.friendly_matches SET status=$2,scheduled_at=CASE WHEN $2='scheduled' THEN clock_timestamp()+delay_minutes*interval '1 minute' ELSE NULL END WHERE id=$1",[id,status]);return {id,status};
  }))});
-export async function processFriendlies(){
+export async function processFriendlies(budget:{starts:number}){
  await pool.query("UPDATE dynasty.friendly_matches SET status='cancelled' WHERE status='pending' AND created_at<=clock_timestamp()-interval '24 hours'");
- const {rows:due}=await pool.query("SELECT id,home_id,away_id FROM dynasty.friendly_matches WHERE (status='scheduled' AND scheduled_at<=clock_timestamp()) OR (status='live' AND started_at<=clock_timestamp()-interval '90 seconds') ORDER BY scheduled_at LIMIT 10");
+ const {rows:due}=await pool.query("SELECT id,status,home_id,away_id FROM dynasty.friendly_matches WHERE (status='scheduled' AND scheduled_at<=clock_timestamp()) OR (status='live' AND started_at<=clock_timestamp()-interval '90 seconds') ORDER BY (status='live') DESC,scheduled_at,id LIMIT 10");
  for(const hint of due)await tx(async c=>{
+ if(!budget.starts&&hint.status==='scheduled')return;
  const p=await pair(c,hint.home_id,hint.away_id);await lockPair(c,p);
  const {rows:[m]}=await c.query("SELECT * FROM dynasty.friendly_matches WHERE id=$1 AND ((status='scheduled' AND scheduled_at<=clock_timestamp()) OR (status='live' AND started_at<=clock_timestamp()-interval '90 seconds')) FOR UPDATE",[hint.id]);if(!m)return;
  if(m.status==='scheduled'){
   if(!await allowed(c,p)){await c.query("UPDATE dynasty.friendly_matches SET status='cancelled' WHERE id=$1",[m.id]);return}
   if((await c.query("SELECT 1 FROM dynasty.matches WHERE status='live' AND (home_id=ANY($1::uuid[]) OR away_id=ANY($1::uuid[])) UNION ALL SELECT 1 FROM dynasty.friendly_matches WHERE id<>$2 AND status='live' AND (home_id=ANY($1::uuid[]) OR away_id=ANY($1::uuid[])) LIMIT 1",[[m.home_id,m.away_id],m.id])).rowCount)return;
-  const h=await selectedStrength(c,m.home_id,p.sport,p.tactic),a=await selectedStrength(c,m.away_id,p.sport,p.away_tactic),result=simulateLeague(p.sport,h,a,p.tactic,p.away_tactic,await footballSquads(c,p.sport,m.home_id,m.away_id,p.tactic,p.away_tactic,h,a));
+  if(budget.starts<=0)return;
+ budget.starts--;
+ const h=await selectedStrength(c,m.home_id,p.sport,p.tactic),a=await selectedStrength(c,m.away_id,p.sport,p.away_tactic),result=simulateLeague(p.sport,h,a,p.tactic,p.away_tactic,await footballSquads(c,p.sport,m.home_id,m.away_id,p.tactic,p.away_tactic,h,a));
   await c.query("UPDATE dynasty.friendly_matches SET status='live',started_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);return;
  }
  await settleMatchDiscipline(c,'friendly:'+m.id,p.sport,m.events,false);

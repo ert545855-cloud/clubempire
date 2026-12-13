@@ -36,7 +36,12 @@ app.use((req,_res,next)=>{req.url=req.url.replace(/^\/(?:functions\/v1\/)?dynast
 async function worker(){
  const claim=await pool.query("UPDATE dynasty.worker_state SET lease_until=now()+interval '2 minutes',last_started_at=now(),last_error=NULL WHERE id=1 AND lease_until<now() RETURNING last_started_at::text");
  if(!claim.rowCount)return false;
- try{await collectBankLoans();await ensureAiLeague();await completeDueFacilities();await returnPlayerLoans();await releaseExpiredContracts();await manageAiClubs();await processMatches();await processFriendlies();await processCups();await processStaffContracts();await processTimedTraining();await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_completed_at=now() WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at]);return true}
+ try{await collectBankLoans();await ensureAiLeague();await completeDueFacilities();await returnPlayerLoans();await releaseExpiredContracts();await manageAiClubs();// Limit new simulations per Edge invocation. Always settle all due results.
+ const budget={starts:1};
+ const queues=[processFriendlies,processMatches,processCups];
+ const first=Math.floor(Date.now()/60000)%queues.length;
+ for(let i=0;i<queues.length;i++)await queues[(first+i)%queues.length](budget);
+ await processStaffContracts();await processTimedTraining();await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_completed_at=now() WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at]);return true}
  catch(e){await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_error=$2 WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at,e instanceof Error?e.name:'unknown']);throw e}
 }
 app.disable('x-powered-by');

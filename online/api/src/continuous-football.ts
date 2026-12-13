@@ -36,7 +36,13 @@ export function simulateContinuousFootball(homeStrength:number,awayStrength:numb
  for(let tick=1;tick<=END/DT;tick++){
  clock=tick*DT;
  if(clock>=restartAt){
- const target=(state.owner??state.passTarget) as P|null;const pressing=[0,1].map(s=>people.filter(p=>p.active&&p.side===s&&p.slot!==0).sort((a,b)=>Math.hypot(a.x-ball.x,a.z-ball.z)-Math.hypot(b.x-ball.x,b.z-ball.z))[0]);
+ const target=(state.owner??state.passTarget) as P|null;const pressing:P[]=[],nearest=[Infinity,Infinity];
+ // Only the nearest active outfield player on each team can press.
+ for(const p of people){
+  if(!p.active||p.slot===0)continue;
+  const distance=Math.hypot(p.x-ball.x,p.z-ball.z);
+  if(distance<nearest[p.side]){pressing[p.side]=p;nearest[p.side]=distance}
+ }
  for(const p of people){if(!p.active)continue;const dir=p.side===0?1:-1,[fx,fz]=(formations[squads[p.side].formation]??formations['4-3-3'])[p.slot];let tx=fx*dir+ball.x*.32,tz=fz*.9+ball.z*.22;
  const tactic=squads[p.side].tactic;tx+=dir*(tactic==='attack'?2:tactic==='defense'?-2:0);
  if(p.slot===0){tx=-dir*23.7;tz=clamp(ball.z*.32,-1.65,1.65)}
@@ -48,7 +54,7 @@ export function simulateContinuousFootball(homeStrength:number,awayStrength:numb
  p.vx+=clamp(dx/len*v-p.vx,-DT*6,DT*6);p.vz+=clamp(dz/len*v-p.vz,-DT*6,DT*6);p.x=clamp(p.x+p.vx*DT,-24.6,24.6);p.z=clamp(p.z+p.vz*DT,-15.6,15.6);
  p.athlete.condition=Math.max(20,p.athlete.condition-(Math.hypot(p.vx,p.vz)/pace)*DT*.0035);
  }
- for(let i=0;i<people.length;i++)for(let j=i+1;j<people.length;j++){const a=people[i],b=people[j];if(!a.active||!b.active)continue;const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);if(d>0.0001&&d<.55){const correction=(.55-d)*.5/d;a.x=clamp(a.x-dx*correction,-24.6,24.6);b.x=clamp(b.x+dx*correction,-24.6,24.6);a.z=clamp(a.z-dz*correction,-15.6,15.6);b.z=clamp(b.z+dz*correction,-15.6,15.6)}}
+ for(let i=0;i<people.length;i++)for(let j=i+1;j<people.length;j++){const a=people[i],b=people[j];if(!a.active||!b.active)continue;const dx=b.x-a.x;if(Math.abs(dx)>=.55)continue;const dz=b.z-a.z;if(Math.abs(dz)>=.55)continue;const d=Math.hypot(dx,dz);if(d>0.0001&&d<.55){const correction=(.55-d)*.5/d;a.x=clamp(a.x-dx*correction,-24.6,24.6);b.x=clamp(b.x+dx*correction,-24.6,24.6);a.z=clamp(a.z-dz*correction,-15.6,15.6);b.z=clamp(b.z+dz*correction,-15.6,15.6)}}
  const currentOwner=state.owner as P|null;if(currentOwner){const p=currentOwner,dir=p.side===0?1:-1,m=metrics[p.side];m.possessionSeconds+=DT;ball.x=clamp(p.x+dir*.35,-24.8,24.8);ball.z=p.z;ball.y=.19;
  const challenger=pressing[1-p.side];
  if(challenger&&Math.hypot(challenger.x-p.x,challenger.z-p.z)<.8&&clock>=decision-1&&random()<.13){
