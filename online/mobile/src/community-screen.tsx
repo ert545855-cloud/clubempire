@@ -7,6 +7,7 @@ import {ActivityIndicator,Alert,Pressable,StyleSheet,Text,TextInput,View} from '
 import {ART,ArtHero,PORTFOLIO} from './visuals';
 import {CrestView,defaultCrest,type Crest} from './club-identity';
 import {Banner,TITLE_TIER,frameStyle,nameColor,type Loadout} from './cosmetics';
+import {TrophyMuseum} from './museum';
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
 type Props={token:string;request:Request;revision:number;online:number|null;connected?:boolean;onFriends:()=>void};
 type Entry={cosmetics?:Loadout|null;season_title?:string|null;premium?:boolean;gold_frame?:boolean;media_mime?:string|null;post_type?:string;verified?:boolean;has_poll?:boolean;id:string;author_id:string;username:string;company_name:string;logo:string;level:number;body:string;created_at:string;own:boolean;following?:boolean;liked?:boolean;reposted?:boolean;likes?:number;reposts?:number;replies?:number};
@@ -99,7 +100,7 @@ function DirectMessages(props:Props&{id:string;username:string}){
 }
 function PublicProfile(props:Props&{id:string;onBack:()=>void;onPost:(e:Entry)=>void;onProfile:(id:string)=>void}){
  const path='/community/profiles/'+props.id;const resource=useResource<Profile>(path,props);const d=resource.data;
- const action=useAction(props,resource.load),[dm,setDm]=useState(false);
+ const action=useAction(props,resource.load),[dm,setDm]=useState(false),[museum,setMuseum]=useState(false);
  const friend=d?.friendship??null;
  const block=()=>d&&Alert.alert('@'+d.username+' engellensin mi?','Birbirinizin gönderilerini ve mesajlarını göremezsiniz. Engeli Sosyal ekranından kaldırabilirsin.',[{text:'Vazgeç',style:'cancel'},{text:'Engelle',style:'destructive',onPress:()=>void action.run('/social/'+d.user_id+'/block',{}).then(ok=>{if(ok)props.onBack()})}]);
  return <><Mini label="‹ Geri" onPress={props.onBack}/><ErrorText error={resource.error||action.error}/>{!d&&!resource.error&&<ActivityIndicator color={gold}/>}{d&&<>
@@ -115,6 +116,8 @@ function PublicProfile(props:Props&{id:string;onBack:()=>void;onPost:(e:Entry)=>
    </View>}
    {!d.own&&friend!=='friends'&&<Text style={s.note}>Özel mesaj için arkadaş olmanız gerekir.</Text>}
   </View>
+  <Pressable accessibilityRole="button" onPress={()=>setMuseum(true)} style={[s.card,s.between,{borderColor:'#806a45',backgroundColor:'#16120a'}]}><Text style={s.name}>🏆 Kupa müzesi</Text><Text style={s.gold}>Gez ›</Text></Pressable>
+  {museum&&<TrophyMuseum userId={d.user_id} token={props.token} request={props.request} onClose={()=>setMuseum(false)}/>}
   {!!d.badges&&<View style={s.card}><View style={s.between}><Text style={s.kicker}>ROZET VİTRİNİ</Text><Text style={s.gold}>{d.badges.count}/{d.badges.total}</Text></View>{d.badges.top.length?<View style={s.chips}>{d.badges.top.map(b=><View key={b.code} style={[s.badgeChip,{borderColor:b.tier==='gold'?'#f2ce7c':b.tier==='silver'?'#c9d4e0':'#d29a6a'}]}><Text style={{fontSize:15}}>{b.icon}</Text><Text style={s.badgeText}>{b.title}</Text></View>)}</View>:<Text style={s.note}>Henüz açılmış başarım yok.</Text>}</View>}
   {dm&&friend==='friends'&&<DirectMessages {...props} id={d.user_id} username={d.username}/>}
   {!!d.clubs?.length&&<View style={s.card}><Text style={s.kicker}>KULÜPLERİ</Text>{d.clubs.map(cl=><View key={cl.id} style={s.clubRow}><CrestView crest={cl.crest??defaultCrest(cl.name)} size={30}/><Text style={s.clubSport}>{SPORT_NAMES[cl.sport]??cl.sport}</Text><Text style={[s.name,{flex:1,fontSize:14}]} numberOfLines={1}>{cl.name}</Text><Text style={s.gold}>{cl.division}. Lig</Text></View>)}</View>}
