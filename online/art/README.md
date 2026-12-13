@@ -18,3 +18,13 @@ blender -b -t 2 -P stadium.py -- out
 ```
 
 Çıktı klasöründe Blender projesi, FBX, GLB ve mobil sahne için canopy.js oluşur. Mobil çatı geometrisini güncellemek için canopy.js dosyasını online/mobile/scripts içine kopyalayın ve mobil sahne paketini yeniden oluşturun.
+
+## Ayrı stadyum projesi
+
+Arşivin tamamını aynı dizine çıkartın. Unreal Engine 5.4 ile StadiumPreview/StadiumPreview.uproject dosyasını açın. İlk açılışta editör betiği FBX modelini yükler, iki ışık ve üç kamera ekler, Academy haritasını oluşturur. Sonraki açılışlarda kayıtlı haritayı yükler. Bu proje yalnızca stadyum önizlemesi içindir. Android uygulaması kendi mobil motorunu kullanır. Editör testi yapılmadı.
+
+Kaynak depodan aynı paketi oluşturmak için model üretiminden sonra şu komutu çalıştırın.
+
+```sh
+python package_preview.py out SportsDynasty-UE5.zip
+```
