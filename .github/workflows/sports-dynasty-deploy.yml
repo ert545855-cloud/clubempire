@@ -21,7 +21,9 @@ jobs:
     steps:
       - name: Secrets check
         if: env.HAS_SECRETS != 'true'
-        run: echo "::warning::SUPABASE_ACCESS_TOKEN or SUPABASE_DB_URL is missing; nothing was deployed. Add them under Settings > Secrets and variables > Actions."
+        run: |
+          echo "::error::SUPABASE_ACCESS_TOKEN or SUPABASE_DB_URL missing; no deployment performed."
+          exit 1
       - uses: actions/checkout@v4
         if: env.HAS_SECRETS == 'true'
       - uses: actions/setup-node@v4

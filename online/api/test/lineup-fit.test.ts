@@ -24,3 +24,14 @@ test('squad names are unique',()=>{
  const taken=new Set<string>();for(let i=0;i<40;i++)uniqueName(taken);
  assert.equal(taken.size,40);
 });
+
+test('global assignment avoids greedy slot choice and preserves a stronger XI',()=>{
+ const taken=new Map<number,ReturnType<typeof p>>();
+ const bench=fillSlots(['DM','AM'],taken,[p('versatile','CM',99),p('defensive','DM',85),p('attacking','AM',60)]);
+ assert.equal(taken.get(0)?.id,'defensive');assert.equal(taken.get(1)?.id,'versatile');assert.equal(bench[0].id,'attacking');
+ assert.equal(slotRating(taken.get(0)!,'DM')+slotRating(taken.get(1)!,'AM'),174);
+});
+test('global assignment retains manual selections and fills only vacant slots',()=>{
+ const fixed=p('captain','ST',75),gk=p('keeper','GK',58),star=p('star','ST',99),taken=new Map([[2,fixed]]);
+ fillSlots(['GK','CB','ST'],taken,[gk,star]);assert.equal(taken.get(2),fixed);assert.equal(taken.get(0),gk);assert.equal(taken.get(1),star);
+});

@@ -43,10 +43,8 @@ export function positionFit(position: string, slot: string) {
   if (a === 'GK' || b === 'GK') return 0.3;
   return NEAR[a]?.[b] ?? 0.55;
 }
-/** Tired players are picked later by the automatic lineup: 0 condition counts 50%. */
-export const freshness = (condition?: number) =>
-  condition === undefined ? 1 : 0.5 + (0.5 * Math.max(0, Math.min(100, condition))) / 100;
-export const TIRED = 70;
+export const freshness=(condition?:number)=>condition===undefined?1:.5+.5*Math.max(0,Math.min(100,condition))/100;
+export const TIRED=70;
 export const slotRating = (a: { position: string; rating: number }, slot: string) =>
   Math.round(a.rating * positionFit(a.position, slot));
 
@@ -83,22 +81,9 @@ export function completeLineup(
     out.push({ athleteId: p.athleteId, slot: p.slot, instruction: p.instruction || 'balanced' });
     used.add(p.athleteId);
   }
-  for (;;) {
-    let best: { slot: number; id: string; score: number } | null = null;
-    slots.forEach((slot, i) => {
-      if (out.some((x) => x.slot === i)) return;
-      for (const a of pool) {
-        if (used.has(a.id)) continue;
-        // natural position first, then rating
-        const score = slotRating(a, slot) * freshness(a.condition) + positionFit(a.position, slot) * 0.01;
-        if (!best || score > best.score) best = { slot: i, id: a.id, score };
-      }
-    });
-    if (!best) break;
-    const pick: { slot: number; id: string } = best;
-    out.push({ athleteId: pick.id, slot: pick.slot, instruction: 'balanced' });
-    used.add(pick.id);
-  }
+  const open=slots.map((_,i)=>i).filter(i=>!out.some(p=>p.slot===i));
+  const available=pool.filter(a=>!used.has(a.id));
+  for(const [i,a] of optimalSlots(open.map(i=>slots[i]),available))out.push({athleteId:a.id,slot:open[i],instruction:'balanced'});
   return out.sort((a, b) => a.slot - b.slot);
 }
 
@@ -111,4 +96,17 @@ export function placeAthlete(players: LineupSlot[], slot: number, athleteId: str
   const next = [...rest, { athleteId, slot, instruction: current?.instruction ?? 'balanced' }];
   if (other && current) next.push({ athleteId: current.athleteId, slot: other.slot, instruction: other.instruction });
   return next.sort((a, b) => a.slot - b.slot);
+}
+
+/** Rectangular minimum-cost assignment, O(slots² × candidates). Dummy columns represent vacancies.
+ * Maximizes the sum of effective slot ratings; equal scores prefer natural fit. */
+export function optimalSlots<T extends {position:string;rating:number;condition?:number}>(slots:string[],pool:T[]):Map<number,T>{
+ const n=slots.length,m=Math.max(n,pool.length),result=new Map<number,T>();if(!n||!pool.length)return result;
+ const u=new Array<number>(n+1).fill(0),v=new Array<number>(m+1).fill(0),p=new Array<number>(m+1).fill(0),way=new Array<number>(m+1).fill(0);
+ const cost=(i:number,j:number)=>{const a=pool[j-1];return a?-(1000+Math.round(slotRating(a,slots[i-1])*freshness(a.condition)*100)+Math.round(positionFit(a.position,slots[i-1])*10)):0};
+ for(let i=1;i<=n;i++){p[0]=i;let j0=0;const min=new Array<number>(m+1).fill(Infinity),used=new Array<boolean>(m+1).fill(false);
+ do{used[j0]=true;const i0=p[j0];let delta=Infinity,j1=0;for(let j=1;j<=m;j++)if(!used[j]){const cur=cost(i0,j)-u[i0]-v[j];if(cur<min[j]){min[j]=cur;way[j]=j0}if(min[j]<delta){delta=min[j];j1=j}}
+ for(let j=0;j<=m;j++){if(used[j]){u[p[j]]+=delta;v[j]-=delta}else min[j]-=delta}j0=j1}while(p[j0]!==0);
+ do{const j1=way[j0];p[j0]=p[j1];j0=j1}while(j0!==0)}
+ for(let j=1;j<=pool.length;j++)if(p[j])result.set(p[j]-1,pool[j-1]);return result;
 }
