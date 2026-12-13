@@ -1,6 +1,7 @@
 import {quoteGate,settleGate} from './matchday.ts';
 import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.ts';
 import {footballSquads} from './match-squad.ts';
+import {LIVE_SECONDS,liveSim} from './live-match.ts';
 import {Router} from 'npm:express@5.1.0';
 import {z} from 'npm:zod@4.1.12';
 import {randomInt} from 'node:crypto';
@@ -29,7 +30,7 @@ router.get('/leagues/:sport',async(req,res)=>{
  const id=await company(c,res.locals.user.id);
  const s=await season(c,sport);
  const {rows:standings}=await c.query(tableSQL,[s.id]);
- const {rows:fixtures}=await c.query("SELECT m.id,m.season_id,m.home_id,m.away_id,m.scheduled_at,m.started_at,m.finished_at,m.status,CASE WHEN m.status='finished' THEN m.home_score END AS home_score,CASE WHEN m.status='finished' THEN m.away_score END AS away_score,CASE WHEN m.status='finished' THEN m.events WHEN m.status='live' THEN (SELECT coalesce(jsonb_agg(e.value ORDER BY e.ordinality),'[]'::jsonb) FROM jsonb_array_elements(m.events) WITH ORDINALITY e(value,ordinality) WHERE e.ordinality <= floor(greatest(0,extract(epoch FROM(clock_timestamp()-m.started_at)))/90*jsonb_array_length(m.events))) ELSE '[]'::jsonb END AS events,h.name AS home_name,a.name AS away_name FROM dynasty.matches m JOIN dynasty.clubs h ON h.id=m.home_id JOIN dynasty.clubs a ON a.id=m.away_id WHERE m.season_id=$1 AND (h.company_id=$2 OR a.company_id=$2) ORDER BY m.scheduled_at DESC LIMIT 50",[s.id,id]);
+ const {rows:fixtures}=await c.query("SELECT m.id,m.season_id,m.home_id,m.away_id,m.scheduled_at,m.started_at,m.finished_at,m.status,CASE WHEN m.status='finished' THEN m.home_score END AS home_score,CASE WHEN m.status='finished' THEN m.away_score END AS away_score,CASE WHEN m.status='finished' THEN m.events WHEN m.status='live' THEN dynasty.revealed_events(m.events,m.started_at,m.live_seconds) ELSE '[]'::jsonb END AS events,h.name AS home_name,a.name AS away_name FROM dynasty.matches m JOIN dynasty.clubs h ON h.id=m.home_id JOIN dynasty.clubs a ON a.id=m.away_id WHERE m.season_id=$1 AND (h.company_id=$2 OR a.company_id=$2) ORDER BY m.scheduled_at DESC LIMIT 50",[s.id,id]);
  const {rows:[entry]}=await c.query('SELECT e.club_id FROM dynasty.competition_entries e JOIN dynasty.clubs cl ON cl.id=e.club_id WHERE e.season_id=$1 AND cl.company_id=$2',[s.id,id]);
  const {rows:[own]}=await c.query('SELECT id,division FROM dynasty.clubs WHERE company_id=$1 AND sport=$2',[id,sport]);
  return {season:s,standings,fixtures,joined:!!entry,hasClub:!!own,division:own?.division??5};
@@ -57,11 +58,11 @@ async function strength(c:pg.PoolClient,id:string,sport:Sport,tactic:string){
  return teamStrength(sport,rows,coach?.skill??0,tactic);
 }
 export async function processMatches(budget:{starts:number}){
- const {rows:due}=await pool.query("SELECT m.id,m.status,h.company_id AS home_company,a.company_id AS away_company FROM dynasty.matches m JOIN dynasty.clubs h ON h.id=m.home_id JOIN dynasty.clubs a ON a.id=m.away_id WHERE (m.status='scheduled' AND m.scheduled_at<=clock_timestamp()) OR (m.status='live' AND m.started_at<=clock_timestamp()-interval '90 seconds') ORDER BY (m.status='live') DESC,m.scheduled_at,(h.ai_strength IS NULL OR a.ai_strength IS NULL) DESC,m.id LIMIT 20");
+ const {rows:due}=await pool.query("SELECT m.id,m.status,h.company_id AS home_company,a.company_id AS away_company FROM dynasty.matches m JOIN dynasty.clubs h ON h.id=m.home_id JOIN dynasty.clubs a ON a.id=m.away_id WHERE (m.status='scheduled' AND m.scheduled_at<=clock_timestamp()) OR (m.status='live' AND m.started_at<=clock_timestamp()-live_seconds*interval '1 second') ORDER BY (m.status='live') DESC,m.scheduled_at,(h.ai_strength IS NULL OR a.ai_strength IS NULL) DESC,m.id LIMIT 20");
  for(const hint of due)await tx(async c=>{
  if(!budget.starts&&hint.status==='scheduled')return;
  for(const id of [hint.home_company,hint.away_company].sort())await settle(c,id);
- const {rows:[m]}=await c.query("SELECT * FROM dynasty.matches WHERE id=$1 AND ((status='scheduled' AND scheduled_at<=clock_timestamp()) OR (status='live' AND started_at<=clock_timestamp()-interval '90 seconds')) FOR UPDATE",[hint.id]);if(!m)return;
+ const {rows:[m]}=await c.query("SELECT * FROM dynasty.matches WHERE id=$1 AND ((status='scheduled' AND scheduled_at<=clock_timestamp()) OR (status='live' AND started_at<=clock_timestamp()-live_seconds*interval '1 second')) FOR UPDATE",[hint.id]);if(!m)return;
  const {rows:[h]}=await c.query('SELECT cl.*,co.owner_id FROM dynasty.clubs cl JOIN dynasty.companies co ON co.id=cl.company_id WHERE cl.id=$1',[m.home_id]);
  const {rows:[a]}=await c.query('SELECT cl.*,co.owner_id FROM dynasty.clubs cl JOIN dynasty.companies co ON co.id=cl.company_id WHERE cl.id=$1',[m.away_id]);
  if(m.status==='scheduled'){
@@ -69,10 +70,10 @@ export async function processMatches(budget:{starts:number}){
  if(budget.starts<=0)return;
  budget.starts--;
  const hs=await selectedStrength(c,h.id,h.sport,h.tactic,true),as=await selectedStrength(c,a.id,a.sport,a.tactic,true);
- const result=simulateLeague(h.sport,hs||h.ai_strength||0,as||a.ai_strength||0,h.tactic,a.tactic,await footballSquads(c,h.sport,h.id,a.id,h.tactic,a.tactic,hs||h.ai_strength||0,as||a.ai_strength||0,true));
+ const strengths=[hs||h.ai_strength||0,as||a.ai_strength||0],squads=await footballSquads(c,h.sport,h.id,a.id,h.tactic,a.tactic,strengths[0],strengths[1],true),result=simulateLeague(h.sport,strengths[0],strengths[1],h.tactic,a.tactic,squads),sim=liveSim(squads,result.seed,strengths,h.ai_strength===null||a.ai_strength===null);
  await consumeMatchBans(c,h.sport,[h.id,a.id]);
  if(h.ai_strength===null)await c.query('UPDATE dynasty.matches SET gate=$2 WHERE id=$1',[m.id,JSON.stringify(await quoteGate(c,h.id))]);
- await c.query("UPDATE dynasty.matches SET status='live',started_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);return;
+ await c.query("UPDATE dynasty.matches SET status='live',started_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4,sim=$5,live_seconds=$6 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events),sim&&JSON.stringify(sim),sim?LIVE_SECONDS:90]);return;
  }
  const result={home:m.home_score as number,away:m.away_score as number,events:m.events};
  if(m.gate&&h.ai_strength===null)await settleGate(c,h,m.id,m.gate,result.home-result.away);
