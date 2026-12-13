@@ -39,7 +39,7 @@ const password=z.string().min(12).max(128);
 const credentials=z.object({email,password}).strict();
 const profile=z.object({username:z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/),ceoName:z.string().trim().min(2).max(40),country:z.string().regex(/^[A-Z]{2}$/),companyName:z.string().trim().min(3).max(48),avatar:z.enum(['classic','executive','sport']),logo:z.enum(['crown','shield','star'])}).strict();
 const dummy=await hashPassword('unusable-dummy-password');
-app.get('/health',async(_q,res)=>{await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=20');res.json({ok:true,game:'SPORTS DYNASTY'})});
+app.get('/health',async(_q,res)=>{await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=22');res.json({ok:true,game:'SPORTS DYNASTY'})});
 app.get('/',(_q,res)=>res.json({game:'SPORTS DYNASTY',api:'/api/v1',health:'/health'}));
 app.post('/api/v1/auth/register',authLimit,async(req,res)=>{
  const v=credentials.parse(req.body);const hash=await hashPassword(v.password);
