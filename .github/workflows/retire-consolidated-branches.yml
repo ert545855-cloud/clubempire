@@ -1,0 +1,33 @@
+name: Retire consolidated branches
+on:
+  workflow_run:
+    workflows: ["SPORTS DYNASTY checks"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: read
+jobs:
+  cleanup:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - name: Retire only exact, integrated legacy heads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -f archive/legacy/branch-manifest.json || exit 0
+          while IFS=$'\t' read -r branch expected; do
+            [ "$branch" != main ] || continue
+            actual=$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)
+            [ "$actual" = "$expected" ] || continue
+            git merge-base --is-ancestor "$expected" HEAD || continue
+            count=$(gh pr list --state open --limit 100 --json headRefName,baseRefName --jq "map(select(.headRefName == \"$branch\" or .baseRefName == \"$branch\")) | length")
+            [ "$count" = 0 ] || continue
+            git push --force-with-lease="refs/heads/$branch:$expected" origin ":refs/heads/$branch"
+          done < <(jq -r '.[] | [.branch,.sha] | @tsv' archive/legacy/branch-manifest.json)

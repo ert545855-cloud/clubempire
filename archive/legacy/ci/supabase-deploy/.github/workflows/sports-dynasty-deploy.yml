@@ -1,0 +1,69 @@
+name: SPORTS DYNASTY deploy
+# Only the integrated release branch may deploy after its full checks pass:
+# 1) database migrations (same runner the API uses, idempotent, advisory-locked)
+# 2) the dynasty-api edge function (JWT gateway check off: the API authenticates itself)
+# 3) a health check that confirms the expected schema version is in place.
+# Needs repository secrets SUPABASE_ACCESS_TOKEN and SUPABASE_DB_URL (session pooler URI).
+on:
+  push:
+    branches: ['sports-dynasty/sports-management']
+    paths: ['online/api/**','online/supabase/**','.github/workflows/sports-dynasty-deploy.yml']
+  workflow_dispatch:
+concurrency:
+  group: sports-dynasty-deploy
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/sports-dynasty/sports-management'
+    uses: ./.github/workflows/sports-dynasty.yml
+  deploy:
+    if: github.ref == 'refs/heads/sports-dynasty/sports-management'
+    needs: checks
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_REF: qeprqyhtxumrmemnwmct
+      HAS_SECRETS: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' && secrets.SUPABASE_DB_URL != '' }}
+    steps:
+      - name: Secrets check
+        if: env.HAS_SECRETS != 'true'
+        run: echo "::warning::SUPABASE_ACCESS_TOKEN or SUPABASE_DB_URL is missing; nothing was deployed. Add them under Settings > Secrets and variables > Actions."
+      - uses: actions/checkout@v4
+        if: env.HAS_SECRETS == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_SECRETS == 'true'
+        with:
+          node-version: 22
+      - name: Install API dependencies
+        if: env.HAS_SECRETS == 'true'
+        working-directory: online/api
+        run: npm install --no-audit --no-fund
+      - name: Apply database migrations
+        if: env.HAS_SECRETS == 'true'
+        working-directory: online/api
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: npx tsx -e "import('./src/migrate.ts').then(async m=>{const {pool}=await import('./src/db.ts');const {rows:guard}=await pool.query(\"SELECT to_regclass('dynasty.academy_prospects') AS academy, EXISTS(SELECT 1 FROM dynasty.migrations WHERE version=30) AS v30\");if(guard[0].v30&&!guard[0].academy)throw Error('Migration 030 does not match canonical release history');await m.migrate();const {rows}=await pool.query('SELECT max(version) AS v FROM dynasty.migrations');console.log('schema version',rows[0].v);process.exit(0)}).catch(e=>{console.error(e);process.exit(1)})"
+      - uses: supabase/setup-cli@v1
+        if: env.HAS_SECRETS == 'true'
+        with:
+          version: latest
+      - name: Deploy edge function
+        if: env.HAS_SECRETS == 'true'
+        working-directory: online
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy dynasty-api --project-ref "$PROJECT_REF" --no-verify-jwt
+      - name: Health check
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          expected=$(grep -oE '[[][0-9]+,' online/api/src/migrate.ts | tr -d '[,' | sort -n | tail -1)
+          test -n "$expected"
+          for i in $(seq 1 12); do
+            body=$(curl -fsS "https://$PROJECT_REF.supabase.co/functions/v1/dynasty-api/health" || true)
+            echo "$body"
+            if echo "$body" | jq -e --argjson v "$expected" '.ok == true and .schema == $v' >/dev/null 2>&1; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Health check failed after deploy"; exit 1

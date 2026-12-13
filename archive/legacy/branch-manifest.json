@@ -1,0 +1,207 @@
+[
+  {
+    "branch": "ci/supabase-deploy",
+    "sha": "2b4484fc5052b02b3515c6e6e4180d505d6e9244",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "preview/screenshots",
+    "sha": "262bb8f53759ef416b73891cef64755f84d49c6d",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "sports-dynasty/android-emulator-smoke",
+    "sha": "ce4c052ea5763ab7a437eee56f0c5da32f18c7fb",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "sports-dynasty/edge-auth-smoke",
+    "sha": "b86995c2b3d79ae2c4d0ae6f28673a733166a59b",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "sports-dynasty/edge-health",
+    "sha": "affa3a655340ee78105ab9246c84a4724111dd0b",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "sports-dynasty/game-captures",
+    "sha": "6bdbab7db70a9a71d90a4407d2a9525e76310fab",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "sports-dynasty/mobile-captures",
+    "sha": "cc4f6541968afbde27830e7d4b788972f2b34aef",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "sports-dynasty/news-desk-smoke",
+    "sha": "d66e6898f68f0873d73040530242345a5757be4c",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "sports-dynasty/offline-edition",
+    "sha": "e7277938294f66742a168347c688c2c3773042cf",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "sports-dynasty/offline-screenshots",
+    "sha": "b1c5dd1b9d8f9a9362146c45f121f23b1de144e7",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "sports-dynasty/voice-smoke",
+    "sha": "ac7d8228ecfefcc568f4cf140b7899f8fedec641",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "sports-dynasty/ws-smoke",
+    "sha": "df4a033642469f48ed19d688ba89743f353a9109",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "sports-dynasty/3d-scene-qa",
+    "sha": "866380ad5ba784bf6ae39ec76bdb2931f77d192d",
+    "disposition": "archived-legacy"
+  },
+  {
+    "branch": "feature/achievements",
+    "sha": "d552d1fbbef62861a76015cd77f7101a5b17ccb2",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/board-goals",
+    "sha": "f70b9c01f1fa2513609f7a18878c6d0cd17ee393",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/club-identity",
+    "sha": "7c380bd235ac285aac52531250bdea4cb0d6aade",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/fm-engine",
+    "sha": "ef072363f1057ca89be805072881449bf90b6f7b",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/fm-world",
+    "sha": "2f5c352ab3f9d3f20f19c5e2c934836276c5e0cd",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/live-3d-club-kits",
+    "sha": "6ba93eebeb407264c931431a5b0f7c57c614c168",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/live-match",
+    "sha": "611d0e290a12f5179f368eca2803e19f63675416",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/onboarding",
+    "sha": "c7d64c0ef05aefd6bd8e7502c30326b95643eb84",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/squad-depth",
+    "sha": "54707d43595ca2b9edbc2360e150bfad5c3728c5",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/transfer-talks",
+    "sha": "279c787e3e3c983dfaa3fd4a1b90f701309c0d85",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "fix/chat-profile",
+    "sha": "0e91f228fae8d2e677f4061d706787cab614a60b",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/club-0102",
+    "sha": "ac611cdff10de6a4be24637f4867d6e76f71882c",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/combined-0106",
+    "sha": "9737a91bf8b6aa5f6d14175a1596acd3c65608de",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/combined-0108",
+    "sha": "9a38f16caf89af059967766350d57e556bdf89e1",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/estate-013",
+    "sha": "762320dfb57644d0432ebf471fc082b500f4ae2b",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/finance-011",
+    "sha": "3fd8a04fc2379eb05eb34ddda415d341c4bb746a",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/fiscal-014",
+    "sha": "38c56580f82bcaa2a9267a21a9e2d4b5f214f0ba",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/friends-league-0107",
+    "sha": "4baff8dffe81e22dda899b3d90d3781edfc2f902",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/html5-visual-upgrade",
+    "sha": "ada80e423e7edc1162c875c8f65caadea0667e97",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/investments-012",
+    "sha": "fa10dbfabc85730d417df73e893195708413a6a0",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/market-stadium-017",
+    "sha": "9459d81f95282f1bd92a4cf13f9dad28703aa47c",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/match-upgrade-0109",
+    "sha": "2b6052fec0cdedf847c4a425766b43a98ec4de47",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/online-foundation",
+    "sha": "f806bb4c7e3016ec90d61edd8bae92148dfb478c",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/realistic-match-graphics",
+    "sha": "2bbd6a9591f6324cb14bb5ecac5cefc07f3d54f4",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/sports-management",
+    "sha": "2b6052fec0cdedf847c4a425766b43a98ec4de47",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/team-chemistry",
+    "sha": "3332b325e01df5a3b59d301f6647273975cf7c1a",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/treasury-live-022",
+    "sha": "a9ad3602be20140829132d980fde7593b941458f",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "sports-dynasty/youth-academy",
+    "sha": "3888805759e5ad72581f3aa92c09c72d51c45d5f",
+    "disposition": "integrated-history"
+  }
+]
