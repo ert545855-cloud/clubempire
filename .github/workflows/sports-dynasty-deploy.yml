@@ -58,7 +58,7 @@ jobs:
       - name: Health check
         if: env.HAS_SECRETS == 'true'
         run: |
-          expected=$(grep -oE '\\[[0-9]+,' online/api/src/migrate.ts | tr -d '[,' | sort -n | tail -1)
+          expected=$(grep -oE '[[][0-9]+,' online/api/src/migrate.ts | tr -d '[,' | sort -n | tail -1)
           test -n "$expected"
           for i in $(seq 1 12); do
             body=$(curl -fsS "https://$PROJECT_REF.supabase.co/functions/v1/dynasty-api/health" || true)
