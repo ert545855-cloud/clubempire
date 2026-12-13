@@ -407,3 +407,16 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
  }finally{await db.end()}
 }
 console.log('Market HTTP smoke: all four guaranteed card packs, concurrent idempotency, roster entries, timed training, VIP, speed-up inventory and completion');
+
+const academy=await call('/academy/football',undefined,buyer);assert.ok(academy.prospects.length>=3&&academy.prospects.length<=5);
+assert.ok(academy.prospects.every(a=>a.age>=15&&a.age<=17&&typeof a.potential.min==='number'));
+const again=await call('/academy/football',undefined,buyer);assert.deepEqual(again.prospects.map(a=>a.id),academy.prospects.map(a=>a.id));
+const youth=academy.prospects[0],path='/academy/football/'+youth.id+'/action';
+await call(path,{action:'promote'},seller,404);
+const promoted=await call(path,{action:'promote'},buyer);assert.equal(promoted.status,'promoted');
+assert.ok((await call('/sports/football',undefined,buyer)).athletes.some(a=>a.id===promoted.athleteId));
+await call(path,{action:'promote'},buyer,409);
+await call('/academy/football/'+academy.prospects[1].id+'/action',{action:'release'},buyer);
+const listed=await call('/academy/football/'+academy.prospects[2].id+'/action',{action:'list'},buyer);assert.ok(listed.listingId);
+assert.equal((await call('/academy/football',undefined,buyer)).prospects.length,academy.prospects.length-3);
+console.log('Youth academy: season intake, idempotency, scoped promotion, release and existing transfer listing');

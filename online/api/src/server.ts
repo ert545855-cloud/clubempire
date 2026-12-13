@@ -1,3 +1,4 @@
+import academyRouter,{processAcademies} from './academy.js';
 import matchdayRouter from './matchday.js';
 import cardMarketRouter,{processTimedTraining} from './card-market.js';
 import operationsRouter,{processStaffContracts} from './operations.js';
@@ -104,7 +105,7 @@ app.get('/api/v1/world',async(_req,res)=>{
  const {rows}=await pool.query("SELECT c.id,c.name,c.logo,c.level,p.country,p.username,dynasty.projected_cash(f,now())::text AS net_cash FROM dynasty.companies c JOIN dynasty.user_profiles p ON p.user_id=c.owner_id JOIN dynasty.company_finances f ON f.company_id=c.id JOIN dynasty.users u ON u.id=c.owner_id WHERE NOT u.suspended ORDER BY dynasty.projected_cash(f,now()) DESC,c.id LIMIT 100");
  res.json({companies:rows});
 });
-app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter);
+app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,academyRouter);
 app.use((_req,res)=>res.status(404).json({error:'Özellik bulunamadı'}));
 app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
  if(err instanceof GameError){res.status(err.status).json({error:err.message});return}
@@ -116,7 +117,7 @@ app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.Nex
 await migrate();
 const server=app.listen(Number(process.env.PORT??8080),'0.0.0.0',()=>console.log('SPORTS DYNASTY API ready'));
 const realtime=attachRealtime(server);
-let running=false;const tick=async()=>{if(running)return;running=true;try{await collectBankLoans();await ensureAiLeague();await completeDueFacilities();await returnPlayerLoans();await releaseExpiredContracts();await manageAiClubs();await processMatches();await processFriendlies();await processCups();await processStaffContracts();await processTimedTraining()}catch(e){console.error('match worker error',e instanceof Error?e.message:'unknown')}finally{running=false}};
+let running=false;const tick=async()=>{if(running)return;running=true;try{await collectBankLoans();await ensureAiLeague();await completeDueFacilities();await returnPlayerLoans();await releaseExpiredContracts();await manageAiClubs();await processMatches();await processFriendlies();await processCups();await processStaffContracts();await processTimedTraining();await processAcademies()}catch(e){console.error('match worker error',e instanceof Error?e.message:'unknown')}finally{running=false}};
 const timer=setInterval(()=>void tick(),15000);void tick();
 let voiceRunning=false;const voiceTimer=setInterval(()=>{if(voiceRunning)return;voiceRunning=true;void reconcileVoice().catch(e=>console.error('voice reconciliation failed',e instanceof Error?e.name:'unknown')).finally(()=>{voiceRunning=false})},15000);
 for(const signal of ['SIGTERM','SIGINT'] as const)process.on(signal,()=>{clearInterval(timer);clearInterval(voiceTimer);realtime.close();server.close(()=>{void pool.end().then(()=>process.exit(0))})});
