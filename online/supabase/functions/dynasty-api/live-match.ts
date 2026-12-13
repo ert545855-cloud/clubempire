@@ -5,7 +5,7 @@ import {tx} from './db.ts';
 import {settle} from './economy.ts';
 import {company,GameError} from './sports.ts';
 import {simulateLeague} from './competition-rules.ts';
-import {MAX_SUBS,type MatchOrder} from './continuous-football.ts';
+import {MAX_SUBS,FOOTBALL_ENGINE_VERSION,type MatchOrder} from './continuous-football.ts';
 import type {MatchSquad} from './football-physics.ts';
 import type {Sport} from './game-rules.ts';
 
@@ -15,11 +15,11 @@ export const MATCH_SECONDS=5400;
 /** Orders take effect from the next full minute, at least half a minute ahead of what anyone has already seen. */
 export const ORDER_LEAD=30;
 export const MAX_ORDERS=6;
-export type LiveSim={seed:number;strengths:[number,number];tactics:[string,string];squads:[MatchSquad,MatchSquad];orders:MatchOrder[]};
+export type LiveSim={seed:number;strengths:[number,number];tactics:[string,string];squads:[MatchSquad,MatchSquad];orders:MatchOrder[];engineVersion?:1|2};
 
 export function liveSim(squads:[MatchSquad,MatchSquad]|undefined,seed:number|undefined,strengths:number[],human:boolean):LiveSim|null{
  if(!human||!squads||seed===undefined)return null;
- return {seed,strengths:[strengths[0],strengths[1]],tactics:[squads[0].tactic,squads[1].tactic],squads,orders:[]};
+ return {seed,strengths:[strengths[0],strengths[1]],tactics:[squads[0].tactic,squads[1].tactic],squads,orders:[],engineVersion:FOOTBALL_ENGINE_VERSION};
 }
 export const matchClock=(elapsedSeconds:number,liveSeconds:number)=>Math.max(0,Math.min(MATCH_SECONDS,elapsedSeconds/Math.max(1,liveSeconds)*MATCH_SECONDS));
 export const orderClock=(clock:number)=>Math.ceil((clock+ORDER_LEAD)/60)*60;
@@ -90,7 +90,7 @@ router.post('/live-matches/:kind/:id/orders',async(req,res)=>{
   if(clock>=MATCH_SECONDS)fail('Maç bitti');
   const next=validateOrder(sim,side as 0|1,v,clock);
   const orders=[...sim.orders,next];
-  const result=simulateLeague(m.sport as Sport,sim.strengths[0],sim.strengths[1],sim.tactics[0],sim.tactics[1],sim.squads,{seed:sim.seed,orders});
+  const result=simulateLeague(m.sport as Sport,sim.strengths[0],sim.strengths[1],sim.tactics[0],sim.tactics[1],sim.squads,{seed:sim.seed,orders,engineVersion:sim.engineVersion??1});
   const applied=result.events.filter(e=>e.elapsedSeconds===next.clock&&e.incident?.manager&&e.incident.side===side).length;
   await c.query(`UPDATE ${TABLE[kind]} SET events=$2,home_score=$3,away_score=$4,sim=$5 WHERE id=$1`,[id,JSON.stringify(result.events),result.home,result.away,JSON.stringify({...sim,orders})]);
   return {ok:true,minute:Math.round(next.clock/60),requested:next.subs?.length??0,applied,tactic:next.tactic??null};
