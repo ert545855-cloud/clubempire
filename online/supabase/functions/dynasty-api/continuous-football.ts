@@ -1,0 +1,87 @@
+import type {FootballEvent,FootballTelemetry,MatchAthlete,MatchSquad,MatchIncident,PhysicsFrame} from './football-physics.ts';
+// Simulated game clock advances through all 5400 regulation seconds.
+// State remains continuous except for legal restarts. Client gets sampled frames, not every physics tick.
+const DT=.25,END=5400,MAX_X=25,MAX_Z=16;
+const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x)),round=(x:number)=>Math.round(x*100)/100;
+const rng=(seed:number)=>{let v=seed>>>0;return()=>{v=(Math.imul(v,1664525)+1013904223)>>>0;return v/4294967296}};
+type Side=0|1;
+type P={side:Side;slot:number;athlete:MatchAthlete;x:number;z:number;vx:number;vz:number;active:boolean;yellow:boolean};
+type Ball={x:number;z:number;y:number;vx:number;vz:number;vy:number};
+const formations:Record<string,number[][]>={'4-3-3':[[-23,0],[-14,-11],[-15,-4],[-15,4],[-14,11],[-6,0],[-2,-5],[-2,5],[10,-10],[12,0],[10,10]],'4-4-2':[[-23,0],[-14,-11],[-15,-4],[-15,4],[-14,11],[-3,-11],[-4,-4],[-4,4],[-3,11],[11,-4],[11,4]],'3-5-2':[[-23,0],[-15,-9],[-16,0],[-15,9],[-4,-12],[-7,0],[-2,-4],[-2,4],[-4,12],[11,-4],[11,4]]};
+const blank=(side:Side):FootballTelemetry=>({side,possessionSeconds:0,shots:0,onTarget:0,passes:0,completedPasses:0,threat:0,action:'pass',actorSlot:0});
+export function simulateContinuousFootball(homeStrength:number,awayStrength:number,seed:number,squads:[MatchSquad,MatchSquad]){
+ const random=rng(seed),strength=[clamp(homeStrength,0,100),clamp(awayStrength,0,100)],bench=squads.map(s=>s.bench.map(a=>({...a}))),subs=[0,0],spent=new Map<string,number>();
+ const people:P[]=squads.flatMap((s,i)=>s.starters.map((a,slot)=>{const [x,z]=(formations[s.formation]??formations['4-3-3'])[slot];return {side:i as Side,slot,athlete:{...a},x:x*(i===0?1:-1),z,vx:0,vz:0,active:!a.unavailable,yellow:false}}));
+ let home=0,away=0,owner:P|null=null,release:P|null=null,passTarget:P|null=null,flight:'pass'|'shot'|null=null,decision=0,clock=0,restartAt=0,header=false;
+ let lastActor:P|null=null,lastAction:FootballTelemetry['action']='pass',lastHeader=false,lastText='Takımlar pas bağlantısı arıyor.',lastGoal:P|null=null,shotTarget=false;
+ const ball:Ball={x:0,z:0,y:.19,vx:0,vz:0,vy:0};
+ let metrics:[FootballTelemetry,FootballTelemetry]=[blank(0),blank(1)],frames:PhysicsFrame[]=[];
+ const events:FootballEvent[]=[{phase:'0′',home,away,text:'Hakemin düdüğüyle maç başladı.',lineups:squads,simulation:'continuous',elapsedSeconds:0}];
+ const sideName=(s:Side)=>s===0?'Ev sahibi':'Deplasman';
+ const dismissed=()=>people.filter(p=>!p.active).map(p=>p.side*11+p.slot);
+ const mean=(s:Side)=>{const list=people.filter(p=>p.side===s&&p.active);return list.length?round(list.reduce((a,p)=>a+p.athlete.condition,0)/list.length):0};
+ const snapshot=()=>[round(ball.x),round(ball.y),round(ball.z),...people.flatMap(p=>[round(p.x),round(p.z)])];
+ const remember=(p:P)=>{if(p.athlete.id)spent.set(p.athlete.id,p.athlete.condition)};
+ const pushIncident=(incident:MatchIncident,text:string)=>events.push({phase:Math.ceil(clock/60)+'′',home,away,text,incident,simulation:'continuous',elapsedSeconds:clock,dismissed:dismissed(),condition:[mean(0),mean(1)]});
+ const reset=(side:Side,x=0,z=0,full=false)=>{if(full)for(const p of people){const [px,pz]=(formations[squads[p.side].formation]??formations['4-3-3'])[p.slot];p.x=px*(p.side===0?1:-1);p.z=pz;p.vx=p.vz=0}
+ const candidates=people.filter(p=>p.side===side&&p.active&&p.slot!==0);const p=(candidates.length?candidates:people.filter(p=>p.side===side&&p.active)).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0];owner=p??null;if(p){p.x=clamp(x,-24.4,24.4);p.z=clamp(z,-15.4,15.4)}Object.assign(ball,{x,y:.19,z,vx:0,vz:0,vy:0});release=null;passTarget=null;flight=null;restartAt=clock+2;decision=clock+3+random()*5;};
+ const attach=(p:P)=>{if(flight==='pass'&&release&&p.side===release.side&&p!==release){metrics[p.side].completedPasses++;}owner=p;flight=null;release=null;passTarget=null;decision=clock+2+random()*7;ball.vx=ball.vz=ball.vy=0;ball.y=.19};
+ const minuteEvent=()=>{const actor=lastGoal??lastActor,action=lastGoal?'goal':lastAction;const e:FootballEvent={phase:Math.ceil(clock/60)+'′',home,away,text:lastGoal?'GOL! '+sideName(lastGoal.side)+' · '+lastGoal.athlete.name:lastText,frames,telemetryBatch:metrics.map(m=>({...m,possessionSeconds:round(m.possessionSeconds),threat:round(m.threat)})),simulation:'continuous',elapsedSeconds:clock,dismissed:dismissed(),condition:[mean(0),mean(1)]};
+ if(actor){e.athlete={...actor.athlete};e.telemetry={...blank(actor.side),action,actorSlot:actor.slot};e.header=lastHeader;}events.push(e);metrics=[blank(0),blank(1)];frames=[snapshot()];lastGoal=null;lastActor=null;lastAction='pass';lastHeader=false;lastText='Oyun devam ediyor.'};
+ reset(0,0,0,true);frames.push(snapshot());
+ for(let tick=1;tick<=END/DT;tick++){
+ clock=tick*DT;
+ if(clock>=restartAt){
+ const target=owner??passTarget;const pressing=[0,1].map(s=>people.filter(p=>p.active&&p.side===s&&p.slot!==0).sort((a,b)=>Math.hypot(a.x-ball.x,a.z-ball.z)-Math.hypot(b.x-ball.x,b.z-ball.z))[0]);
+ for(const p of people){if(!p.active)continue;const dir=p.side===0?1:-1,[fx,fz]=(formations[squads[p.side].formation]??formations['4-3-3'])[p.slot];let tx=fx*dir+ball.x*.32,tz=fz*.9+ball.z*.22;
+ const tactic=squads[p.side].tactic;tx+=dir*(tactic==='attack'?2:tactic==='defense'?-2:0);
+ if(p.slot===0){tx=-dir*23.7;tz=clamp(ball.z*.32,-1.65,1.65)}
+ else if(p===owner){tx=dir*23;tz=clamp(p.z*.91,-12,12)}
+ else if(p===passTarget){tx=ball.x+ball.vx*.4;tz=ball.z+ball.vz*.4}
+ else if(p===pressing[p.side]&&(!owner||owner.side!==p.side)){tx=ball.x;tz=ball.z}
+ else if(target&&target.side===p.side){tx+=dir*2}
+ const dx=tx-p.x,dz=tz-p.z,len=Math.hypot(dx,dz)||1,pace=(2.1+p.athlete.rating*.017)*(.65+p.athlete.condition*.0035),v=Math.min(pace,len*1.6);
+ p.vx+=clamp(dx/len*v-p.vx,-DT*6,DT*6);p.vz+=clamp(dz/len*v-p.vz,-DT*6,DT*6);p.x=clamp(p.x+p.vx*DT,-24.6,24.6);p.z=clamp(p.z+p.vz*DT,-15.6,15.6);
+ p.athlete.condition=Math.max(20,p.athlete.condition-(Math.hypot(p.vx,p.vz)/pace)*DT*.0035);
+ }
+ for(let i=0;i<people.length;i++)for(let j=i+1;j<people.length;j++){const a=people[i],b=people[j];if(!a.active||!b.active)continue;const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);if(d>0.0001&&d<.55){const correction=(.55-d)*.5/d;a.x=clamp(a.x-dx*correction,-24.6,24.6);b.x=clamp(b.x+dx*correction,-24.6,24.6);a.z=clamp(a.z-dz*correction,-15.6,15.6);b.z=clamp(b.z+dz*correction,-15.6,15.6)}}
+ if(owner){const p=owner,dir=p.side===0?1:-1,m=metrics[p.side];m.possessionSeconds+=DT;ball.x=clamp(p.x+dir*.35,-24.8,24.8);ball.z=p.z;ball.y=.19;
+ const challenger=pressing[1-p.side];
+ if(challenger&&Math.hypot(challenger.x-p.x,challenger.z-p.z)<.8&&clock>=decision-1&&random()<.13){
+ if(random()<.09&&challenger.slot!==0){const red=challenger.yellow||random()<.025;if(red)challenger.active=false;else challenger.yellow=true;pushIncident({kind:red?'red':'yellow',side:challenger.side,slot:challenger.slot,athlete:{...challenger.athlete}},challenger.athlete.name+(red?' kırmızı kart':' sarı kart'));decision=clock+2;}
+ else {attach(challenger);}
+ }else if(clock>=decision){
+ const distance=Math.hypot(dir*25-p.x,p.z),canShoot=distance<16&&p.slot!==0,shoot=canShoot&&random()<clamp(.14+(16-distance)*.035,.14,.55);
+ if(shoot){const accuracy=clamp(.46+(p.athlete.rating-60)/200+(strength[p.side]-strength[1-p.side])/220,.18,.76);shotTarget=random()<accuracy;const goalZ=shotTarget?(random()-.5)*2.65:(random()<.5?-1:1)*(2.1+random()*4.8);header=random()<.1;ball.y=header?1.65:.19;const travel=clamp(distance/16,.3,1.1);ball.vx=(dir*26-ball.x)/travel;ball.vz=(goalZ-ball.z)/travel;ball.vy=header?-.3:1.2+random()*2.2;m.shots++;m.onTarget+=Number(shotTarget);m.threat+=clamp(.42*Math.exp(-distance/12)*(1-Math.min(.8,Math.abs(p.z)/19)),.005,.4);flight='shot';lastActor=p;lastAction='shot';lastHeader=header;lastText=sideName(p.side)+(header?' kafa vuruşu':' şut')+' denedi.';release=p;owner=null;passTarget=null;
+ }else{const options=people.filter(q=>q.active&&q.side===p.side&&q!==p&&q.slot!==0&&Math.hypot(q.x-p.x,q.z-p.z)<22).map(q=>({q,score:(q.x-p.x)*dir*.7-Math.abs(q.z-p.z)*.18+random()*8})).sort((a,b)=>b.score-a.score);
+ const q=options[0]?.q;if(q){const d=Math.hypot(q.x-p.x,q.z-p.z),travel=clamp(d/9,.4,2.5);ball.vx=(q.x+q.vx*.2-ball.x)/travel;ball.vz=(q.z+q.vz*.2-ball.z)/travel;ball.vy=.6;passTarget=q;release=p;flight='pass';m.passes++;lastActor=p;if(!lastGoal){lastAction='pass';lastHeader=false;lastText=sideName(p.side)+' paslarla ilerliyor.'}owner=null;}else decision=clock+3;}
+ }
+ }else{
+ const ox=ball.x,oz=ball.z;ball.x+=ball.vx*DT;ball.z+=ball.vz*DT;ball.y+=ball.vy*DT;ball.vy-=9.81*DT;
+ if(ball.y<.19){ball.y=.19;ball.vy=Math.abs(ball.vy)>1?-ball.vy*.25:0;ball.vx*=.92;ball.vz*=.92;}
+ const crossed=Math.abs(ball.x)>=25&&Math.abs(ox)<25,ratio=crossed?(Math.sign(ball.x)*25-ox)/(ball.x-ox):0,crossZ=oz+(ball.z-oz)*ratio;
+ const shooter=release,shootSide=shooter?.side;
+ if(crossed&&Math.abs(crossZ)<=1.69&&ball.y<=1.91&&flight==='shot'&&shooter&&Math.sign(ball.x)===(shooter.side===0?1:-1)){
+ if(shooter.side===0)home++;else away++;lastGoal=shooter;lastActor=shooter;lastAction='goal';lastHeader=header;lastText='GOL! '+sideName(shooter.side)+' · '+shooter.athlete.name;ball.x=Math.sign(ball.x)*25.35;ball.z=crossZ;frames.push(snapshot());minuteEvent();reset((1-shooter.side) as Side,0,0,true);frames=[snapshot()];}
+ else if(Math.abs(ball.x)>25.1||Math.abs(ball.z)>16.1){const restartSide=(1-(shootSide??0)) as Side;reset(restartSide,clamp(ball.x,-24.3,24.3),clamp(ball.z,-15.3,15.3));}
+ else{
+ const candidates=people.filter(p=>p.active&&p!==release&&ball.y<(p.slot===0?1.7:.75)).map(p=>({p,d:Math.hypot(p.x-ball.x,p.z-ball.z)})).filter(v=>v.d<(v.p.slot===0?1.05:.82)).sort((a,b)=>a.d-b.d);
+ const hit=candidates[0]?.p;if(hit){if(flight==='shot'&&hit.slot===0&&shooter&&hit.side!==shooter.side){lastAction='save';lastActor=shooter;lastHeader=header;lastText=sideName(shooter.side)+' şutunda kaleci kurtardı.';}attach(hit);}
+ else if(Math.hypot(ball.vx,ball.vz)<.6&&ball.y<.4){const nearest=people.filter(p=>p.active).sort((a,b)=>Math.hypot(a.x-ball.x,a.z-ball.z)-Math.hypot(b.x-ball.x,b.z-ball.z))[0];if(nearest&&Math.hypot(nearest.x-ball.x,nearest.z-ball.z)<1.3)attach(nearest);else if(clock%8===0&&nearest)reset(nearest.side,ball.x,ball.z);}
+ }
+ }
+ }
+ if(tick%240===0){for(const side of [0,1] as const){
+ const active=people.filter(p=>p.side===side&&p.active&&p.slot!==0).sort((a,b)=>a.athlete.condition-b.athlete.condition);
+ const low=active[0];if(!low)continue;let injured=false;
+ if(clock>900&&random()<.007&&low.athlete.condition<85){injured=true;low.athlete.condition=Math.max(20,low.athlete.condition-18);pushIncident({kind:'injury',side,slot:low.slot,athlete:{...low.athlete}},low.athlete.name+' sakatlık yaşadı.');}
+ if((injured||clock>=3300&&clock%300===0&&low.athlete.condition<82)&&subs[side]<5&&bench[side].length){let ix=bench[side].findIndex(a=>a.position===low.athlete.position);if(ix<0)ix=bench[side].findIndex(a=>a.position!=='GK');if(ix>=0){const old={...low.athlete};remember(low);const replacement=bench[side].splice(ix,1)[0];low.athlete=replacement;low.yellow=false;subs[side]++;pushIncident({kind:'substitution',side,slot:low.slot,athlete:old,replacement:{...replacement}},old.name+' çıktı · '+replacement.name+' oyunda');}}
+ else if(injured){remember(low);low.active=false;if(owner===low)owner=null;}
+ }}
+ if(tick%20===0)frames.push(snapshot());
+ if(tick%240===0){if(frames.length>1)minuteEvent();if(clock===2700){events.push({phase:'45′',home,away,text:'DEVRE ARASI',simulation:'continuous',elapsedSeconds:clock});reset(1,0,0,true);frames=[snapshot()];}}
+ }
+ for(const p of people)remember(p);
+ events.push({phase:'90′',home,away,text:'MAÇ BİTTİ · Hakem son düdüğü çaldı.',simulation:'continuous',elapsedSeconds:END,condition:[mean(0),mean(1)],dismissed:dismissed(),playerConditions:[...spent].map(([id,condition])=>({id,condition:round(condition)}))});
+ return {home,away,events};
+}

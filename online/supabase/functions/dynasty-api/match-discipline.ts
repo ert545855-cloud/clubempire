@@ -24,5 +24,6 @@ export async function settleMatchDiscipline(c:pg.PoolClient,key:string,sport:str
  if(next.bans>a.suspension_matches)await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'match',$2,$3,$4) ON CONFLICT DO NOTHING",['ban:'+key+':'+id,sport,a.name+' cezalı','Bir sonraki resmî karşılaşmada forma giyemez.']);
  }
  }
+ for(const e of events)for(const a of e.playerConditions??[])if(known.has(a.id))finalCondition.set(a.id,Math.max(0,Math.min(100,Math.round(a.condition))));
  for(const [id,value] of finalCondition)await c.query('UPDATE dynasty.athletes SET condition=least(condition,$2) WHERE id=$1',[id,value]);
 }
