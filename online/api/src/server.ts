@@ -22,6 +22,7 @@ import completionRouter,{releaseExpiredContracts} from './completion.js';
 import {completeDueFacilities} from './sports.js';
 import worldPlusRouter from './world-plus.js';
 import {manageAiClubs} from './ai-management.js';
+import investmentsRouter from './investments.js';
 import financeWorldRouter,{collectBankLoans} from './finance-world.js';
 import playerLoanRouter,{returnPlayerLoans} from './player-loans.js';
 import friendlyRouter,{processFriendlies} from './friendlies.js';
@@ -39,7 +40,7 @@ const password=z.string().min(12).max(128);
 const credentials=z.object({email,password}).strict();
 const profile=z.object({username:z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/),ceoName:z.string().trim().min(2).max(40),country:z.string().regex(/^[A-Z]{2}$/),companyName:z.string().trim().min(3).max(48),avatar:z.enum(['classic','executive','sport']),logo:z.enum(['crown','shield','star'])}).strict();
 const dummy=await hashPassword('unusable-dummy-password');
-app.get('/health',async(_q,res)=>{await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=22');res.json({ok:true,game:'SPORTS DYNASTY'})});
+app.get('/health',async(_q,res)=>{await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=23');res.json({ok:true,game:'SPORTS DYNASTY'})});
 app.get('/',(_q,res)=>res.json({game:'SPORTS DYNASTY',api:'/api/v1',health:'/health'}));
 app.post('/api/v1/auth/register',authLimit,async(req,res)=>{
  const v=credentials.parse(req.body);const hash=await hashPassword(v.password);
@@ -99,7 +100,7 @@ app.get('/api/v1/world',async(_req,res)=>{
  const {rows}=await pool.query("SELECT c.id,c.name,c.logo,c.level,p.country,p.username,(f.cash + greatest(0,floor(extract(epoch FROM (now()-f.last_settled_at))/60))::bigint*(f.income_per_min-f.expense_per_min)-f.debt)::text AS net_cash FROM dynasty.companies c JOIN dynasty.user_profiles p ON p.user_id=c.owner_id JOIN dynasty.company_finances f ON f.company_id=c.id JOIN dynasty.users u ON u.id=c.owner_id WHERE NOT u.suspended ORDER BY (f.cash + greatest(0,floor(extract(epoch FROM (now()-f.last_settled_at))/60))::bigint*(f.income_per_min-f.expense_per_min)-f.debt) DESC,c.id LIMIT 100");
  res.json({companies:rows});
 });
-app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter);
+app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter);
 app.use((_req,res)=>res.status(404).json({error:'Özellik bulunamadı'}));
 app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
  if(err instanceof GameError){res.status(err.status).json({error:err.message});return}

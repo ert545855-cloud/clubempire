@@ -28,9 +28,10 @@ export async function cashMove(c:Client,id:string,kind:string,amount:bigint,even
 export async function rates(c:Client,id:string){
  // Rate mutations take effect at the next unaccounted minute; no resetting the accrual cursor.
  const {rows}=await c.query('SELECT sport FROM dynasty.clubs WHERE company_id=$1',[id]);
- const income=500n+rows.reduce((n,x)=>n+RULES[x.sport as Sport].income,0n);
+ const {rows:[biz]}=await c.query('SELECT COALESCE(sum(revenue),0) revenue,COALESCE(sum(costs),0) costs FROM dynasty.businesses WHERE company_id=$1',[id]);
+ const income=500n+BigInt(biz.revenue)+rows.reduce((n,x)=>n+RULES[x.sport as Sport].income,0n);
  const {rows:[w]}=await c.query("SELECT (COALESCE((SELECT sum(ac.wage_per_min) FROM dynasty.athlete_contracts ac JOIN dynasty.clubs cl ON cl.id=ac.club_id WHERE cl.company_id=$1 AND ac.ended_at IS NULL),0)+COALESCE((SELECT sum(e.wage_per_min) FROM dynasty.employees e JOIN dynasty.clubs cl ON cl.id=e.club_id WHERE cl.company_id=$1),0))::text AS wage",[id]);
- await c.query('UPDATE dynasty.company_finances SET income_per_min=$2,expense_per_min=$3 WHERE company_id=$1',[id,income.toString(),(200n+BigInt(w.wage)+BigInt(rows.length)*80n).toString()]);
+ await c.query('UPDATE dynasty.company_finances SET income_per_min=$2,expense_per_min=$3 WHERE company_id=$1',[id,income.toString(),(200n+BigInt(biz.costs)+BigInt(w.wage)+BigInt(rows.length)*80n).toString()]);
 }
 export async function completeUpgrades(c:Client,clubId:string){
  await c.query("WITH due AS (UPDATE dynasty.facility_upgrades u SET completed_at=clock_timestamp() FROM dynasty.company_facilities f WHERE u.facility_id=f.id AND f.club_id=$1 AND u.completed_at IS NULL AND u.completes_at<=clock_timestamp() RETURNING u.facility_id,u.target_level) UPDATE dynasty.company_facilities f SET level=due.target_level FROM due WHERE f.id=due.facility_id",[clubId]);
