@@ -1,0 +1,26 @@
+name: SPORTS DYNASTY live health
+on:
+  push:
+    branches: [main]
+    paths: ['online/**','.github/workflows/sports-dynasty-live-health.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Verify public API and required schema
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 24); do
+            body=$(curl -fsS --max-time 15 https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api/health || true)
+            if printf '%s' "$body" | jq -e '.ok == true and .game == "SPORTS DYNASTY" and .schema >= 37' >/dev/null 2>&1; then
+              printf '%s\n' "$body"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Live API health/schema could not be verified"
+          exit 1

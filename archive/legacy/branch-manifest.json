@@ -208,5 +208,15 @@
     "branch": "feature/cosmetics",
     "sha": "ac3b265c09f87843b819b87f5e93ce9dd55b3c01",
     "disposition": "integrated-history"
+  },
+  {
+    "branch": "integration/unified-main-01010",
+    "sha": "838e2b525ae355fdc3d1e6bda57ea1535a93571e",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/trophy-museum",
+    "sha": "112abbf791e4c7327b53f9d2594ef42fafb1bd72",
+    "disposition": "integrated-history"
   }
 ]
