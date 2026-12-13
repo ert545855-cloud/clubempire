@@ -4,6 +4,7 @@ import type pg from 'npm:pg@8.16.3';
 import {pool,tx} from './db.ts';
 import {GameError} from './sports.ts';
 import {communityChanged} from './community-events.ts';
+import {badges} from './achievements.ts';
 const router=Router(),uuid=z.string().uuid(),id=z.string().regex(/^[1-9][0-9]{0,18}$/).refine(x=>BigInt(x)<=9223372036854775807n);
 const room=z.string().regex(/^(general|football|basketball|esports|boxing|market|(?:group|match)-[0-9a-f-]{36})$/);
 const empty=z.object({}).strict();
@@ -94,7 +95,7 @@ router.get('/community/profiles/:id',async(req,res)=>{
  (SELECT CASE WHEN f.status='accepted' THEN 'friends' WHEN f.status='pending' AND f.requester_id=$1 THEN 'sent' WHEN f.status='pending' THEN 'received' WHEN f.status='declined' THEN 'declined' END FROM dynasty.friendships f WHERE (f.requester_id=$1 AND f.recipient_id=p.user_id) OR (f.requester_id=p.user_id AND f.recipient_id=$1) LIMIT 1) AS friendship,
  u.created_at AS joined_at
  FROM dynasty.user_profiles p JOIN dynasty.companies c ON c.owner_id=p.user_id JOIN dynasty.users u ON u.id=p.user_id WHERE p.user_id=$2 AND NOT u.suspended AND ${visibility('p.user_id')}`,[uid,other]);
- if(!p)return fail('Profil bulunamadı',404);res.json(p);
+ if(!p)return fail('Profil bulunamadı',404);const {rows:[co]}=await pool.query('SELECT id FROM dynasty.companies WHERE owner_id=$1',[p.user_id]);res.json({...p,badges:co?await badges(pool,co.id,8):null});
 });
 router.post('/community/profiles/:id/follow',async(req,res)=>{
  const uid=res.locals.user.id,other=uuid.parse(req.params.id),v=z.object({enabled:z.boolean()}).strict().parse(req.body);
