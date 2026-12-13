@@ -589,3 +589,27 @@ console.log('Friend league smoke: invite, ownership, removal, odd capacity, AI f
  assert.equal((await call('/me',undefined,owner)).branches.find(b=>b.sport==='football').crest.shape,'round');
  console.log('Club identity HTTP smoke: validated crest and kits, saved and shown on club, public profile and header data');
 }
+
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const shopper=await register('vitrin');await call('/sports/football/found',{name:'Vitrin '+suffix},shopper,201);
+  const cid=(await call('/me',undefined,shopper)).company.id;
+  await call('/achievements',undefined,shopper);
+  await db.query('UPDATE dynasty.company_finances SET gold=200 WHERE company_id=$1',[cid]);
+  const shop=await call('/cosmetics',undefined,shopper);assert.equal(shop.gold,200);assert.ok(shop.titles.some(t=>t.code==='first_club'));
+  const bought=await call('/cosmetics/frame_silver/buy',{},shopper);assert.equal(bought.gold,170);assert.equal(bought.equipped,'frame_silver');
+  await call('/cosmetics/frame_silver/buy',{},shopper,409);
+  await call('/cosmetics/frame_champion/buy',{},shopper,409);
+  await call('/cosmetics/equip',{slot:'name_color',value:'name_gold'},shopper,400);
+  await call('/cosmetics/name_gold/buy',{},shopper);
+  await call('/cosmetics/equip',{slot:'title',value:'champion'},shopper,400);
+  const eq=(await call('/cosmetics/equip',{slot:'title',value:'first_club'},shopper)).equipped;assert.equal(eq.frame,'frame_silver');assert.equal(eq.name_color,'name_gold');assert.ok(eq.title_label.includes('İlk adım'));
+  await call('/community/posts',{body:'Yeni çerçeve '+suffix},shopper,201);
+  const post=(await call('/community/feed?mode=latest&q='+encodeURIComponent('Yeni çerçeve '+suffix),undefined,shopper)).posts[0];
+  assert.equal(post.cosmetics.frame,'frame_silver');
+  assert.equal((await call('/community/profiles/'+post.author_id,undefined,shopper)).cosmetics.name_color,'name_gold');
+  assert.equal((await call('/cosmetics/equip',{slot:'frame',value:null},shopper)).equipped.frame,null);
+  console.log('Cosmetics HTTP smoke: buy with gold once, locked items, equip and unequip, titles, shown on posts and profiles');
+ }finally{await db.end()}
+}

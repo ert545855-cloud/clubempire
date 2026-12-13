@@ -203,5 +203,10 @@
     "branch": "sports-dynasty/youth-academy",
     "sha": "3888805759e5ad72581f3aa92c09c72d51c45d5f",
     "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/cosmetics",
+    "sha": "ac3b265c09f87843b819b87f5e93ce9dd55b3c01",
+    "disposition": "integrated-history"
   }
 ]
