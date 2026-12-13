@@ -11,14 +11,17 @@ try{
  await page.setContent('<style>html,body{margin:0;background:#0b1425;color:white}#scene{width:100vw;height:84vh;display:block}#controls{display:flex;gap:5px}</style><canvas id="scene"></canvas><div id="info"></div><div id="caption"></div><div id="labels"></div><div id="controls">'+['play','prev','next','camera','night'].map(x=>'<button id="'+x+'">'+x+'</button>').join('')+'</div>');
  await page.evaluate(q=>{window.__messages=[];window.ReactNativeWebView={postMessage(s){window.__messages.push(JSON.parse(s))}};window.DYNASTY_SCENE={mode:'match',sport:'football',quality:q,camera:'wide',autoplay:false,events:[]}},quality);
  await page.addScriptTag({content:source});
- await page.waitForFunction(()=>window.__dynastyReady===true,{timeout:30000});
+ await page.waitForFunction(()=>window.__dynastyReady===true,undefined,{timeout:30000});
+ await page.waitForTimeout(600);
  await page.evaluate(()=>{const frame=[0,.2,0,...Array.from({length:22},(_,i)=>[i<11?-15+i*1.4:15-(i-11)*1.4,(i%5-2)*3]).flat()];const team=side=>({formation:'4-3-3',starters:Array.from({length:11},(_,i)=>({id:side+'-'+i,name:'Player '+i,position:i?'ST':'GK'}))});window.updateEvents([{phase:'0′',home:0,away:0,text:'Kickoff',frames:[frame,frame],lineups:[team(0),team(1)]},{phase:'1′',home:1,away:0,text:'GOL!',frames:[frame,frame],telemetry:{side:0,actorSlot:9,action:'goal'}}])});
  assert.equal(await page.evaluate(()=>window.__dynastyEventCount),2);
  await page.locator('#next').click();
  assert.equal(await page.evaluate(()=>window.__dynastyEventIndex),1);
  await page.locator('#camera').click();
  await page.getByRole('button',{name:'Gol tekrarı',exact:true}).click();
+ await page.waitForTimeout(700);
  await page.screenshot({path:'scene-evidence/'+quality+'.png'});
+ assert.equal(await page.evaluate(()=>!!document.getElementById('scene').getContext('webgl2')),true);
  assert.deepEqual(errors,[]);
  assert.equal(await page.evaluate(()=>window.__messages.filter(x=>x.type==='error').length),0);
  await page.close();

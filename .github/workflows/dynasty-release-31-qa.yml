@@ -1,0 +1,45 @@
+name: SPORTS DYNASTY 0.9.6 published APK verification
+on:
+  push:
+    branches: ['sports-dynasty/sports-management']
+    paths: ['.github/workflows/dynasty-release-31-qa.yml','online/mobile/scripts/test-apk.sh']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  existing-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify the existing signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p release-qa
+          gh release download dynasty-online-31 --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --pattern 'SHA256SUMS.txt' --dir release-qa
+          cd release-qa
+          sha256sum -c SHA256SUMS.txt
+      - uses: android-actions/setup-android@v3
+      - name: Enable hardware acceleration
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - name: Install and launch published 0.9.6 APK
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          script: bash online/mobile/scripts/test-apk.sh release-qa/SPORTS-DYNASTY-0.9.6-online.apk release-qa
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SPORTS-DYNASTY-0.9.6-published-apk-evidence
+          path: |
+            release-qa/emulator-*.png
+            release-qa/emulator-*.txt
+          if-no-files-found: warn

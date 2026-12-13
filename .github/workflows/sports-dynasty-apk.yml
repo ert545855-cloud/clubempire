@@ -11,8 +11,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   apk:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
     defaults:
       run:
         working-directory: online/mobile
@@ -72,37 +72,21 @@ jobs:
           path: online/mobile/dist-apk/
           if-no-files-found: error
           retention-days: 30
-      - name: Publish signed test APK
-        working-directory: online/mobile/dist-apk
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: android-actions/setup-android@v3
+      - name: Enable hardware acceleration
         run: |
-          gh release create "dynasty-online-${GITHUB_RUN_NUMBER}" SPORTS-DYNASTY-0.9.6-online.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "SPORTS DYNASTY Online 0.9.6 (${GITHUB_RUN_NUMBER})" --notes "Supabase API preconfigured. Android preview signed with test key. Not a production Play Store release." --prerelease
-
-      - name: Boot Android emulator and verify installed APK
-        timeout-minutes: 12
-        run: |
-          set -euo pipefail
+          test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          SDK_IMAGE='system-images;android-35;google_apis;x86_64'
-          sdkmanager --install "$SDK_IMAGE"
-          echo no | avdmanager create avd --force -n dynasty-ci -k "$SDK_IMAGE" --device pixel_6
-          emulator -avd dynasty-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/dynasty-emulator.log 2>&1 &
-          adb wait-for-device
-          for i in $(seq 1 90); do
-            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
-            sleep 3
-          done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          adb shell input keyevent 82
-          adb install -r dist-apk/SPORTS-DYNASTY-0.9.6-online.apk
-          adb logcat -c
-          adb shell monkey -p com.sportsdynasty.clubempire -c android.intent.category.LAUNCHER 1
-          sleep 15
-          adb shell pidof com.sportsdynasty.clubempire
-          adb exec-out screencap -p > dist-apk/emulator-launch.png
-          adb logcat -d -t 2000 > dist-apk/emulator-log.txt
-          if grep -A 8 'FATAL EXCEPTION' dist-apk/emulator-log.txt | grep -q 'Process: com.sportsdynasty.clubempire'; then exit 1; fi
+      - name: Install and launch Android APK
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          script: bash online/mobile/scripts/test-apk.sh online/mobile/dist-apk/SPORTS-DYNASTY-0.9.6-online.apk online/mobile/dist-apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -111,3 +95,21 @@ jobs:
             online/mobile/dist-apk/emulator-launch.png
             online/mobile/dist-apk/emulator-log.txt
           if-no-files-found: warn
+
+      - name: Run browser 3D scene smoke tests before publication
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node scripts/test-scenes.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SPORTS-DYNASTY-release-scene-evidence
+          path: online/mobile/scene-evidence/
+          if-no-files-found: warn
+      - name: Publish signed test APK
+        working-directory: online/mobile/dist-apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "dynasty-online-${GITHUB_RUN_NUMBER}" SPORTS-DYNASTY-0.9.6-online.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "SPORTS DYNASTY Online 0.9.6 (${GITHUB_RUN_NUMBER})" --notes "Supabase API preconfigured. Android preview signed with test key. Not a production Play Store release." --prerelease
