@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {majority} from '../src/governance.js';
+test('league election requires at least two real clubs and absolute majority',()=>{assert.equal(majority(1,1),false);assert.equal(majority(1,2),false);assert.equal(majority(2,2),true);assert.equal(majority(2,4),false);assert.equal(majority(3,4),true);assert.equal(majority(3,6),false);});

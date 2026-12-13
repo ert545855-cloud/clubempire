@@ -1,3 +1,4 @@
+import governanceRouter from './governance.ts';
 import express from 'npm:express@5.1.0';
 import helmet from 'npm:helmet@8.1.0';
 import {rateLimit} from 'npm:express-rate-limit@8.1.0';
@@ -41,7 +42,7 @@ const password=z.string().min(12).max(128);
 const credentials=z.object({email,password}).strict();
 const profile=z.object({username:z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/),ceoName:z.string().trim().min(2).max(40),country:z.string().regex(/^[A-Z]{2}$/),companyName:z.string().trim().min(3).max(48),avatar:z.enum(['classic','executive','sport']),logo:z.enum(['crown','shield','star'])}).strict();
 const dummy=await hashPassword('unusable-dummy-password');
-app.get('/health',async(_q,res)=>{const result=await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=17');if(!result.rowCount){res.status(503).json({ok:false});return}const {rows:[clock]}=await pool.query('SELECT now() AS server_time,last_completed_at FROM dynasty.worker_state WHERE id=1');res.json({ok:true,game:'SPORTS DYNASTY',runtime:'supabase-edge',schema:17,serverTime:clock.server_time,lastWorkerRun:clock.last_completed_at,features:{websocket:true,voiceConfigured:await voiceConfigured(),recoveryEmailConfigured:mailConfigured()}})});
+app.get('/health',async(_q,res)=>{const result=await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=18');if(!result.rowCount){res.status(503).json({ok:false});return}const {rows:[clock]}=await pool.query('SELECT now() AS server_time,last_completed_at FROM dynasty.worker_state WHERE id=1');res.json({ok:true,game:'SPORTS DYNASTY',runtime:'supabase-edge',schema:18,serverTime:clock.server_time,lastWorkerRun:clock.last_completed_at,features:{websocket:true,voiceConfigured:await voiceConfigured(),recoveryEmailConfigured:mailConfigured()}})});
 app.post('/worker',async(req,res)=>{const key=req.get('x-dynasty-worker');if(!key||!/^[a-f0-9]{64}$/.test(key)){res.sendStatus(401);return}const auth=await pool.query("SELECT 1 FROM vault.decrypted_secrets WHERE name='sports_dynasty_worker' AND decrypted_secret=$1",[key]);if(!auth.rowCount){res.sendStatus(401);return}const processed=await worker();if(processed&&await voiceConfigured()){try{await reconcileVoice()}catch{console.error('voice reconciliation failed')}}res.json({ok:true,processed})});
 app.get('/',(_q,res)=>res.json({game:'SPORTS DYNASTY',api:'/api/v1',health:'/health'}));
 app.post('/api/v1/auth/register',authLimit,async(req,res)=>{
@@ -80,7 +81,7 @@ app.post('/api/v1/company',async(req,res)=>{
  const company=await tx(async c=>{
   await c.query('SELECT id FROM dynasty.users WHERE id=$1 FOR UPDATE',[uid]);
   const {rows:[existing]}=await c.query('SELECT id FROM dynasty.companies WHERE owner_id=$1',[uid]);if(existing)return existing;
-  await c.query('INSERT INTO dynasty.user_profiles(user_id,username,ceo_name,avatar,country) VALUES($1,$2,$3,$4,$5)',[uid,v.username,v.ceoName,v.avatar,v.country]);
+  await c.query('INSERT INTO dynasty.user_profiles(user_id,username,ceo_name,avatar,country) VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id) DO NOTHING',[uid,v.username,v.ceoName,v.avatar,v.country]);
   const {rows:[co]}=await c.query('INSERT INTO dynasty.companies(owner_id,name,logo) VALUES($1,$2,$3) RETURNING id',[uid,v.companyName,v.logo]);
   await c.query('INSERT INTO dynasty.company_finances(company_id,cash,gold) VALUES($1,100000000,0)',[co.id]);
   await c.query("INSERT INTO dynasty.financial_ledger(company_id,event_key,kind,amount,balance_after) VALUES($1,'founding','founding_capital',100000000,100000000)",[co.id]);return co;
@@ -102,7 +103,7 @@ app.get('/api/v1/world',async(_req,res)=>{
  const {rows}=await pool.query("SELECT c.id,c.name,c.logo,c.level,p.country,p.username,(f.cash + greatest(0,floor(extract(epoch FROM (now()-f.last_settled_at))/60))::bigint*(f.income_per_min-f.expense_per_min)-f.debt)::text AS net_cash FROM dynasty.companies c JOIN dynasty.user_profiles p ON p.user_id=c.owner_id JOIN dynasty.company_finances f ON f.company_id=c.id JOIN dynasty.users u ON u.id=c.owner_id WHERE NOT u.suspended ORDER BY (f.cash + greatest(0,floor(extract(epoch FROM (now()-f.last_settled_at))/60))::bigint*(f.income_per_min-f.expense_per_min)-f.debt) DESC,c.id LIMIT 100");
  res.json({companies:rows});
 });
-app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,financeWorldRouter,playerLoanRouter,friendlyRouter);
+app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter);
 app.use((_req,res)=>res.status(404).json({error:'Özellik bulunamadı'}));
 app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
  if(err instanceof GameError){res.status(err.status).json({error:err.message});return}
