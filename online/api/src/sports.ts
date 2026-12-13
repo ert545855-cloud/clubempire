@@ -82,7 +82,9 @@ router.post('/sports/:sport/train',async(req,res)=>{
   if(!(await c.query('SELECT 1 FROM dynasty.athlete_contracts WHERE athlete_id=$1 AND ended_at IS NULL AND expires_at>now()',[a.id])).rowCount)return bad('Sözleşme süresi doldu');
   if(a.injured_until&&a.injured_until.getTime()>Date.now())return bad('Sporcu sakat');
   const {rows:[clock]}=await c.query('SELECT clock_timestamp() AS now');
-  if(a.last_trained_at&&clock.now.getTime()-a.last_trained_at.getTime()<4*3600000)return bad('Antrenman için 4 saat beklemelisin');
+  if((await c.query("SELECT 1 FROM dynasty.timed_training WHERE athlete_id=$1 AND status='active'",[a.id])).rowCount)return bad('Antrenman zaten sürüyor');
+  const isVip=(await c.query("SELECT 1 FROM dynasty.entitlements WHERE company_id=$1 AND sku='premium' AND expires_at>now()",[id])).rowCount;const hours=isVip?3:4;
+  if(a.last_trained_at&&clock.now.getTime()-a.last_trained_at.getTime()<hours*3600000)return bad('Antrenman için '+hours+' saat beklemelisin');
   const {rows:[f]}=await c.query("SELECT level FROM dynasty.company_facilities WHERE club_id=$1 AND kind='training'",[cl.id]);
   const {rows:[coach]}=await c.query("SELECT skill FROM dynasty.employees WHERE club_id=$1 AND role='coach'",[cl.id]);
   const gain=trainingGain(a.rating,a.potential,f.level,coach?.skill??0);if(!gain)return bad('Sporcu potansiyel sınırında');

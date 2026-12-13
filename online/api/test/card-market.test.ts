@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {PACKS,trainingMinutes} from '../src/card-market.js';
+test('guaranteed card tiers have distinct rating ranges and increasing game cash costs',()=>{assert.deepEqual(PACKS.map(p=>p.key),['standard','epic','mythic','legendary']);for(let i=1;i<PACKS.length;i++){assert.ok(PACKS[i].min>PACKS[i-1].max);assert.ok(PACKS[i].cost>PACKS[i-1].cost)}assert.equal(trainingMinutes(true),180);assert.equal(trainingMinutes(false),240)});

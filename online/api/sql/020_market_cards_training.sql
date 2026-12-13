@@ -1,0 +1,8 @@
+ALTER TABLE dynasty.athletes ADD COLUMN card_rarity text NOT NULL DEFAULT 'standard' CHECK(card_rarity IN('standard','epic','mythic','legendary'));
+UPDATE dynasty.athletes SET card_rarity=CASE WHEN rating>=95 THEN 'legendary' WHEN rating>=85 THEN 'mythic' WHEN rating>=75 THEN 'epic' ELSE 'standard' END;
+CREATE TABLE dynasty.market_orders(company_id uuid NOT NULL REFERENCES dynasty.companies(id),request_id uuid NOT NULL,sku text NOT NULL,result jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(company_id,request_id));
+CREATE TABLE dynasty.market_inventory(company_id uuid NOT NULL REFERENCES dynasty.companies(id),sku text NOT NULL,quantity int NOT NULL DEFAULT 0 CHECK(quantity BETWEEN 0 AND 1000),PRIMARY KEY(company_id,sku));
+CREATE TABLE dynasty.timed_training(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),company_id uuid NOT NULL REFERENCES dynasty.companies(id),club_id uuid NOT NULL REFERENCES dynasty.clubs(id),athlete_id uuid NOT NULL REFERENCES dynasty.athletes(id),focus text NOT NULL,cost bigint NOT NULL CHECK(cost>=0),gain int NOT NULL CHECK(gain BETWEEN 1 AND 3),started_at timestamptz NOT NULL DEFAULT now(),completes_at timestamptz NOT NULL,status text NOT NULL DEFAULT 'active' CHECK(status IN('active','completed','cancelled')),completed_at timestamptz);
+CREATE UNIQUE INDEX timed_training_one_active ON dynasty.timed_training(athlete_id) WHERE status='active';
+CREATE INDEX timed_training_due ON dynasty.timed_training(completes_at) WHERE status='active';
+DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['market_orders','market_inventory','timed_training'] LOOP EXECUTE format('ALTER TABLE dynasty.%I ENABLE ROW LEVEL SECURITY',t);EXECUTE format('REVOKE ALL ON dynasty.%I FROM PUBLIC',t);END LOOP; END $$;
