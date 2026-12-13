@@ -9,11 +9,21 @@ export function positionFit(position:string,slot:string){
  if(!a||!b)return .7;if(a===b)return .92;if(a==='GK'||b==='GK')return .3;return NEAR[a]?.[b]??.55;
 }
 export const slotRating=(a:{position:string;rating:number},slot:string)=>Math.round(a.rating*positionFit(a.position,slot));
-/** Fills the open slots: the highest slot rating is placed first, so nobody is pushed out of position while his own slot is free. */
+/** Rectangular minimum-cost assignment, O(slots² × candidates). Dummy columns represent vacancies.
+ * Maximizes the sum of effective slot ratings; equal scores prefer natural fit. */
+export function optimalSlots<T extends {position:string;rating:number}>(slots:string[],pool:T[]):Map<number,T>{
+ const n=slots.length,m=Math.max(n,pool.length),result=new Map<number,T>();if(!n||!pool.length)return result;
+ const u=new Array<number>(n+1).fill(0),v=new Array<number>(m+1).fill(0),p=new Array<number>(m+1).fill(0),way=new Array<number>(m+1).fill(0);
+ const cost=(i:number,j:number)=>{const a=pool[j-1];return a?-(1000+slotRating(a,slots[i-1])*100+Math.round(positionFit(a.position,slots[i-1])*10)):0};
+ for(let i=1;i<=n;i++){p[0]=i;let j0=0;const min=new Array<number>(m+1).fill(Infinity),used=new Array<boolean>(m+1).fill(false);
+ do{used[j0]=true;const i0=p[j0];let delta=Infinity,j1=0;for(let j=1;j<=m;j++)if(!used[j]){const cur=cost(i0,j)-u[i0]-v[j];if(cur<min[j]){min[j]=cur;way[j]=j0}if(min[j]<delta){delta=min[j];j1=j}}
+ for(let j=0;j<=m;j++){if(used[j]){u[p[j]]+=delta;v[j]-=delta}else min[j]-=delta}j0=j1}while(p[j0]!==0);
+ do{const j1=way[j0];p[j0]=p[j1];j0=j1}while(j0!==0)}
+ for(let j=1;j<=pool.length;j++)if(p[j])result.set(p[j]-1,pool[j-1]);return result;
+}
+/** Keeps explicitly selected starters, optimizes all remaining slots together. */
 export function fillSlots<T extends {position:string;rating:number}>(slots:string[],taken:Map<number,T>,pool:T[]){
- const left=[...pool];
- for(;;){let best:{i:number;j:number;score:number}|null=null;
-  slots.forEach((slot,i)=>{if(taken.has(i))return;left.forEach((a,j)=>{const score=slotRating(a,slot)+positionFit(a.position,slot)*.01;if(!best||score>best.score)best={i,j,score}})});
-  if(!best)break;const b:{i:number;j:number}=best;taken.set(b.i,left.splice(b.j,1)[0]);}
- return left;
+ const open=slots.map((_,i)=>i).filter(i=>!taken.has(i)),available=pool.filter(a=>![...taken.values()].includes(a)),used=new Set<T>();
+ for(const [j,a] of optimalSlots(open.map(i=>slots[i]),available)){taken.set(open[j],a);used.add(a)}
+ return available.filter(a=>!used.has(a));
 }
