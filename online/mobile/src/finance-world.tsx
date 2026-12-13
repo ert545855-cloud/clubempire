@@ -1,3 +1,4 @@
+import {EstateView,type Estates} from './estate-view';
 import {InvestmentView,type Portfolio} from './investment-view';
 import {Treasury,QuoteChart} from './treasury-view';
 import React,{useEffect,useState,useCallback,useRef} from 'react';
@@ -86,6 +87,23 @@ export function InvestmentsScreen(p:Props){
    const msg=action==='sell'?'Toplam yatırımın %70’i olan '+money(price)+' kasaya döner. Günlük '+money(a.daily)+' gelir sona erer.':
     money(price)+' kasadan düşer. Günlük net işletme geliri '+money(a.nextDaily)+' olur. Satışta yatırımın %70’i geri alınır.';
    confirm(a.name+' · '+({buy:'Satın al',upgrade:'Büyüt',sell:'Sat'})[action],msg,()=>void q.act('/investments/order',body));
+  }}/>}
+ </>
+}
+export function EstatesScreen(p:Props){
+ const q=useResource<Estates>(p,'/estates');
+ const onChanged=useRef(p.onChanged);
+ onChanged.current=p.onChanged;
+ const refresh=useCallback(async()=>{
+  await q.load();
+  try{await onChanged.current()}catch{Alert.alert('Kasa güncellenemedi','Bakiyeyi yenilemek için sayfayı aşağı çek.')}
+ },[q.load]);
+ return <>
+  <Status error={q.error} loading={!q.data}/>
+  {q.error?<Btn label="Yenile" onPress={()=>void q.load()}/>:null}
+  {q.data&&<EstateView data={q.data} busy={q.busy} refresh={refresh} order={(deal,msg)=>{
+   const requestId=Crypto.randomUUID();
+   confirm({buy:'Arsa alımı',build:'İnşaat onayı',sell:'Satış onayı'}[deal.action],msg,()=>void q.act('/estates/order',{...deal,requestId}));
   }}/>}
  </>
 }

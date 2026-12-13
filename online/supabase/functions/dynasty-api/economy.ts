@@ -8,6 +8,23 @@ export async function settle(c:pg.PoolClient,id:string){
  const {rows:[f]}=await c.query('SELECT * FROM dynasty.company_finances WHERE company_id=$1 FOR UPDATE',[id]);
  if(!f)throw new Error('missing finances');
  const {rows:[clock]}=await c.query('SELECT clock_timestamp() AS now');
+ // The finance row lock also serializes orders and hourly rent credits.
+ const {rows:leases}=await c.query(`SELECT id,hourly_rent,paid_hours,
+   floor(extract(epoch FROM ($2::timestamptz-ready_at))/3600)::bigint AS hours
+   FROM dynasty.estates WHERE company_id=$1 AND ready_at IS NOT NULL
+   AND ready_at+(paid_hours+1)*interval '1 hour'<=$2::timestamptz FOR UPDATE`,[id,clock.now]);
+ let rentBalance=BigInt(f.cash);
+ for(const lease of leases){
+  const amount=(BigInt(lease.hours)-BigInt(lease.paid_hours))*BigInt(lease.hourly_rent);
+  rentBalance+=amount;
+  await c.query('UPDATE dynasty.estates SET paid_hours=$2 WHERE id=$1',[lease.id,lease.hours]);
+  await c.query("INSERT INTO dynasty.financial_ledger(company_id,event_key,kind,amount,balance_after) VALUES($1,$2,'estate_rent',$3,$4)",
+   [id,'rent:'+lease.id+':'+lease.hours,String(amount),String(rentBalance)]);
+ }
+ if(leases.length){
+  f.cash=String(rentBalance);
+  await c.query('UPDATE dynasty.company_finances SET cash=$2 WHERE company_id=$1',[id,f.cash]);
+ }
  const a=accrual(f.last_settled_at.getTime(),clock.now.getTime(),BigInt(f.income_per_min),BigInt(f.expense_per_min));
  if(a.minutes===0n)return f;
  const end=new Date(a.endMs), start=f.last_settled_at, key=end.toISOString();

@@ -15,9 +15,10 @@ async function bankOp(c:pg.PoolClient,id:string,key:string,kind:string,fn:()=>Pr
 router.get('/bank',async(_q,res)=>res.json(await tx(async c=>{
  const id=await company(c,res.locals.user.id),f=await settle(c,id);
  const {rows}=await c.query('SELECT * FROM dynasty.bank_loans WHERE company_id=$1 ORDER BY (paid_at IS NULL) DESC,created_at DESC LIMIT 20',[id]);
+ const {rows:[rent]}=await c.query('SELECT coalesce(sum(hourly_rent),0) AS hourly FROM dynasty.estates WHERE company_id=$1 AND ready_at<=clock_timestamp()',[id]);
  return {cash:f.cash,debt:f.debt,loans:rows.map(l=>({...l,schedule:schedule(l)})),
   ...await profile(c,id),interestPercent:5,termDays:30,flow:await timeline(c,id),
-  dailyNet:String((BigInt(f.income_per_min)-BigInt(f.expense_per_min))*1440n)};
+  dailyNet:String((BigInt(f.income_per_min)-BigInt(f.expense_per_min))*1440n+BigInt(rent.hourly)*24n)};
 })));
 router.post('/bank/borrow',async(req,res)=>{
  const v=z.object({requestId:uid,amount,installments:z.union([z.literal(1),z.literal(3)]).default(1)}).strict().parse(req.body);
