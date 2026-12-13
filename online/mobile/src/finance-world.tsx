@@ -1,3 +1,4 @@
+import {FiscalPanel,type Fiscal} from './fiscal-view';
 import {EstateView,type Estates} from './estate-view';
 import {InvestmentView,type Portfolio} from './investment-view';
 import {Treasury,QuoteChart} from './treasury-view';
@@ -16,7 +17,7 @@ function Field({value,set,placeholder,number=false}:{value:string;set:(s:string)
 function useResource<T>(p:Props,path:string){const [data,setData]=useState<T|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);const lock=useRef(false);const load=useCallback(async()=>{try{setData(await p.request<T>(path,p.token));setError('')}catch(e){setError(String(e))}},[p.request,p.token,path]);useEffect(()=>{setData(null);void load()},[load]);const act=async(url:string,body:object)=>{if(lock.current)return;lock.current=true;setBusy(true);try{await p.request(url,p.token,body);await load();await p.onChanged()}catch(e){setError(String(e))}finally{lock.current=false;setBusy(false)}};return {data,error,busy,act,load}}
 function Status({error,loading}:{error:string;loading:boolean}){return <>{error?<Text style={s.err}>{error}</Text>:loading?<ActivityIndicator color="#e6c580"/>:null}</>}
 function confirm(title:string,body:string,act:()=>void){Alert.alert(title,body,[{text:'Vazgeç',style:'cancel'},{text:'Onayla',onPress:act}])}
-type Bank=React.ComponentProps<typeof Treasury>['data']&{loans:{id:string;principal:string;remaining:string;interest:string;due_at:string;paid_at:string|null;schedule?:{amount:string;open:string;date:string}[]}[]};
+type Bank=React.ComponentProps<typeof Treasury>['data']&{fiscal?:Fiscal;loans:{id:string;principal:string;remaining:string;interest:string;due_at:string;paid_at:string|null;schedule?:{amount:string;open:string;date:string}[]}[]};
 export function BankScreen(p:Props){
  const q=useResource<Bank>(p,'/bank'),[value,setValue]=useState('100000'),[parts,setParts]=useState(1);
  const d=q.data,a=cents(value),loan=d?.loans.find(l=>!l.paid_at);
@@ -28,6 +29,10 @@ export function BankScreen(p:Props){
   <Status error={q.error} loading={!d}/>
   {!!q.error&&<Btn label="Tekrar dene" onPress={()=>void q.load()}/>}
   {d&&<>
+   {d.fiscal&&<FiscalPanel f={d.fiscal} bank={d.cash} busy={q.busy} send={(path,body,title,detail)=>{
+    const requestId=Crypto.randomUUID();
+    confirm(title,detail,()=>void q.act(path,{...body,requestId}));
+   }}/>}
    {d.flow?<Treasury data={d}/>:<View style={s.card}><Text style={s.big}>{money(d.cash)}</Text><Text style={s.note}>Borç {money(d.debt)}</Text></View>}
    <View style={s.card}>
     <Text style={s.heading}>{loan?'Geri ödeme planı':'İşletme kredisi'}</Text>

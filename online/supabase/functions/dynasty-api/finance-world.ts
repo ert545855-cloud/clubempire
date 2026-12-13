@@ -1,3 +1,4 @@
+import {distress,forecast} from './fiscal.ts';
 import {schedule,profile,recordPayment,due,timeline,dailyReturn} from './treasury.ts';
 import {Router} from 'npm:express@5.1.0';
 import {z} from 'npm:zod@4.1.12';
@@ -16,10 +17,44 @@ router.get('/bank',async(_q,res)=>res.json(await tx(async c=>{
  const id=await company(c,res.locals.user.id),f=await settle(c,id);
  const {rows}=await c.query('SELECT * FROM dynasty.bank_loans WHERE company_id=$1 ORDER BY (paid_at IS NULL) DESC,created_at DESC LIMIT 20',[id]);
  const {rows:[rent]}=await c.query('SELECT coalesce(sum(hourly_rent),0) AS hourly FROM dynasty.estates WHERE company_id=$1 AND ready_at<=clock_timestamp()',[id]);
- return {cash:f.cash,debt:f.debt,loans:rows.map(l=>({...l,schedule:schedule(l)})),
+ const now=(await clock(c)).getTime(),projection=forecast(f,now,rent.hourly);
+ const {rows:charges}=await c.query("SELECT kind,amount,created_at FROM dynasty.financial_ledger WHERE company_id=$1 AND kind IN ('operating_tax','inflation_cost','rescue_grant') ORDER BY id DESC LIMIT 10",[id]);
+ return {fiscal:{...projection,...distress(f,rows.find(l=>!l.paid_at),now),charges},cash:f.cash,debt:f.debt,loans:rows.map(l=>({...l,schedule:schedule(l)})),
   ...await profile(c,id),interestPercent:5,termDays:30,flow:await timeline(c,id),
-  dailyNet:String((BigInt(f.income_per_min)-BigInt(f.expense_per_min))*1440n+BigInt(rent.hourly)*24n)};
+  dailyNet:projection.net};
 })));
+router.post('/bank/restructure',async(req,res)=>{
+ const v=z.object({requestId:uid,loanId:uid,remaining:amount}).strict().parse(req.body);
+ res.json(await tx(async c=>{
+  const id=await company(c,res.locals.user.id),f=await settle(c,id);
+  return bankOp(c,id,v.requestId,'extend:'+v.loanId+':'+v.remaining,async()=>{
+   const {rows:[loan]}=await c.query('SELECT * FROM dynasty.bank_loans WHERE id=$1 AND company_id=$2 AND paid_at IS NULL FOR UPDATE',[v.loanId,id]);
+   const offer=distress(f,loan,(await clock(c)).getTime()).restructure;
+   if(!offer||offer.remaining!==v.remaining)return fail('Yapılandırma koşulları değişti. Finans merkezini yenile.');
+   const {rows:[next]}=await c.query(`UPDATE dynasty.bank_loans SET installments=1,
+    restructured_at=statement_timestamp(),late=true,interest=interest+$2,remaining=remaining+$2,
+    due_at=statement_timestamp()+interval '336 hours',next_collection=statement_timestamp()+interval '336 hours'
+    WHERE id=$1 RETURNING remaining,due_at`,[v.loanId,offer.fee]);
+   await c.query('UPDATE dynasty.company_finances SET debt=debt+$2 WHERE company_id=$1',[id,offer.fee]);
+   return next;
+  });
+ }));
+});
+router.post('/bank/rescue',async(req,res)=>{
+ const v=z.object({requestId:uid}).strict().parse(req.body);
+ res.json(await tx(async c=>{
+  const id=await company(c,res.locals.user.id),f=await settle(c,id);
+  return bankOp(c,id,v.requestId,'rescue',async()=>{
+   const now=await clock(c);
+   if(!distress(f,undefined,now.getTime()).rescue)return fail('Destek için kasa negatif olmalı ve son destekten 30 gün geçmeli.');
+   const grant=-BigInt(f.cash);
+   await cashMove(c,id,'rescue_grant',grant,'rescue:'+v.requestId);
+   await c.query('UPDATE dynasty.company_finances SET recovery_at=$2 WHERE company_id=$1',[id,now]);
+   await c.query('UPDATE dynasty.companies SET reputation=greatest(0,reputation-50) WHERE id=$1',[id]);
+   return {grant:String(grant),at:now};
+  });
+ }));
+});
 router.post('/bank/borrow',async(req,res)=>{
  const v=z.object({requestId:uid,amount,installments:z.union([z.literal(1),z.literal(3)]).default(1)}).strict().parse(req.body);
  res.json(await tx(async c=>{

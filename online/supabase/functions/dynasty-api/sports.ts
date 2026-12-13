@@ -1,3 +1,4 @@
+import {distress,frozen} from './fiscal.ts';
 import {settleMatchDiscipline} from './match-discipline.ts';
 import {footballSquads} from './match-squad.ts';
 import {randomInt} from 'node:crypto';
@@ -20,7 +21,11 @@ export async function company(c:Client,uid:string){const {rows:[x]}=await c.quer
 export async function club(c:Client,companyId:string,sport:Sport){const {rows:[x]}=await c.query('SELECT * FROM dynasty.clubs WHERE company_id=$1 AND sport=$2',[companyId,sport]);if(!x)return bad('Önce kulübünü kur',404);return x}
 export async function cashMove(c:Client,id:string,kind:string,amount:bigint,eventKey:string){
  // Caller must already hold company_finances row lock through settle().
- const {rows:[f]}=await c.query('SELECT cash FROM dynasty.company_finances WHERE company_id=$1',[id]);
+ const {rows:[f]}=await c.query('SELECT *,clock_timestamp() AS checked FROM dynasty.company_finances WHERE company_id=$1',[id]);
+ if(amount<0n&&frozen.has(kind)){
+  const {rows:[loan]}=await c.query('SELECT * FROM dynasty.bank_loans WHERE company_id=$1 AND paid_at IS NULL',[id]);
+  if(distress(f,loan,f.checked.getTime()).blocked)return bad('Mali denetim nedeniyle bu işlem durduruldu. Finans merkezini kontrol et.');
+ }
  const balance=BigInt(f.cash)+amount;if(amount<0n&&balance<0n)return bad('Yetersiz nakit');
  await c.query('UPDATE dynasty.company_finances SET cash=$2 WHERE company_id=$1',[id,balance.toString()]);
  await c.query('INSERT INTO dynasty.financial_ledger(company_id,event_key,kind,amount,balance_after) VALUES($1,$2,$3,$4,$5)',[id,eventKey,kind,amount.toString(),balance.toString()]);

@@ -1,3 +1,4 @@
+import {levies} from './fiscal.js';
 import type pg from 'pg';
 export function accrual(lastMs:number,nowMs:number,income:bigint,expense:bigint){
  const minutes=BigInt(Math.max(0,Math.floor((nowMs-lastMs)/60000)));
@@ -32,6 +33,12 @@ export async function settle(c:pg.PoolClient,id:string){
  await c.query("INSERT INTO dynasty.financial_ledger(company_id,event_key,kind,amount,balance_after,period_start,period_end) VALUES($1,$2,'operating_income',$3,$4,$5,$6)",[id,'income:'+key,a.income.toString(),balance.toString(),start,end]);
  balance-=a.expense;
  await c.query("INSERT INTO dynasty.financial_ledger(company_id,event_key,kind,amount,balance_after,period_start,period_end) VALUES($1,$2,'operating_expense',$3,$4,$5,$6)",[id,'expense:'+key,(-a.expense).toString(),balance.toString(),start,end]);
- const {rows:[updated]}=await c.query('UPDATE dynasty.company_finances SET cash=$2,last_settled_at=$3 WHERE company_id=$1 RETURNING *',[id,balance.toString(),end]);
+ const charges=levies(f,start.getTime(),Number(a.minutes));
+ for(const [kind,amount] of [['inflation_cost',charges.inflation],['operating_tax',charges.tax]] as const){
+  if(amount===0n)continue;
+  balance-=amount;
+  await c.query('INSERT INTO dynasty.financial_ledger(company_id,event_key,kind,amount,balance_after,period_start,period_end) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,kind+':'+key,kind,String(-amount),String(balance),start,end]);
+ }
+ const {rows:[updated]}=await c.query('UPDATE dynasty.company_finances SET cash=$2,last_settled_at=$3,tax_fraction=$4 WHERE company_id=$1 RETURNING *',[id,balance.toString(),end,charges.carry]);
  return updated;
 }

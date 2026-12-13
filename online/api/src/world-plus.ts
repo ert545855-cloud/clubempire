@@ -6,7 +6,7 @@ import {GameError,company} from './sports.js';
 import {settle} from './economy.js';
 const router=Router(),uuid=z.string().uuid(),cost=50;
 const clubValue="(coalesce((SELECT sum(a.value) FROM dynasty.athletes a WHERE a.club_id=cl.id),0)+coalesce((SELECT sum(f.level*3000000::bigint) FROM dynasty.company_facilities f WHERE f.club_id=cl.id),0))";
-const cash="(f.cash+greatest(0,floor(extract(epoch FROM(now()-f.last_settled_at))/60))::bigint*(f.income_per_min-f.expense_per_min)-f.debt)";
+const cash="dynasty.projected_cash(f,now())";
 router.get('/rankings',async(_req,res)=>{
  const {rows:presidents}=await pool.query("SELECT co.id,co.name,p.ceo_name,p.username,p.country,co.level,co.fans,"+cash+" AS value FROM dynasty.companies co JOIN dynasty.company_finances f ON f.company_id=co.id JOIN dynasty.user_profiles p ON p.user_id=co.owner_id JOIN dynasty.users u ON u.id=co.owner_id WHERE NOT u.suspended ORDER BY value DESC,co.id LIMIT 100");
  const {rows:clubs}=await pool.query("SELECT cl.id,cl.name,cl.sport,cl.division,co.name AS company_name,p.country,"+clubValue+" AS value,coalesce((SELECT sum(f.level) FROM dynasty.company_facilities f WHERE f.club_id=cl.id),0) AS facility_level FROM dynasty.clubs cl JOIN dynasty.companies co ON co.id=cl.company_id JOIN dynasty.users u ON u.id=co.owner_id LEFT JOIN dynasty.user_profiles p ON p.user_id=co.owner_id WHERE NOT u.suspended AND cl.ai_strength IS NULL ORDER BY value DESC,cl.id LIMIT 100");
