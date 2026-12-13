@@ -1,0 +1,3 @@
+# Human friendlies
+
+Authenticated club owners invite a real club of the same sport. Receiver accepts or declines; sender cancels pending invites. Five outgoing per day and max ten pending received, 24h expiry, blocked/suspended users disallowed, paired finance locks. Accepted matches start 5/15/60 minutes later via existing worker, with a roughly 90-second live reveal, no league points or prize money. Finished results, match replay, notifications and news persisted. If another league or friendly match is live kickoff waits. Match result precomputed and hidden until reveal. No real-time human control; football uses existing compressed physics. Native device tests still needed.

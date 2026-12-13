@@ -1,0 +1,6 @@
+# HTML5 / Three.js graphics upgrade
+Phase 1: shared licensed football rig, six bounded head geometry archetypes driven by existing skin weights, persistent athlete-ID variations, optional woven shirt bump texture. These are not individual photoreal scans.
+Phase 2: add three animated match officials, assistant flags and server-incident-driven gestures; existing server physics and score unchanged. No VAR/offside adjudication added by rendering.
+Phase 3: four display weather modes including snow, opt-in local synthetic crowd/whistle sound. Weather is cosmetic, not match physics. Existing replay and celebration cinematics retained.
+The isolated branch requires actual WebGL tests for all 22 morphed players, variety, officials, snow, and screenshots. Physical phone performance, sport-specific mocap, fully dynamic capacity, walkable facilities, new signing cinematics and motor sports remain separate milestones.
+Phase 4: first XI dashboard with actual average rating, filled/correct position counts, responsive formation rows, tactical connecting lines, tap-to-inspect cards and separate bench strip. Counts are UI indicators, not a fictional server chemistry score. Native card UI remains React Native/SVG; 3D match rendering remains HTML5/Three.js.

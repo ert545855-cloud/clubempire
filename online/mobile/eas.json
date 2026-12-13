@@ -4,12 +4,37 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api",
+        "EXPO_PUBLIC_PORTRAIT_CDN": "https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits"
       }
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api",
+        "EXPO_PUBLIC_PORTRAIT_CDN": "https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits"
+      },
+      "ios": {},
+      "distribution": "store"
+    },
+    "ios-simulator": {
+      "distribution": "internal",
+      "ios": {
+        "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api",
+        "EXPO_PUBLIC_PORTRAIT_CDN": "https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits"
       }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {}
     }
   }
 }

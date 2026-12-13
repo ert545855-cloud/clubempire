@@ -1,0 +1,5 @@
+Mint free library models, CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+Basketball: https://mint.gg/free-3d-models/basketball-player-character
+Boxer: https://mint.gg/free-3d-models/boxer-character
+Esports: https://mint.gg/free-3d-models/esports-gamer-character
+These are optional static representative branch models, not animated match models.

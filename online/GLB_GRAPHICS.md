@@ -1,0 +1,5 @@
+# Football player GLB upgrade
+Pinned source: https://github.com/andrewRowlinson/soccerviewer/tree/11519e383f0d2688e1b61bb595245be27a8179a6/match/assets
+- player.glb (MakeHuman body, skin textures, hair, kit, boots): CC0 source assets, MIT adaptation.
+- clips.glb (GameplayFootball/Google Research Football skeleton and animation clips): Unlicense original, MIT conversion.
+Both files are retrieved at build, checked against pinned Git blob hashes, GLB headers, skeleton and animation presence, then embedded in offline scene bundle. No runtime internet download. Original notices included in assets and JS bundle. Standard/high football scenes clone 22 animated rigs with differentiated team colors, numbers and goalkeeper kits; eco and nonfootball retain procedural fallback. Browser scene tests require 22 imported players and named animation clips, not just fallback readiness. No claim of unique faces: one source mesh with kit and skin/hair tint variations; more body models and physical phone frame-rate checks are future work.

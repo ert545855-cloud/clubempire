@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 const host='http://localhost:8080/api/v1';
 async function call(path,body,token,expected=200){
  const res=await fetch(host+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
- const data=await res.json();assert.equal(res.status,expected,JSON.stringify(data));return data;
+ const raw=await res.text();assert.equal(res.status,expected,path+' '+raw);return JSON.parse(raw);
 }
 const id=randomUUID().slice(0,8), creds={email:id+'@example.test',password:'test-password-123456'};
 const {token}=await call('/auth/register',creds,undefined,201);
@@ -19,3 +19,383 @@ assert.ok((await call('/world',undefined,other.token)).companies.some(x=>x.id===
 await call('/auth/logout',{},token);await call('/me',undefined,token,401);
 assert.equal((await call('/me',undefined,second.token)).company.id,a.id);
 console.log('HTTP smoke passed: register, validation, concurrent onboarding, two devices, isolation, world and logout');
+
+const suffix=randomUUID().slice(0,8);
+const register=async n=>{const {token}=await call('/auth/register',{email:n+suffix+'@example.test',password:creds.password},undefined,201);await call('/company',{username:n+'_'+suffix,ceoName:'Test CEO',companyName:n+' '+suffix,country:'TR',avatar:'executive',logo:'crown'},token,201);return token};
+const seller=await register('seller'),buyer=await register('buyer');
+const before=await call('/sports/football',undefined,seller);assert.equal(before.club,null);
+const [f1,f2]=await Promise.all([call('/sports/football/found',{name:'FC '+suffix},seller,201),call('/sports/football/found',{name:'FC '+suffix},seller,201)]);assert.equal(f1.id,f2.id);
+let fc=await call('/sports/football',undefined,seller);assert.equal(fc.athletes.length,11);assert.equal(fc.facilities.length,5);assert.ok(fc.facilities.some(f=>f.kind==='residence'));
+assert.equal((await call('/me',undefined,seller)).ledger.filter(l=>l.kind==='club_foundation').length,1);
+const a1=fc.athletes[0];await call('/sports/football/train',{athleteId:a1.id},seller);await call('/sports/football/train',{athleteId:a1.id},seller,409);
+const afterTrain=await call('/sports/football',undefined,seller);assert.ok(afterTrain.athletes.find(x=>x.id===a1.id).rating>a1.rating);
+await call('/sports/football/hire',{role:'coach'},seller);await call('/sports/football/hire',{role:'coach'},seller,409);
+await call('/sports/football/upgrade',{facilityId:fc.facilities[0].id},seller);await call('/sports/football/upgrade',{facilityId:fc.facilities[0].id},seller,409);
+await call('/sports/football/practice',{opponentId:randomUUID()},seller,404);
+const practice=await call('/sports/football/practice',{},seller);
+assert.ok(practice.events.length>10);assert.ok(practice.events.some(e=>e.frames?.length>1));
+assert.equal(practice.events.at(-1).home,practice.own_score);assert.equal(practice.events.at(-1).away,practice.opponent_score);
+const practiceHistory=(await call('/sports/football',undefined,seller)).matches.find(m=>m.id===practice.id);assert.deepEqual(practiceHistory.events,practice.events);
+assert.ok((await call('/news',undefined,seller)).news.some(n=>n.event_key==='practice:'+practice.id));
+await call('/sports/football/practice',{},seller,409);
+for(const [sport,n] of [['basketball',5],['esports',5],['boxing',1]]){await call('/sports/'+sport+'/found',{name:sport+' '+suffix},seller,201);assert.equal((await call('/sports/'+sport,undefined,seller)).athletes.length,n)}
+await call('/sports/football/found',{name:'Buyer FC '+suffix},buyer,201);
+const friendlyOpponent=(await call('/sports/football',undefined,buyer)).club.id;
+const invitation=await call('/friendlies/football/invite',{opponentId:friendlyOpponent,delay:5},seller);
+assert.equal((await call('/friendlies/football/invite',{opponentId:friendlyOpponent,delay:5},seller)).id,invitation.id);
+assert.equal((await call('/friendlies/football',undefined,buyer)).matches.find(x=>x.id===invitation.id).outgoing,false);
+await call('/friendly/'+invitation.id+'/respond',{action:'accept'},seller,403);
+assert.equal((await call('/friendly/'+invitation.id+'/respond',{action:'accept'},buyer)).status,'scheduled');
+const planned=(await call('/friendlies/football',undefined,buyer)).matches.find(x=>x.id===invitation.id);assert.equal(planned.home_score,null);assert.deepEqual(planned.events,[]);
+
+await call('/sports/football/train',{athleteId:a1.id},buyer,404);
+const offerAthlete=afterTrain.athletes.find(x=>x.id===a1.id);
+await call('/sports/football/list',{athleteId:a1.id,price:'1'},seller,400);
+const listing=await call('/sports/football/list',{athleteId:a1.id,price:offerAthlete.value},seller,201);
+assert.ok((await call('/market?sport=football',undefined,buyer)).listings.some(x=>x.id===listing.id));
+await call('/market/'+listing.id+'/buy',{},seller,409);
+const [purchase1,purchase2]=await Promise.all([call('/market/'+listing.id+'/buy',{},buyer),call('/market/'+listing.id+'/buy',{},buyer)]);
+assert.equal(purchase1.id,purchase2.id);
+const buyerAfter=await call('/me',undefined,buyer),sellerAfter=await call('/me',undefined,seller);
+assert.equal(buyerAfter.ledger.filter(l=>l.kind==='transfer_purchase').length,1);
+assert.equal(sellerAfter.ledger.filter(l=>l.kind==='transfer_sale').length,1);
+assert.equal(BigInt(buyerAfter.ledger.find(l=>l.kind==='transfer_purchase').amount),-BigInt(offerAthlete.value));
+assert.equal(BigInt(sellerAfter.ledger.find(l=>l.kind==='transfer_sale').amount),BigInt(offerAthlete.value)-BigInt(offerAthlete.value)*5n/100n);
+assert.equal((await call('/sports/football',undefined,buyer)).athletes.length,12);
+assert.equal((await call('/sports/football',undefined,seller)).athletes.length,10);
+assert.ok(!(await call('/market?sport=football',undefined,buyer)).listings.some(x=>x.id===listing.id));
+console.log('Sports smoke passed: all four clubs, training, staff, upgrades, practice, protected ownership, concurrent purchase');
+
+const sellerFootball=await call('/sports/football',undefined,seller);
+const buyerFootball=await call('/sports/football',undefined,buyer);
+await call('/management/football/tactic',{tactic:'attack'},seller);
+assert.equal((await call('/management/football',undefined,seller)).tactic,'attack');
+await call('/management/football/sponsor',{code:'vertex'},seller);
+await call('/management/football/sponsor',{code:'vertex'},seller,409);
+await call('/sports/football/hire',{role:'scout'},seller);
+await call('/management/football/scout',{},seller);
+const scout=(await call('/management/football',undefined,seller)).scout;
+assert.equal(scout.candidate,null);
+await call('/management/football/scout/resolve',{id:scout.id,sign:true},seller,409);
+assert.ok(BigInt((await call('/holding',undefined,seller)).value)>0n);
+const candidate=sellerFootball.athletes[0];
+const listing2=await call('/sports/football/list',{athleteId:candidate.id,price:candidate.value},seller,201);
+const proposal=await call('/market/'+listing2.id+'/offer',{price:(BigInt(candidate.value)*90n/100n).toString()},buyer);
+await call('/offers/'+proposal.id+'/respond',{action:'accept'},buyer,409);
+await call('/offers/'+proposal.id+'/respond',{action:'counter',price:candidate.value},seller);
+assert.equal((await call('/offers',undefined,buyer)).offers.find(o=>o.id===proposal.id).turn,'buyer');
+await call('/offers/'+proposal.id+'/respond',{action:'accept'},buyer);
+assert.equal((await call('/offers',undefined,seller)).offers.find(o=>o.id===proposal.id).status,'accepted');
+const people=(await call('/social/people',undefined,seller)).people;
+const buyerUser=people.find(p=>p.company_name==='buyer '+suffix).user_id;
+const sellerUser=(await call('/social/people',undefined,buyer)).people.find(p=>p.company_name==='seller '+suffix).user_id;
+await call('/social/'+buyerUser+'/messages',{body:'Hello'},seller,403);
+await call('/social/'+buyerUser+'/friend',{},seller);
+await call('/social/'+sellerUser+'/friend/respond',{accept:true},buyer);
+const sent=await call('/social/'+buyerUser+'/messages',{body:'Merhaba spor dostum'},seller);
+assert.equal((await call('/social/'+sellerUser+'/messages',undefined,buyer)).messages[0].body,'Merhaba spor dostum');
+await call('/social/messages/'+sent.id+'/report',{reason:'test report'},buyer);
+assert.ok((await call('/notifications',undefined,buyer)).notifications.length>0);
+await call('/notifications/read',{},buyer);
+assert.ok((await call('/notifications',undefined,buyer)).notifications.every(n=>n.read_at));
+
+const rooms=await call('/community/rooms',undefined,seller);assert.equal(rooms.rooms.length,6);
+const {default:WebSocket}=await import('ws');
+const ws=new WebSocket('ws://localhost:8080/realtime');
+const waitWs=(type)=>new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{ws.off('message',on);reject(Error('Missing websocket '+type))},8000);function on(raw){const v=JSON.parse(String(raw));if(v.type===type){clearTimeout(timeout);ws.off('message',on);resolve(v)}}ws.on('message',on)});
+let message,post;
+try{
+ const ready=waitWs('ready');ws.on('open',()=>ws.send(JSON.stringify({type:'auth',token:buyer})));await ready;
+ const event=waitWs('community');message=await call('/community/rooms/football/messages',{body:'Yeni sezon heyecanı'},seller,201);
+ assert.ok((await event).changes.some(x=>x.scope==='room'&&x.room==='football'));
+ assert.ok((await call('/community/rooms/football/messages',undefined,buyer)).messages.some(x=>x.id===message.id));
+ post=await call('/community/posts',{body:'Yeni lig #DynastyTest'},seller,201);
+ await call('/community/profiles/'+sellerUser+'/follow',{enabled:true},buyer);
+ assert.ok((await call('/community/feed?mode=following',undefined,buyer)).posts.some(x=>x.id===post.id));
+ await call('/community/posts/'+post.id+'/like',{enabled:true},buyer);
+ await call('/community/posts/'+post.id+'/like',{enabled:true},buyer);
+ await call('/community/posts/'+post.id+'/repost',{enabled:true},buyer);
+ const reply=await call('/community/posts/'+post.id+'/replies',{body:'Başarılar'},buyer,201);
+ const feed=(await call('/community/feed?q=DynastyTest',undefined,buyer)).posts.find(x=>x.id===post.id);
+ assert.equal(feed.likes,1);assert.equal(feed.reposts,1);assert.equal(feed.replies,1);
+ assert.ok((await call('/community/trends',undefined,buyer)).trends.some(x=>x.tag==='dynastytest'));
+ assert.ok((await call('/community/posts/'+post.id+'/replies',undefined,seller)).replies.some(x=>x.id===reply.id));
+ await call('/community/entries/'+post.id+'/delete',{},buyer,404);
+ await call('/community/entries/'+post.id+'/report',{reason:'spam'},buyer);
+ await call('/community/moderation',undefined,buyer,403);
+ await call('/community/entries/'+reply.id+'/delete',{},buyer);
+ assert.equal((await call('/community/posts/'+post.id+'/replies',undefined,seller)).replies.length,0);
+}finally{ws.close()}
+
+const editorial=await call('/editorial',{type:'press',body:'Yeni sezon basın açıklaması',options:['Evet','Hayır']},seller,201);
+await call('/polls/'+editorial.id+'/vote',{choice:0},buyer);
+assert.equal((await call('/polls/'+editorial.id,undefined,buyer)).own_choice,0);
+const group=await call('/groups',{name:'Test Taraftar',description:'Test grubu'},seller);
+await call('/groups/'+group.code+'/join',{},buyer);
+await call('/community/rooms/'+group.code+'/messages',{body:'Merhaba grup'},buyer,201);
+assert.ok((await call('/community/rooms/'+group.code+'/messages',undefined,seller)).messages.length);
+const newsDesk=await call('/news',undefined,buyer);assert.ok(newsDesk.news.some(n=>n.kind==='transfer'));assert.ok(newsDesk.news.some(n=>n.kind==='club'));assert.ok(Array.isArray(newsDesk.live)&&Array.isArray(newsDesk.upcoming)&&Array.isArray(newsDesk.editorials));assert.ok(newsDesk.live.every(m=>m.home_score===null&&m.away_score===null));
+await call('/rewards/club/claim',{},seller);
+await call('/rewards/club/claim',{},seller,409);
+await call('/rewards/holding/claim',{},seller);
+await call('/rewards/train/claim',{},seller);await call('/rewards/practice/claim',{},seller);await call('/rewards/post/claim',{},seller);
+await call('/shop/season_pass/buy',{},seller);
+const pass=await call('/season-pass',undefined,seller);assert.equal(pass.active,true);assert.ok(pass.xp>=125);await call('/season-pass/1/claim',{},seller);await call('/season-pass/1/claim',{},seller,409);
+assert.ok((await call('/season-pass',undefined,seller)).tiers[0].claimed);
+await call('/shop/gold_frame/buy',{},seller);
+assert.ok((await call('/shop',undefined,seller)).owned.some(x=>x.sku==='gold_frame'));
+await call('/admin/overview',undefined,buyer,403);
+const upload=await fetch(host+'/media/posts',{method:'POST',headers:{Authorization:'Bearer '+seller,'Content-Type':'application/vnd.dynasty.media+json'},body:JSON.stringify({caption:'Test image',mime:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII='})});
+assert.equal(upload.status,201);const media=await upload.json();
+assert.equal(media.status,'pending');
+assert.ok((await call('/media/mine',undefined,seller)).items.some(x=>x.entry_id===media.id));
+assert.ok(!(await call('/community/feed',undefined,buyer)).posts.some(x=>x.id===media.id));
+assert.equal((await fetch(host+'/media/'+media.id+'/file',{headers:{Authorization:'Bearer '+buyer}})).status,404);
+assert.equal((await fetch(host+'/media/'+media.id+'/file',{headers:{Authorization:'Bearer '+seller}})).status,200);
+await call('/media/moderation',undefined,buyer,403);
+assert.equal((await call('/voice/status',undefined,buyer)).enabled,false);
+assert.ok(Array.isArray((await call('/free-agents',undefined,buyer)).athletes));
+await call('/news-moderation',undefined,buyer,403);
+await call('/voice/general/join',{},buyer,503);
+await call('/voice/moderation',undefined,buyer,403);
+await call('/cups/football/join',{},seller);
+assert.ok((await call('/cups/football',undefined,seller)).entries.some(x=>x.own));
+const career=await call('/career/football',undefined,buyer);
+const lineup=career.formations['4-3-3'].map((_,slot)=>({slot,athleteId:career.athletes[slot].id,instruction:'balanced'}));
+await call('/career/football/lineup',{formation:'4-3-3',players:lineup},buyer);
+assert.equal((await call('/career/football',undefined,buyer)).lineup.players.length,11);
+await call('/social/'+sellerUser+'/block',{},buyer);
+assert.ok(!(await call('/community/feed',undefined,buyer)).posts.some(x=>x.id===post.id));
+assert.ok(!(await call('/community/rooms/football/messages',undefined,buyer)).messages.some(x=>x.id===message.id));
+await call('/social/'+buyerUser+'/messages',{body:'blocked'},seller,403);
+const currentLeague=await call('/leagues/football',undefined,seller);
+if(new Date(currentLeague.season.ends_at).getTime()-Date.now()>3*86400000+60000){
+ await call('/leagues/football/join',{},seller);
+ await call('/leagues/football/join',{},buyer);
+ const league=await call('/leagues/football',undefined,seller);
+ assert.equal(league.standings.length,2);
+ assert.equal(league.fixtures.length,1);
+ assert.equal(league.fixtures[0].status,'scheduled');
+ const fixture=league.fixtures[0],info=await call('/matches/'+fixture.id+'/scout',undefined,seller);
+ assert.equal(info.report,null);assert.equal(info.cost,50);
+ const publicClub=await call('/clubs/'+info.opponentId+'/public',undefined,seller);
+ assert.equal(publicClub.club.tactic,undefined);assert.equal(publicClub.athletes.length>0,true);
+ await call('/matches/'+fixture.id+'/scout',undefined,second.token,404);
+ assert.ok((await call('/rankings',undefined,seller)).clubs.some(c=>c.id===publicClub.club.id));
+ assert.ok((await call('/clubs/directory?sport=football',undefined,seller)).clubs.some(c=>c.id===publicClub.club.id));
+ 
+ // Isolated CI database only: advance scheduled game and scout deadlines without sleeping.
+ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+  const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+  try{
+   const sid=(await call('/me',undefined,seller)).company.id;
+   await db.query('UPDATE dynasty.company_finances SET gold=100 WHERE company_id=$1',[sid]);
+   const buys=await Promise.all([call('/matches/'+fixture.id+'/scout',{},seller),call('/matches/'+fixture.id+'/scout',{},seller)]);
+   assert.equal(buys[0].report.tactic,buys[1].report.tactic);assert.equal((await call('/me',undefined,seller)).finances.gold,'50');
+   assert.equal((await call('/matches/'+fixture.id+'/scout',undefined,buyer)).report,null);
+   const injury=(await call('/sports/football',undefined,seller)).athletes[0];
+   await db.query("UPDATE dynasty.athletes SET injured_until=clock_timestamp()+interval '6 hours' WHERE id=$1",[injury.id]);
+   assert.ok((await call('/news',undefined,seller)).news.some(n=>n.kind==='injury'&&n.title.includes(injury.name)));
+   await db.query("UPDATE dynasty.athletes SET injured_until=injured_until-interval '1 hour' WHERE id=$1",[injury.id]);
+   assert.equal((await call('/news',undefined,seller)).news.filter(n=>n.kind==='injury'&&n.event_key.startsWith('injury:'+injury.id+':')).length,1);
+   await db.query("UPDATE dynasty.matches SET scheduled_at=clock_timestamp()-interval '1 second' WHERE id=$1",[league.fixtures[0].id]);
+   await db.query("UPDATE dynasty.scout_assignments SET completes_at=clock_timestamp()-interval '1 second' WHERE id=$1",[scout.id]);
+   const discovered=(await call('/management/football',undefined,seller)).scout;assert.ok(discovered.candidate);
+   await call('/management/football/scout/resolve',{id:scout.id,sign:true},seller);
+   // Worker ticks at 15 seconds. Poll up to 35s for first phase, then advance 90s.
+   const waitFor=async status=>{for(let i=0;i<20;i++){const f=(await call('/leagues/football',undefined,seller)).fixtures[0];if(f.status===status)return f;await new Promise(r=>setTimeout(r,2000))}throw Error('match did not reach '+status)};
+   const live=await waitFor('live');assert.equal(live.home_score,null);assert.equal(live.away_score,null);
+   await db.query("UPDATE dynasty.matches SET started_at=clock_timestamp()-interval '91 seconds' WHERE id=$1",[live.id]);
+   const result=await waitFor('finished');assert.ok(Number.isInteger(result.home_score));assert.ok(result.events.length>0);
+   assert.equal((await call('/leagues/football',undefined,seller)).standings.reduce((n,x)=>n+x.played,0),2);
+  }finally{await db.end()}
+ }
+}
+console.log('Advanced smoke passed: management, sponsors, scouting, holding, negotiated transfer, friendship, chat, reports, blocks and notifications');
+
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+ const a=(await call('/sports/basketball',undefined,seller)).athletes[0];
+ await call('/sports/basketball/list',{athleteId:a.id,price:a.value},seller,201);
+ await db.query("UPDATE dynasty.athlete_contracts SET expires_at=clock_timestamp()-interval '1 second' WHERE athlete_id=$1 AND ended_at IS NULL",[a.id]);
+ let found=false;for(let i=0;i<20;i++){if((await call('/free-agents?sport=basketball',undefined,buyer)).athletes.some(x=>x.id===a.id)){found=true;break}await new Promise(r=>setTimeout(r,2000))}
+ assert.ok(found,'expired athlete enters free agent market');
+ assert.ok(!(await call('/market?sport=basketball',undefined,buyer)).listings.some(x=>x.athlete_id===a.id));
+ await call('/sports/basketball/found',{name:'Buyer Basket '+suffix},buyer,201);
+ await call('/free-agents/'+a.id+'/sign',{},buyer);
+ assert.ok((await call('/sports/basketball',undefined,buyer)).athletes.some(x=>x.id===a.id));
+ assert.ok((await call('/news',undefined,buyer)).news.some(n=>n.event_key.startsWith('free-agent:')&&n.title.includes(a.name)));
+ await call('/free-agents/'+a.id+'/sign',{},buyer,409);
+ console.log('Contract expiry and free-agent signing passed');
+ }finally{await db.end()}
+}
+
+// New economy and loans, independent of the calendar.
+const creditKey=randomUUID(),credit={requestId:creditKey,amount:'1000000'};
+const creditBefore=await call('/me',undefined,seller);
+const credits=await Promise.all([call('/bank/borrow',credit,seller),call('/bank/borrow',credit,seller)]);
+assert.equal(credits[0].id,credits[1].id);
+assert.equal((await call('/bank',undefined,seller)).debt,'1050000');
+await call('/bank/repay',{requestId:randomUUID(),amount:'1050000'},seller);
+assert.equal((await call('/bank',undefined,seller)).debt,'0');
+const order={requestId:randomUUID(),symbol:'ARENA',side:'buy',shares:3};
+const trades=await Promise.all([call('/exchange/trade',order,seller),call('/exchange/trade',order,seller)]);
+assert.equal(trades[0].id,trades[1].id);assert.equal((await call('/exchange',undefined,seller)).quotes.find(x=>x.symbol==='ARENA').shares,3);
+await call('/exchange/trade',{requestId:randomUUID(),symbol:'ARENA',side:'sell',shares:4},seller,409);
+await call('/exchange/trade',{requestId:randomUUID(),symbol:'ARENA',side:'sell',shares:3},seller);
+const fed=await call('/federations/football/create',{name:'Federation '+suffix},seller);
+await call('/federation/'+fed.id+'/join',{},buyer);assert.equal((await call('/federation/'+fed.id,undefined,buyer)).members.length,2);
+await call('/federation/'+fed.id+'/leave',{},seller);assert.equal((await call('/federation/'+fed.id,undefined,buyer)).members.length,1);
+const loanAthlete=(await call('/sports/football',undefined,seller)).athletes.find(x=>!x.listing_id);
+const oldCount=(await call('/sports/football',undefined,buyer)).athletes.length;
+const loan=await call('/player-loans/create',{sport:'football',athleteId:loanAthlete.id,days:7,fee:(BigInt(loanAthlete.value)/10n).toString()},seller);
+await call('/sports/football/list',{athleteId:loanAthlete.id,price:loanAthlete.value},seller,409);
+const accepted=await Promise.all([call('/player-loans/'+loan.id+'/accept',{},buyer),call('/player-loans/'+loan.id+'/accept',{},buyer)]);
+assert.equal(accepted[0].id,accepted[1].id);
+assert.equal((await call('/sports/football',undefined,buyer)).athletes.length,oldCount+1);
+await call('/sports/football/list',{athleteId:loanAthlete.id,price:loanAthlete.value},buyer,409);
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});try{await db.query("UPDATE dynasty.player_loans SET ends_at=clock_timestamp()-interval '1 second' WHERE id=$1",[loan.id]);let returned=false;for(let i=0;i<20;i++){if((await call('/sports/football',undefined,seller)).athletes.some(x=>x.id===loanAthlete.id)){returned=true;break}await new Promise(r=>setTimeout(r,2000))}assert.ok(returned,'loan returns');}finally{await db.end()}}
+console.log('Bank idempotency, exchange, federation succession and player loan return verified');
+
+const managerAccount=await call('/auth/register',{email:'manager'+suffix+'@example.test',password:creds.password},undefined,201),chairAccount=await call('/auth/register',{email:'chair'+suffix+'@example.test',password:creds.password},undefined,201);
+const managerToken=managerAccount.token,chairToken=chairAccount.token;
+await call('/governance/profile',{username:'manager_'+suffix,name:'Branch Manager',country:'TR'},managerToken);
+await call('/governance/profile',{username:'chair_'+suffix,name:'League President',country:'TR'},chairToken);
+assert.equal((await call('/me',undefined,managerToken)).company,null);
+assert.equal((await call('/governance',undefined,managerToken)).profile.username,'manager_'+suffix);
+const govSeller=(await call('/sports/football',undefined,seller)).club.id,govBuyer=(await call('/sports/football',undefined,buyer)).club.id;
+const govBranch='/governance/branches/'+govBuyer;
+await call(govBranch,undefined,managerToken,403);
+await call(govBranch+'/invite',{username:'manager_'+suffix},seller,403);
+const govInvite=await call(govBranch+'/invite',{username:'manager_'+suffix},buyer);
+await call('/governance/invites/'+govInvite.id+'/respond',{accept:true},chairToken,404);
+await call('/governance/invites/'+govInvite.id+'/respond',{accept:true},managerToken);
+assert.ok((await call('/governance',undefined,managerToken)).jobs.some(c=>c.id===govBuyer));
+await call(govBranch+'/tactic',{tactic:'defense'},managerToken);
+assert.equal((await call('/management/football',undefined,buyer)).tactic,'defense');
+await call('/governance/branches/'+govSeller+'/tactic',{tactic:'attack'},managerToken,403);
+await call(govBranch+'/invite',{username:'chair_'+suffix},buyer,409);
+const managerClub=await call(govBranch,undefined,managerToken);
+const availableManagerPlayers=managerClub.athletes.filter(a=>!a.suspension_matches&&(!a.injured_until||Date.parse(a.injured_until)<=Date.now())&&Date.parse(a.expires_at)>Date.now());
+if(availableManagerPlayers.length>=11){
+ const picks=availableManagerPlayers.slice(0,11).map((a,slot)=>({athleteId:a.id,slot,instruction:'balanced'}));
+ await call(govBranch+'/lineup',{formation:'4-3-3',players:picks},managerToken);
+ assert.equal((await call(govBranch,undefined,managerToken)).lineup.players.length,11);
+ await call(govBranch+'/lineup',{formation:'4-3-3',players:picks.map((a,i)=>i===0?{...a,athleteId:randomUUID()}:a)},managerToken,409);
+}
+const govAvailable=(await call('/sports/football',undefined,seller)).athletes.find(a=>!a.listing_id&&a.id!==loanAthlete.id);
+assert.ok(govAvailable);
+const govListing=await call('/sports/football/list',{athleteId:govAvailable.id,price:govAvailable.value},seller,201);
+const govReq=await call(govBranch+'/request-transfer',{listingId:govListing.id},managerToken);
+await call('/governance/transfer/'+govReq.id+'/respond',{approve:true},managerToken,404);
+assert.equal((await call('/governance/transfer/'+govReq.id+'/respond',{approve:true},buyer)).status,'approved');
+assert.ok((await call('/sports/football',undefined,buyer)).athletes.some(a=>a.id===govAvailable.id));
+await call('/governance/transfer/'+govReq.id+'/respond',{approve:true},buyer,409);
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+ const {rows:[season]}=await db.query("SELECT id FROM dynasty.seasons WHERE sport='football' AND starts_at<=now() AND ends_at>now() ORDER BY starts_at DESC LIMIT 1");
+ assert.ok(season);
+ await db.query("INSERT INTO dynasty.competition_entries(season_id,club_id,division) VALUES($1,$2,5),($1,$3,5) ON CONFLICT(season_id,club_id) DO UPDATE SET division=5",[season.id,govSeller,govBuyer]);
+ const leagueKey={seasonId:season.id,division:5};
+ await call('/governance/leagues/stand',leagueKey,managerToken,403);
+ await call('/governance/leagues/stand',leagueKey,buyer,403);
+ await call('/governance/leagues/stand',leagueKey,chairToken);
+ const gd=await call('/governance/leagues/'+season.id+'/5',undefined,buyer),candidate=gd.candidates.find(x=>x.username==='chair_'+suffix);
+ assert.ok(candidate);await call('/governance/leagues/vote',{...leagueKey,candidateId:candidate.user_id},managerToken,403);
+ assert.equal((await call('/governance/leagues/vote',{...leagueKey,candidateId:candidate.user_id},buyer)).elected,false);
+ assert.equal((await call('/governance/leagues/vote',{...leagueKey,candidateId:candidate.user_id},seller)).elected,true);
+ const inspect={...leagueKey,clubId:govBuyer,outcome:'warning',note:'Test inspection warning'};
+ await call('/governance/leagues/inspect',inspect,buyer,403);
+ await call('/governance/leagues/inspect',inspect,chairToken);
+ assert.ok((await call('/governance/leagues/'+season.id+'/5',undefined,chairToken)).inspections.some(i=>i.note===inspect.note));
+ }finally{await db.end()}
+}
+await call('/operations/staff/'+govBuyer+'/offer',{days:7,dailySalary:'10000',targetWins:2,bonus:'50000'},managerToken,403);
+const staffOffer=await call('/operations/staff/'+govBuyer+'/offer',{days:7,dailySalary:'10000',targetWins:2,bonus:'50000'},buyer);
+await call('/operations/staff/contracts/'+staffOffer.id+'/respond',{accept:true},chairToken,404);
+await call('/operations/staff/contracts/'+staffOffer.id+'/respond',{accept:true},managerToken);
+await call('/operations/staff/contracts/'+staffOffer.id+'/respond',{accept:true},managerToken,409);
+assert.equal((await call('/operations/staff',undefined,managerToken)).contracts.find(x=>x.id===staffOffer.id).status,'active');
+assert.equal((await call('/me',undefined,buyer)).ledger.filter(l=>l.kind==='staff_escrow').length,1);
+await call('/operations/admin/overview',undefined,managerToken,403);
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});try{
+ await db.query("UPDATE dynasty.staff_contracts SET starts_at=now()-interval '2 days 1 hour',ends_at=now()+interval '4 days 23 hours' WHERE id=$1",[staffOffer.id]);
+ const {rows:[season]}=await db.query("SELECT id FROM dynasty.seasons WHERE sport='football' AND starts_at<=now() AND ends_at>now() ORDER BY starts_at DESC LIMIT 1");
+ const {rows:[admin]}=await db.query("SELECT user_id FROM dynasty.user_profiles WHERE username=$1",['test_'+id]);assert.ok(admin);
+ await db.query('INSERT INTO dynasty.ops_admins(user_id) VALUES($1)',[admin.user_id]);
+ assert.equal((await call('/operations/admin/access',undefined,second.token)).allowed,true);
+ assert.equal((await call('/admin/access',undefined,second.token)).allowed,true);
+ assert.equal((await call('/admin/access',undefined,managerToken)).allowed,false);
+ await call('/admin/overview',undefined,managerToken,403);
+ await call('/media/moderation',undefined,managerToken,403);
+ assert.ok(Array.isArray((await call('/admin/overview',undefined,second.token)).users));
+ assert.ok(Array.isArray((await call('/media/moderation',undefined,second.token)).items));
+ await call('/admin/users/'+admin.user_id,{action:'suspend',reason:'Admin protection test'},second.token,403);
+
+ const panel=await call('/operations/admin/overview',undefined,second.token);assert.ok(panel.stats.users>=4);
+ const gd=await call('/governance/leagues/'+season.id+'/5',undefined,chairToken);
+ const inspection=gd.inspections.find(x=>x.note==='Test inspection warning');assert.ok(inspection);
+ await call('/operations/sanctions/propose',{inspectionId:inspection.id,points:2,fine:'10000',reason:'Confirmed rule violation'},buyer,403);
+ const sanction=await call('/operations/sanctions/propose',{inspectionId:inspection.id,points:2,fine:'10000',reason:'Confirmed rule violation'},chairToken);
+ await call('/operations/admin/sanctions/'+sanction.id,{approve:true,reason:'Independent review'},chairToken,403);
+ const beforePoints=(await call('/leagues/football',undefined,buyer)).standings.find(x=>x.id===govBuyer).points;
+ await call('/operations/admin/sanctions/'+sanction.id,{approve:true,reason:'Independent review'},second.token);
+ await call('/operations/admin/sanctions/'+sanction.id,{approve:true,reason:'Independent review'},second.token,409);
+ assert.equal((await call('/leagues/football',undefined,buyer)).standings.find(x=>x.id===govBuyer).points,beforePoints-2);
+ assert.equal((await call('/me',undefined,buyer)).ledger.filter(l=>l.kind==='league_fine').length,1);
+ }finally{await db.end()}
+}
+await call('/operations/staff/contracts/'+staffOffer.id+'/end',{},buyer);
+const wallet=await call('/operations/staff',undefined,managerToken);
+assert.equal(wallet.contracts.find(x=>x.id===staffOffer.id).status,'cancelled');
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){assert.equal(wallet.balance,'20000');assert.equal(wallet.contracts.find(x=>x.id===staffOffer.id).refunded,'100000')}
+await call('/operations/staff/contracts/'+staffOffer.id+'/end',{},buyer,409);
+console.log('Operations HTTP smoke: salary escrow, worker wallet, contract end and refund, admin permissions, fine and standings deduction');
+await call(govBranch+'/remove',{},buyer);
+await call(govBranch+'/tactic',{tactic:'attack'},managerToken,403);
+assert.equal((await call('/governance',undefined,managerToken)).jobs.length,0);
+console.log('Governance HTTP smoke: real worker profile, scoped invitation, forbidden access, tactics, transfer approval, election, inspection, revocation');
+
+const packOwner=await register('packowner');await call('/sports/football/found',{name:'Packs '+suffix},packOwner,201);
+let bought;
+for(const [rarity,min,max] of [['standard',55,69],['epic',75,84],['mythic',85,94],['legendary',95,99]]){
+ const key={requestId:randomUUID(),sport:'football'};
+ const [p1,p2]=await Promise.all([call('/card-market/packs/'+rarity,key,packOwner),call('/card-market/packs/'+rarity,key,packOwner)]);
+ assert.equal(p1.card.id,p2.card.id);assert.equal(p1.card.card_rarity,rarity);assert.ok(p1.card.rating>=min&&p1.card.rating<=max);if(rarity==='standard')bought=p1.card;
+}
+assert.equal((await call('/sports/football',undefined,packOwner)).athletes.length,15);
+assert.equal((await call('/me',undefined,packOwner)).ledger.filter(x=>x.kind==='card_pack').length,4);
+await call('/card-market/packs/standard',{requestId:randomUUID(),sport:'basketball'},packOwner,404);
+assert.ok((await call('/card-market',undefined,packOwner)).cards.some(x=>x.id===bought.id));
+const trainBase='/training-centre/football';
+let training=await call(trainBase,undefined,packOwner);assert.equal(training.durationMinutes,240);
+const target=training.athletes.find(x=>x.id===bought.id),focus='passing';
+let job=await call(trainBase+'/start',{athleteId:target.id,focus},packOwner);
+assert.equal(Math.round((Date.parse(job.completes_at)-Date.parse(job.started_at))/60000),240);
+await call(trainBase+'/start',{athleteId:target.id,focus},packOwner,409);
+await call('/sports/football/train',{athleteId:target.id},packOwner,409);
+await call('/training-centre/jobs/'+job.id+'/action',{action:'claim'},packOwner,409);
+await call('/training-centre/jobs/'+job.id+'/action',{action:'instant'},buyer,404);
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+ const own=await call('/me',undefined,packOwner);await db.query('UPDATE dynasty.company_finances SET gold=500 WHERE company_id=$1',[own.company.id]);
+ const vipKey={requestId:randomUUID()};const [vip1,vip2]=await Promise.all([call('/card-market/vip',vipKey,packOwner),call('/card-market/vip',vipKey,packOwner)]);assert.equal(vip1.expiresAt,vip2.expiresAt);
+ assert.equal((await call(trainBase,undefined,packOwner)).durationMinutes,180);
+ await call('/card-market/daily',{},packOwner);await call('/card-market/daily',{},packOwner,409);
+ const speedKey={requestId:randomUUID()};await call('/card-market/goods/speed30',speedKey,packOwner);await call('/card-market/goods/speed30',speedKey,packOwner);
+ assert.equal((await call('/card-market',undefined,packOwner)).inventory.find(x=>x.sku==='speed30').quantity,1);
+ const sped=await call('/training-centre/jobs/'+job.id+'/action',{action:'speed30'},packOwner);
+ assert.equal(Date.parse(job.completes_at)-Date.parse(sped.completes_at),30*60000);
+ const action='/training-centre/jobs/'+job.id+'/action';await call(action,{action:'gold-instant'},packOwner);await call(action,{action:'claim'},packOwner);
+ const updated=(await call(trainBase,undefined,packOwner)).athletes.find(x=>x.id===target.id);assert.ok(updated.rating>target.rating);assert.ok(updated.attributes.passing>=target.attributes.passing);
+ const vipTarget=(await call(trainBase,undefined,packOwner)).athletes.find(x=>x.id!==target.id&&x.rating<x.potential);
+ const vjob=await call(trainBase+'/start',{athleteId:vipTarget.id,focus},packOwner);
+ assert.equal(Math.round((Date.parse(vjob.completes_at)-Date.parse(vjob.started_at))/60000),180);
+ assert.equal(Number((await call('/card-market',undefined,packOwner)).gold),320);
+ }finally{await db.end()}
+}
+console.log('Market HTTP smoke: all four guaranteed card packs, concurrent idempotency, roster entries, timed training, VIP, speed-up inventory and completion');

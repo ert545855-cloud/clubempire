@@ -1,0 +1,2 @@
+CREATE TABLE dynasty.voice_reports(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,room_code text NOT NULL REFERENCES dynasty.community_rooms(code),reporter_id uuid NOT NULL REFERENCES dynasty.users(id),reported_id uuid NOT NULL REFERENCES dynasty.users(id),reason text NOT NULL,created_at timestamptz DEFAULT now(),resolved_at timestamptz,CHECK(reporter_id<>reported_id));
+CREATE TABLE dynasty.voice_bans(user_id uuid PRIMARY KEY REFERENCES dynasty.users(id),banned_at timestamptz DEFAULT now(),reason text NOT NULL);

@@ -1,0 +1,35 @@
+name: SPORTS DYNASTY portrait worker
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: dynasty-portrait-worker
+  cancel-in-progress: false
+jobs:
+  generate:
+    if: ${{ vars.DYNASTY_PORTRAIT_WORKER_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: dynasty-portraits
+    defaults:
+      run:
+        working-directory: online/api
+    env:
+      DATABASE_URL: ${{ secrets.DYNASTY_PORTRAIT_DATABASE_URL }}
+      OPENAI_API_KEY: ${{ secrets.DYNASTY_PORTRAIT_OPENAI_KEY }}
+      PORTRAIT_STORAGE_SERVICE_KEY: ${{ secrets.DYNASTY_PORTRAIT_STORAGE_KEY }}
+      PORTRAIT_STORAGE_ORIGIN: ${{ vars.DYNASTY_PORTRAIT_STORAGE_ORIGIN }}
+      PORTRAIT_IMAGE_MODEL: ${{ vars.DYNASTY_PORTRAIT_IMAGE_MODEL }}
+      PORTRAIT_WORKER_ENABLED: 'true'
+      PORTRAIT_BATCH_LIMIT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm run portraits:worker

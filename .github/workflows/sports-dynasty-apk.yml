@@ -1,0 +1,143 @@
+name: SPORTS DYNASTY APK
+on:
+  push:
+    branches: ['sports-dynasty/sports-management', 'sports-dynasty/club-0102']
+    paths: ['online/mobile/**','.github/workflows/sports-dynasty-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dynasty-apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    uses: ./.github/workflows/sports-dynasty.yml
+  apk:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: online/mobile
+    env:
+      EXPO_PUBLIC_API_URL: https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api
+      EXPO_PUBLIC_PORTRAIT_CDN: ${{ vars.DYNASTY_PORTRAIT_CDN || 'https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits' }}
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Use preinstalled Android SDK
+        run: |
+          test -d "$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms"
+          ls "$ANDROID_HOME/build-tools"
+          ls "$ANDROID_HOME/ndk"
+      - run: npm install
+      - run: npm run typecheck
+      - run: npx expo prebuild --platform android --clean --no-install
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prefer Google's Maven Central mirror for Android and included builds
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/dynasty-mirror.gradle" <<'GRADLE'
+          def preferMirror = { repos ->
+            repos.maven { url = new URI('https://maven-central.storage-download.googleapis.com/maven2/') }
+          }
+          beforeSettings { settings ->
+            preferMirror(settings.pluginManagement.repositories)
+            settings.pluginManagement.repositories.gradlePluginPortal()
+            preferMirror(settings.dependencyResolutionManagement.repositories)
+          }
+          beforeProject { project ->
+            preferMirror(project.buildscript.repositories)
+            project.repositories.whenObjectAdded { repo ->
+              if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository &&
+                  repo.url?.host == 'repo.maven.apache.org') {
+                repo.url = new URI('https://maven-central.storage-download.googleapis.com/maven2/')
+              }
+            }
+          }
+          GRADLE
+      - name: Build installable preview APK with bundled JS
+        run: |
+          cd android
+          chmod +x gradlew
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 2>&1 | tee /tmp/dynasty-gradle.log; then
+              exit 0
+            fi
+            if ! grep -Eq 'status code 429|Too Many Requests|status code 503' /tmp/dynasty-gradle.log || [ "$attempt" = 3 ]; then
+              exit 1
+            fi
+            sleep $((attempt * 45))
+          done
+      - name: Verify APK signature and collect output
+        run: |
+          set -euo pipefail
+          mkdir -p dist-apk
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          cp "$APK" dist-apk/SPORTS-DYNASTY-0.10.4-online.apk
+          TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
+          "$TOOLS/apksigner" verify --verbose --print-certs dist-apk/SPORTS-DYNASTY-0.10.4-online.apk
+          "$TOOLS/aapt" dump badging dist-apk/SPORTS-DYNASTY-0.10.4-online.apk > dist-apk/badging.txt
+          head -15 dist-apk/badging.txt
+          cd dist-apk
+          sha256sum SPORTS-DYNASTY-0.10.4-online.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPORTS-DYNASTY-Android-APK
+          path: online/mobile/dist-apk/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Enable hardware acceleration
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - name: Install and launch Android APK
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          disable-animations: true
+          script: bash online/mobile/scripts/test-apk.sh online/mobile/dist-apk/SPORTS-DYNASTY-0.10.4-online.apk online/mobile/dist-apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SPORTS-DYNASTY-emulator-evidence
+          path: |
+            online/mobile/dist-apk/emulator-launch.png
+            online/mobile/dist-apk/emulator-log.txt
+          if-no-files-found: warn
+
+      - name: Run browser 3D scene smoke tests before publication
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node scripts/test-scenes.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SPORTS-DYNASTY-release-scene-evidence
+          path: online/mobile/scene-evidence/
+          if-no-files-found: warn
+      - name: Publish signed test APK
+        if: github.ref == 'refs/heads/sports-dynasty/sports-management'
+        working-directory: online/mobile/dist-apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "dynasty-online-${GITHUB_RUN_NUMBER}" SPORTS-DYNASTY-0.10.4-online.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "SPORTS DYNASTY Online 0.10.4 (${GITHUB_RUN_NUMBER})" --notes "Supabase API preconfigured. Android preview signed with test key. Not a production Play Store release." --prerelease

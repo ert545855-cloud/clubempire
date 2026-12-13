@@ -1,3 +1,7 @@
+import matchdayRouter from './matchday.js';
+import cardMarketRouter,{processTimedTraining} from './card-market.js';
+import operationsRouter,{processStaffContracts} from './operations.js';
+import governanceRouter from './governance.js';
 import express from 'express';
 import helmet from 'helmet';
 import {rateLimit} from 'express-rate-limit';
@@ -7,11 +11,31 @@ import {pool,tx} from './db.js';
 import {migrate} from './migrate.js';
 import {authenticate,digest,hashPassword,newSession,token,verifyPassword} from './auth.js';
 import {settle} from './economy.js';
+import sportsRouter,{GameError} from './sports.js';
+import managementRouter from './management.js';
+import leagueRouter,{processMatches} from './leagues.js';
+import socialRouter from './social.js';
+import communityRouter from './community.js';
+import expansionRouter,{processCups} from './expansion.js';
+import mediaRouter from './media.js';
+import voiceRouter,{reconcileVoice} from './voice.js';
+import completionRouter,{releaseExpiredContracts} from './completion.js';
+import {completeDueFacilities} from './sports.js';
+import worldPlusRouter from './world-plus.js';
+import {manageAiClubs} from './ai-management.js';
+import {forecast} from './fiscal.js';
+import estatesRouter from './estates.js';
+import investmentsRouter from './investments.js';
+import financeWorldRouter,{collectBankLoans} from './finance-world.js';
+import playerLoanRouter,{returnPlayerLoans} from './player-loans.js';
+import friendlyRouter,{processFriendlies} from './friendlies.js';
+import {ensureAiLeague} from './ai-league.js';
+import {attachRealtime} from './realtime.js';
 if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required');
 const app=express();
 if(process.env.RENDER==='true')app.set('trust proxy',1);
 app.disable('x-powered-by');
-app.use(helmet(),express.json({limit:'16kb'}),rateLimit({windowMs:60000,limit:120}));
+app.use(helmet(),express.json({limit:'16kb'}),rateLimit({windowMs:60000,limit:process.env.NODE_ENV==='test'&&process.env.TEST_DATABASE_URL===process.env.DATABASE_URL?1000:120,handler:(_req,res)=>res.status(429).json({error:'Çok fazla istek, daha sonra dene'})}));
 app.use((_req,res,next)=>{res.set('Cache-Control','no-store');next()});
 const authLimit=rateLimit({windowMs:15*60000,limit:20});
 const email=z.string().trim().email().max(254).transform(s=>s.toLowerCase());
@@ -19,7 +43,7 @@ const password=z.string().min(12).max(128);
 const credentials=z.object({email,password}).strict();
 const profile=z.object({username:z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/),ceoName:z.string().trim().min(2).max(40),country:z.string().regex(/^[A-Z]{2}$/),companyName:z.string().trim().min(3).max(48),avatar:z.enum(['classic','executive','sport']),logo:z.enum(['crown','shield','star'])}).strict();
 const dummy=await hashPassword('unusable-dummy-password');
-app.get('/health',async(_q,res)=>{await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=1');res.json({ok:true,game:'SPORTS DYNASTY'})});
+app.get('/health',async(_q,res)=>{await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=26');res.json({ok:true,game:'SPORTS DYNASTY'})});
 app.get('/',(_q,res)=>res.json({game:'SPORTS DYNASTY',api:'/api/v1',health:'/health'}));
 app.post('/api/v1/auth/register',authLimit,async(req,res)=>{
  const v=credentials.parse(req.body);const hash=await hashPassword(v.password);
@@ -57,7 +81,7 @@ app.post('/api/v1/company',async(req,res)=>{
  const company=await tx(async c=>{
   await c.query('SELECT id FROM dynasty.users WHERE id=$1 FOR UPDATE',[uid]);
   const {rows:[existing]}=await c.query('SELECT id FROM dynasty.companies WHERE owner_id=$1',[uid]);if(existing)return existing;
-  await c.query('INSERT INTO dynasty.user_profiles(user_id,username,ceo_name,avatar,country) VALUES($1,$2,$3,$4,$5)',[uid,v.username,v.ceoName,v.avatar,v.country]);
+  await c.query('INSERT INTO dynasty.user_profiles(user_id,username,ceo_name,avatar,country) VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id) DO NOTHING',[uid,v.username,v.ceoName,v.avatar,v.country]);
   const {rows:[co]}=await c.query('INSERT INTO dynasty.companies(owner_id,name,logo) VALUES($1,$2,$3) RETURNING id',[uid,v.companyName,v.logo]);
   await c.query('INSERT INTO dynasty.company_finances(company_id,cash,gold) VALUES($1,100000000,0)',[co.id]);
   await c.query("INSERT INTO dynasty.financial_ledger(company_id,event_key,kind,amount,balance_after) VALUES($1,'founding','founding_capital',100000000,100000000)",[co.id]);return co;
@@ -70,21 +94,29 @@ app.get('/api/v1/me',async(_req,res)=>{
   const finances=await settle(c,company.id);
   const {rows:[profile]}=await c.query('SELECT username,ceo_name,avatar,country,ceo_level FROM dynasty.user_profiles WHERE user_id=$1',[uid]);
   const {rows:ledger}=await c.query('SELECT id,kind,amount,balance_after,created_at,period_start,period_end FROM dynasty.financial_ledger WHERE company_id=$1 ORDER BY id DESC LIMIT 30',[company.id]);
-  const {rows:branches}=await c.query('SELECT sport FROM dynasty.company_branches WHERE company_id=$1',[company.id]);
-  return {company,profile,finances,ledger,branches};
+  const {rows:branches}=await c.query("SELECT b.sport,c.name AS club_name,EXISTS(SELECT 1 FROM dynasty.entitlements WHERE company_id=$1 AND sku='premium' AND expires_at>now()) AS vip FROM dynasty.company_branches b LEFT JOIN dynasty.clubs c USING(company_id,sport) WHERE b.company_id=$1 ORDER BY (b.sport='football') DESC,b.sport",[company.id]);
+  const {rows:[rent]}=await c.query('SELECT clock_timestamp() AS at,coalesce(sum(hourly_rent),0) AS hourly FROM dynasty.estates WHERE company_id=$1 AND ready_at<=clock_timestamp()',[company.id]);
+  return {company,profile,finances:{...finances,forecast:forecast(finances,rent.at.getTime(),rent.hourly)},ledger,branches};
  });res.json(result);
 });
 app.get('/api/v1/world',async(_req,res)=>{
  // Snapshot estimates use database time and never mutate another player's balance.
- const {rows}=await pool.query("SELECT c.id,c.name,c.logo,c.level,p.country,p.username,(f.cash + greatest(0,floor(extract(epoch FROM (now()-f.last_settled_at))/60))::bigint*(f.income_per_min-f.expense_per_min)-f.debt)::text AS net_cash FROM dynasty.companies c JOIN dynasty.user_profiles p ON p.user_id=c.owner_id JOIN dynasty.company_finances f ON f.company_id=c.id JOIN dynasty.users u ON u.id=c.owner_id WHERE NOT u.suspended ORDER BY (f.cash + greatest(0,floor(extract(epoch FROM (now()-f.last_settled_at))/60))::bigint*(f.income_per_min-f.expense_per_min)-f.debt) DESC,c.id LIMIT 100");
+ const {rows}=await pool.query("SELECT c.id,c.name,c.logo,c.level,p.country,p.username,dynasty.projected_cash(f,now())::text AS net_cash FROM dynasty.companies c JOIN dynasty.user_profiles p ON p.user_id=c.owner_id JOIN dynasty.company_finances f ON f.company_id=c.id JOIN dynasty.users u ON u.id=c.owner_id WHERE NOT u.suspended ORDER BY dynasty.projected_cash(f,now()) DESC,c.id LIMIT 100");
  res.json({companies:rows});
 });
+app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter);
 app.use((_req,res)=>res.status(404).json({error:'Özellik bulunamadı'}));
 app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
+ if(err instanceof GameError){res.status(err.status).json({error:err.message});return}
  if(err instanceof z.ZodError){res.status(400).json({error:'Geçersiz giriş',fields:err.issues.map(i=>i.path.join('.'))});return}
+ if((err as {code?:string})?.code==='23514'){res.status(409).json({error:'Kadro veya işlem sınırı aşıldı'});return}
  if((err as {code?:string})?.code==='23505'){res.status(409).json({error:'Bu e-posta, kullanıcı adı veya şirket adı kullanılıyor'});return}
  console.error('request failed',err instanceof Error?err.name:'unknown');res.status(500).json({error:'Sunucu hatası'});
 });
 await migrate();
 const server=app.listen(Number(process.env.PORT??8080),'0.0.0.0',()=>console.log('SPORTS DYNASTY API ready'));
-for(const signal of ['SIGTERM','SIGINT'] as const)process.on(signal,()=>server.close(()=>{void pool.end().then(()=>process.exit(0))}));
+const realtime=attachRealtime(server);
+let running=false;const tick=async()=>{if(running)return;running=true;try{await collectBankLoans();await ensureAiLeague();await completeDueFacilities();await returnPlayerLoans();await releaseExpiredContracts();await manageAiClubs();await processMatches();await processFriendlies();await processCups();await processStaffContracts();await processTimedTraining()}catch(e){console.error('match worker error',e instanceof Error?e.message:'unknown')}finally{running=false}};
+const timer=setInterval(()=>void tick(),15000);void tick();
+let voiceRunning=false;const voiceTimer=setInterval(()=>{if(voiceRunning)return;voiceRunning=true;void reconcileVoice().catch(e=>console.error('voice reconciliation failed',e instanceof Error?e.name:'unknown')).finally(()=>{voiceRunning=false})},15000);
+for(const signal of ['SIGTERM','SIGINT'] as const)process.on(signal,()=>{clearInterval(timer);clearInterval(voiceTimer);realtime.close();server.close(()=>{void pool.end().then(()=>process.exit(0))})});
