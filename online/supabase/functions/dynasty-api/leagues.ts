@@ -13,6 +13,7 @@ import {SPORTS,type Sport} from './game-rules.ts';
 import {selectedStrength} from './expansion.ts';
 import {teamStrength,simulateLeague} from './competition-rules.ts';
 import {schedulePair} from './ai-league.ts';
+import {evaluateBoard} from './board.ts';
 const router=Router(),sportParam=z.enum(SPORTS),empty=z.object({}).strict();
 const DAY=86400000;
 async function season(c:pg.PoolClient,sport:Sport){
@@ -20,7 +21,7 @@ async function season(c:pg.PoolClient,sport:Sport){
  const start=new Date(Math.floor(clock.now.getTime()/(30*DAY))*30*DAY),end=new Date(start.getTime()+30*DAY);
  const {rows:[s]}=await c.query('INSERT INTO dynasty.seasons(sport,starts_at,ends_at) VALUES($1,$2,$3) ON CONFLICT(sport,starts_at) DO UPDATE SET sport=excluded.sport RETURNING *',[sport,start,end]);return s;
 }
-const tableSQL=`WITH scores AS (
+export const tableSQL=`WITH scores AS (
  SELECT home_id AS club_id,home_score AS gf,away_score AS ga FROM dynasty.matches WHERE season_id=$1 AND status='finished'
  UNION ALL SELECT away_id,away_score,home_score FROM dynasty.matches WHERE season_id=$1 AND status='finished'
  ) SELECT cl.id,cl.name,(cl.ai_strength IS NOT NULL) AS is_ai,e.division,count(s.gf)::int AS played,count(*) FILTER(WHERE s.gf>s.ga)::int AS won,count(*) FILTER(WHERE s.gf=s.ga)::int AS drawn,count(*) FILTER(WHERE s.gf<s.ga)::int AS lost,coalesce(sum(s.gf),0)::int AS gf,coalesce(sum(s.ga),0)::int AS ga,(coalesce(sum(CASE WHEN s.gf>s.ga THEN 3 WHEN s.gf=s.ga THEN 1 ELSE 0 END),0)::int-(SELECT coalesce(sum(ls.points),0)::int FROM dynasty.league_sanctions ls WHERE ls.season_id=$1 AND ls.club_id=cl.id AND ls.status='approved')) AS points FROM dynasty.competition_entries e JOIN dynasty.clubs cl ON cl.id=e.club_id LEFT JOIN scores s ON s.club_id=cl.id WHERE e.season_id=$1 GROUP BY cl.id,cl.name,cl.ai_strength,e.division ORDER BY e.division,points DESC,(coalesce(sum(s.gf),0)-coalesce(sum(s.ga),0)) DESC,coalesce(sum(s.gf),0) DESC,cl.id`;
@@ -91,6 +92,6 @@ export async function processMatches(budget:{starts:number}){
  // Closed seasons with every fixture settled: idempotent rank rewards.
  const {rows:closed}=await pool.query("SELECT s.id FROM dynasty.seasons s WHERE s.ends_at<=clock_timestamp() AND NOT EXISTS(SELECT 1 FROM dynasty.matches m WHERE m.season_id=s.id AND m.status IN ('scheduled','live')) AND EXISTS(SELECT 1 FROM dynasty.competition_entries e WHERE e.season_id=s.id AND NOT EXISTS(SELECT 1 FROM dynasty.season_rewards r WHERE r.season_id=s.id AND r.club_id=e.club_id)) LIMIT 5");
  for(const s of closed){const {rows:standings}=await pool.query(tableSQL,[s.id]);for(let i=0;i<standings.length;i++){const row=standings[i];const peers=standings.filter(x=>x.division===row.division);const rank=peers.findIndex(x=>x.id===row.id)+1;await tx(async c=>{const {rows:[cl]}=await c.query('SELECT cl.company_id,cl.ai_strength,co.owner_id FROM dynasty.clubs cl JOIN dynasty.companies co ON co.id=cl.company_id WHERE cl.id=$1',[row.id]);await settle(c,cl.company_id);const amount=cl.ai_strength!==null||row.played===0?0n:rank===1?3000000n:rank===2?1500000n:rank===3?750000n:0n;
- const inserted=await c.query('INSERT INTO dynasty.season_rewards(season_id,club_id,rank,amount) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING club_id',[s.id,row.id,rank,amount.toString()]);if(inserted.rowCount&&cl.ai_strength===null&&row.played>0&&peers.length>=4){const next=rank<=2?Math.max(1,row.division-1):rank>peers.length-2?Math.min(5,row.division+1):row.division;await c.query('UPDATE dynasty.clubs SET division=$2 WHERE id=$1 AND division=$3',[row.id,next,row.division]);}if(inserted.rowCount&&amount>0n){await cashMove(c,cl.company_id,'season_reward',amount,'season:'+s.id+':'+row.id);await c.query("INSERT INTO dynasty.notifications(user_id,kind,body) VALUES($1,'season',$2)",[cl.owner_id,'Sezon ödülü · Sıra '+rank])}})}}
+ const inserted=await c.query('INSERT INTO dynasty.season_rewards(season_id,club_id,rank,amount) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING club_id',[s.id,row.id,rank,amount.toString()]);if(inserted.rowCount&&cl.ai_strength===null)await evaluateBoard(c,s.id,row.id,rank,peers.length);if(inserted.rowCount&&cl.ai_strength===null&&row.played>0&&peers.length>=4){const next=rank<=2?Math.max(1,row.division-1):rank>peers.length-2?Math.min(5,row.division+1):row.division;await c.query('UPDATE dynasty.clubs SET division=$2 WHERE id=$1 AND division=$3',[row.id,next,row.division]);}if(inserted.rowCount&&amount>0n){await cashMove(c,cl.company_id,'season_reward',amount,'season:'+s.id+':'+row.id);await c.query("INSERT INTO dynasty.notifications(user_id,kind,body) VALUES($1,'season',$2)",[cl.owner_id,'Sezon ödülü · Sıra '+rank])}})}}
 }
 export default router;
