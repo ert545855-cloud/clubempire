@@ -28,6 +28,8 @@ export async function schedulePair(c:pg.PoolClient,seasonId:string,home:string,a
 export async function ensureAiLeague(){
  // Seed only projects explicitly provisioned with bots, leaving isolated integration tests unchanged.
  if(!(await pool.query('SELECT 1 FROM dynasty.clubs WHERE ai_strength IS NOT NULL LIMIT 1')).rowCount)return;
+ // A partial bot set (a test fixture, a half-finished setup) must not stop the rest of the worker.
+ if((await pool.query("SELECT count(*)::int AS n FROM dynasty.clubs WHERE sport='football' AND ai_strength IS NOT NULL")).rows[0].n<20)return;
  await tx(async c=>{
  const {rows:[clock]}=await c.query('SELECT clock_timestamp() AS now');
  const start=new Date(Math.floor(clock.now.getTime()/(30*DAY))*30*DAY),end=new Date(start.getTime()+30*DAY);

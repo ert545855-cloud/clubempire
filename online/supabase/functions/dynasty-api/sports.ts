@@ -204,6 +204,7 @@ export async function executePurchase(c:Client,listing:string,buyer:string,hint:
   await c.query("UPDATE dynasty.transfer_listings SET status='sold',closed_at=clock_timestamp() WHERE id=$1",[listing]);
   const {rows:[t]}=await c.query('INSERT INTO dynasty.transfers(listing_id,athlete_id,seller_club_id,buyer_club_id,price,fee,agent_fee,signing_bonus,term) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',[listing,a.id,l.seller_club_id,target.id,price.toString(),fee.toString(),String(pack.agent),String(pack.signing),days]);
   await c.query("UPDATE dynasty.transfer_offers SET status=CASE WHEN id=$2::uuid THEN 'accepted' ELSE 'expired' END,updated_at=clock_timestamp() WHERE listing_id=$1 AND status='pending'",[listing,offerId??null]);
+  await c.query("UPDATE dynasty.transfer_talks SET status='expired',updated_at=clock_timestamp() WHERE athlete_id=$1 AND status='open'",[a.id]);
   await rates(c,buyer);await rates(c,hint.seller);return t;
 
 }

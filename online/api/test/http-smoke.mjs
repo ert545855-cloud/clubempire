@@ -434,3 +434,53 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   console.log('Live match HTTP smoke: live window, manager substitution and tactic, unchanged history, access control');
  }finally{await db.end()}
 }
+
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const boss=await register('talkboss');await call('/sports/football/found',{name:'Pazarlik '+suffix},boss,201);
+  const me=(await call('/me',undefined,boss)).company.id,myClub=(await call('/sports/football',undefined,boss)).club.id;
+  await db.query('UPDATE dynasty.company_finances SET cash=cash+50000000000 WHERE company_id=$1',[me]);
+  // Isolated tests have no bot league: add one AI club with a full squad.
+  await db.query(`WITH u AS (INSERT INTO dynasty.users(email,password_hash,suspended) VALUES('talk-ai-'||$1||'@example.invalid','disabled',true) RETURNING id),
+   co AS (INSERT INTO dynasty.companies(owner_id,name,logo) SELECT id,'Talk AI '||$1,'shield' FROM u RETURNING id),
+   f AS (INSERT INTO dynasty.company_finances(company_id,cash,income_per_min,expense_per_min) SELECT id,1000000000000,0,0 FROM co),
+   b AS (INSERT INTO dynasty.company_branches(company_id,sport) SELECT id,'football' FROM co RETURNING company_id),
+   cl AS (INSERT INTO dynasty.clubs(company_id,sport,name,division,ai_strength,tactic) SELECT company_id,'football','Talk AI '||$1||' [AI]',5,60,'balanced' FROM b RETURNING id),
+   a AS (INSERT INTO dynasty.athletes(club_id,name,age,position,rating,potential,attributes,value) SELECT cl.id,'Bot Oyuncu '||g,24,(ARRAY['GK','CB','CB','LB','RB','DM','CM','AM','LW','RW','ST','ST'])[g],54+g,70+g,'{}',(54+g)*100000 FROM cl,generate_series(1,12) g RETURNING id,club_id,rating)
+   INSERT INTO dynasty.athlete_contracts(athlete_id,club_id,wage_per_min) SELECT id,club_id,ceil(rating/5.0)*5 FROM a`,[suffix]);
+  const aiPlayers=async()=>(await db.query(`SELECT a.id,a.value::text AS value FROM dynasty.athletes a JOIN dynasty.clubs cl ON cl.id=a.club_id JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL AND ac.expires_at>now()
+   WHERE cl.ai_strength IS NOT NULL AND cl.sport='football' AND (SELECT count(*) FROM dynasty.athletes x WHERE x.club_id=cl.id)>=11 ORDER BY a.rating,a.id LIMIT 3`)).rows;
+  let pool=[];for(let i=0;i<40&&pool.length<2;i++){pool=await aiPlayers();if(pool.length<2)await new Promise(r=>setTimeout(r,1000))}
+  assert.ok(pool.length>=2,'AI squads exist');
+  const [target,other]=pool,pctOf=(v,p)=>String(BigInt(v)*BigInt(p)/100n);
+  // 1) Fee: the AI club counters, we accept its ask, then agree personal terms
+  const first=await call('/transfer-talks',{athleteId:target.id,fee:pctOf(target.value,80)},boss);
+  assert.equal(first.status,'open');assert.ok(BigInt(first.counter)>BigInt(pctOf(target.value,80)));
+  await call('/transfer-talks',{athleteId:target.id,fee:pctOf(target.value,90)},boss,409);
+  const agreed=await call('/transfer-talks/'+first.id+'/club',{action:'accept'},boss);assert.equal(agreed.stage,'player');
+  const talk=(await call('/transfer-talks',undefined,boss)).talks.find(t=>t.id===first.id);
+  assert.equal(talk.my_turn,true);const need=talk.needs.find(n=>n.days===90);
+  const low=await call('/transfer-talks/'+first.id+'/terms',{wage:String(BigInt(need.wage)/2n),days:90,agentFee:'0'},boss);assert.equal(low.status,'open');
+  const again=(await call('/transfer-talks',undefined,boss)).talks.find(t=>t.id===first.id).needs.find(n=>n.days===120);
+  assert.equal((await call('/transfer-talks/'+first.id+'/terms',{wage:again.wage,days:120,agentFee:again.agent},boss)).status,'completed');
+  const {rows:[moved]}=await db.query("SELECT a.club_id,ac.expires_at>now()+interval '119 days' AS long FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE a.id=$1",[target.id]);
+  assert.equal(moved.club_id,myClub);assert.equal(moved.long,true);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM dynasty.transfers WHERE talk_id=$1',[first.id])).rows[0].n,1);
+  // 2) An insulting bid ends talks and the club refuses to talk for a while
+  const insult=await call('/transfer-talks',{athleteId:other.id,fee:pctOf(other.value,31)},boss);assert.equal(insult.status,'rejected');
+  await call('/transfer-talks',{athleteId:other.id,fee:pctOf(other.value,150)},boss,409);
+  // 3) An AI club bids for our best player; we ask for more and it pays
+  const {rows:[aiClub]}=await db.query("SELECT id FROM dynasty.clubs WHERE ai_strength IS NOT NULL AND sport='football' ORDER BY id LIMIT 1");
+  const {rows:[star]}=await db.query('SELECT id,value::text AS value FROM dynasty.athletes WHERE club_id=$1 ORDER BY rating DESC,id LIMIT 1',[myClub]);
+  const {rows:[bid]}=await db.query("INSERT INTO dynasty.transfer_talks(athlete_id,buyer_club_id,seller_club_id,fee,turn,incoming) VALUES($1,$2,$3,$4,'seller',true) RETURNING id",[star.id,aiClub.id,myClub,star.value]);
+  const before=BigInt((await call('/me',undefined,boss)).finances.cash);
+  const incoming=(await call('/transfer-talks',undefined,boss)).talks.find(t=>t.id===bid.id);assert.equal(incoming.is_buyer,false);assert.equal(incoming.my_turn,true);
+  await call('/transfer-talks/'+bid.id+'/club',{action:'offer',fee:pctOf(star.value,120)},boss,400);
+  assert.equal((await call('/transfer-talks/'+bid.id+'/club',{action:'counter',fee:pctOf(star.value,120)},boss)).status,'completed');
+  assert.equal((await db.query('SELECT club_id FROM dynasty.athletes WHERE id=$1',[star.id])).rows[0].club_id,aiClub.id);
+  const after=BigInt((await call('/me',undefined,boss)).finances.cash);
+  assert.ok(after-before>=BigInt(pctOf(star.value,110)),'sale money arrived (fee minus 5%)');
+  console.log('Transfer talks HTTP smoke: AI counter-offer, personal terms, insult cooldown, AI bid with counter, money and contracts');
+ }finally{await db.end()}
+}
