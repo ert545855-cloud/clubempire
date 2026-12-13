@@ -327,6 +327,14 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
  const {rows:[admin]}=await db.query("SELECT user_id FROM dynasty.user_profiles WHERE username=$1",['test_'+id]);assert.ok(admin);
  await db.query('INSERT INTO dynasty.ops_admins(user_id) VALUES($1)',[admin.user_id]);
  assert.equal((await call('/operations/admin/access',undefined,second.token)).allowed,true);
+ assert.equal((await call('/admin/access',undefined,second.token)).allowed,true);
+ assert.equal((await call('/admin/access',undefined,managerToken)).allowed,false);
+ await call('/admin/overview',undefined,managerToken,403);
+ await call('/media/moderation',undefined,managerToken,403);
+ assert.ok(Array.isArray((await call('/admin/overview',undefined,second.token)).users));
+ assert.ok(Array.isArray((await call('/media/moderation',undefined,second.token)).items));
+ await call('/admin/users/'+admin.user_id,{action:'suspend',reason:'Admin protection test'},second.token,403);
+
  const panel=await call('/operations/admin/overview',undefined,second.token);assert.ok(panel.stats.users>=4);
  const gd=await call('/governance/leagues/'+season.id+'/5',undefined,chairToken);
  const inspection=gd.inspections.find(x=>x.note==='Test inspection warning');assert.ok(inspection);
