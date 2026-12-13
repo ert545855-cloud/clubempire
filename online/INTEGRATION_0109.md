@@ -1,0 +1,1 @@
+Includes all merged main PRs through #11: chat/profile fixes, achievements and daily rewards, onboarding. Existing release migration 030 academy, 031 transfers, 032 friend leagues, 033 board goals preserved; achievements and onboarding assigned 034 and 035. Previous visual changes retained.

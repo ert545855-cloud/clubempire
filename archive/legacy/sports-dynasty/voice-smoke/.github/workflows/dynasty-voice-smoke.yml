@@ -1,0 +1,42 @@
+name: Dynasty LiveKit live connection test
+on:
+  push:
+    branches: ['sports-dynasty/voice-smoke']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify provider and scoped room token
+        run: |
+          node --input-type=module <<'JS'
+          import {randomBytes} from 'node:crypto';
+          const base='https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api';
+          const suffix=process.env.GITHUB_RUN_ID+'_'+process.env.GITHUB_RUN_ATTEMPT;
+          const email='dynasty-voice-smoke-'+suffix+'@example.invalid';
+          let token;
+          async function req(path,body){
+            const r=await fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
+            if(!r.ok)throw Error(path+' HTTP '+r.status);return r.json()
+          }
+          try{
+            const health=await req('/health');
+            if(!health.ok||!health.features.voiceConfigured)throw Error('voice not configured');
+            token=(await req('/api/v1/auth/register',{email,password:randomBytes(24).toString('hex')})).token;
+            console.log('::add-mask::'+token);
+            const status=await req('/api/v1/voice/status');
+            if(!status.enabled||!status.connected)throw Error('LiveKit connection not verified');
+            console.log('LiveKit management API connected');
+            await req('/api/v1/company',{username:'voice_'+suffix,ceoName:'Voice QA',country:'TR',companyName:'Voice QA '+suffix,avatar:'executive',logo:'shield'});
+            const joined=await req('/api/v1/voice/general/join',{});
+            if(!joined.url.startsWith('wss://')||!joined.token)throw Error('missing room token');
+            console.log('::add-mask::'+joined.token);
+            const claims=JSON.parse(Buffer.from(joined.token.split('.')[1],'base64url').toString());
+            if(claims.video?.room!=='dynasty-general'||!claims.video.roomJoin||claims.video.canPublishData!==false||!claims.video.canSubscribe||!claims.video.canPublishSources?.includes('microphone'))throw Error('invalid room permissions');
+            console.log('Real room created, microphone-only JWT issued successfully');
+          }finally{if(token)await req('/api/v1/auth/logout',{})}
+          JS

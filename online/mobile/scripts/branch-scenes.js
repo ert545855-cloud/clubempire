@@ -1,8 +1,9 @@
+import {arenaBackdrop} from './arena-backdrop.js';
 import * as THREE from 'three';
 // Event-driven illustrative replays. Official score comes only from server events.
 export function branchScene({cfg,scene,camera,controls,renderer,info,caption,mat,box,sphere,start,setTick}){
  const boxing=cfg.sport==='boxing', gold=mat(0xdcb46d,.4,.4),dark=mat(0x11283c),light=mat(0xbcd8e7),red=mat(0xbc3448),blue=mat(0x244f9c),black=mat(0x20222a),skin=mat(0xc29371,.78);
- scene.background.set(0x0b1726);scene.fog=null;camera.position.set(8,6,9);controls.target.set(0,1,0);controls.minDistance=4;controls.maxDistance=24;controls.update();
+ scene.background.set(0x0b1726);scene.fog=null;arenaBackdrop(scene,{indoor:true,quality:cfg.quality,fieldW:12,fieldD:10});camera.position.set(8,6,9);controls.target.set(0,1,0);controls.minDistance=4;controls.maxDistance=24;controls.update();
  box(scene,0,-.4,0,15,.6,12,dark);box(scene,0,.03,0,9,.22,8,mat(0x263c56,.85));
  const bars=[];for(const x of [-1,1])for(const z of [-1,1]){box(scene,x*4.8,2,z*4.3,.18,4,.18,gold);const lamp=box(scene,x*4.8,4,z*4.3,1,.22,.45,light);lamp.material.emissive.set(0x647e91);const l=new THREE.PointLight(0xc1e1ff,30,18,2);l.position.set(x*4.8,4,z*4.3);scene.add(l)}
  for(let side=0;side<4;side++){const g=new THREE.Group();g.rotation.y=side*Math.PI/2;scene.add(g);for(let i=0;i<4;i++)box(g,0,.22+i*.45,5+i*.55,11,.38,.48,dark)}

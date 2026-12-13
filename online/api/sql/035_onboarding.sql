@@ -5,3 +5,6 @@ CREATE TABLE IF NOT EXISTS dynasty.onboarding(
  completed_at timestamptz,
  created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE dynasty.onboarding ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON dynasty.onboarding FROM PUBLIC;

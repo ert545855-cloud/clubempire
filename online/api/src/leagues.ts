@@ -1,3 +1,4 @@
+import {evaluateBoard} from './board.js';
 import {quoteGate,settleGate} from './matchday.js';
 import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.js';
 import {footballSquads} from './match-squad.js';
@@ -13,7 +14,6 @@ import {SPORTS,type Sport} from './game-rules.js';
 import {selectedStrength} from './expansion.js';
 import {teamStrength,simulateLeague} from './competition-rules.js';
 import {schedulePair} from './ai-league.js';
-import {evaluateBoard} from './board.js';
 const router=Router(),sportParam=z.enum(SPORTS),empty=z.object({}).strict();
 const DAY=86400000;
 async function season(c:pg.PoolClient,sport:Sport){

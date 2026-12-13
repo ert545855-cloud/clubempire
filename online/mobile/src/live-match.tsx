@@ -1,15 +1,17 @@
 // Live match screen: 2D pitch drawn from the engine's frames, running commentary, and the touchline
 // (tactics and substitutions) for the manager's own team while the match is live.
-import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useState,useRef} from 'react';
 import {ActivityIndicator,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
-import Svg,{Circle,G,Line,Rect,Text as SvgText} from 'react-native-svg';
-import {CrestView,defaultCrest,defaultKit,matchColors,type Crest,type Kit} from './club-identity';
+import Svg,{Circle,G,Line,Rect,Defs,LinearGradient,RadialGradient,Stop,Path,Polyline,Ellipse,Text as SvgText} from 'react-native-svg';
+import {clockedTimeline,sampleTimeline} from './match-trace';
+import {LiveMatchScene} from './scene-screen';
+import {CrestView,defaultCrest,defaultKit,matchColors,onColor,type Crest,type Kit} from './club-identity';
 
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
-type Athlete={id:string|null;name:string;position:string;condition:number;rating:number};
+type Athlete={id:string|null;name:string;position:string;condition:number;rating:number;unavailable?:boolean};
 type Squad={formation:string;tactic:string;starters:Athlete[];bench:Athlete[]};
 type Incident={kind:'yellow'|'red'|'injury'|'substitution';side:0|1;slot:number;athlete:Athlete;replacement?:Athlete;manager?:boolean};
-export type LiveEvent={phase:string;home:number;away:number;text:string;frames?:number[][];lineups?:[Squad,Squad];incident?:Incident;elapsedSeconds?:number;dismissed?:number[];condition?:[number,number];order?:{side:0|1;tactic:string}};
+export type LiveEvent={phase:string;home:number;away:number;text:string;frames?:number[][];frameTimes?:number[];frameCuts?:number[];simulation?:string;lineups?:[Squad,Squad];incident?:Incident;elapsedSeconds?:number;dismissed?:number[];condition?:[number,number];order?:{side:0|1;tactic:string}};
 type Order={clock:number;side:0|1;tactic?:string;subs?:{slot:number;athleteId:string}[]};
 export type LiveMatchData={home_crest?:Crest|null;away_crest?:Crest|null;home_kit?:Kit|null;away_kit?:Kit|null;id:string;kind:'league'|'friendly';status:'scheduled'|'live'|'finished';home_name:string;away_name:string;my_side:0|1;clock:number;live_seconds:number;
  home_score:number|null;away_score:number|null;events:LiveEvent[];can_order:boolean;orders_left:number;pending:Order[];subs_used:number};
@@ -23,7 +25,7 @@ const MAX_SUBS=5;
 export function sideState(events:LiveEvent[],side:0|1){
  const lineups=events.find(e=>e.lineups)?.lineups;
  if(!lineups)return null;
- const onPitch:(Athlete|null)[]=lineups[side].starters.map(a=>a);
+ const onPitch:(Athlete|null)[]=lineups[side].starters.map(a=>a.unavailable?null:a);
  const came=new Set<string>();let tactic=lineups[side].tactic,subs=0;
  for(const e of events){
   const i=e.incident;
@@ -37,55 +39,50 @@ export function sideState(events:LiveEvent[],side:0|1){
  return {onPitch,bench,tactic,subs,formation:lineups[side].formation};
 }
 
-/** Frames of the events in order, each tagged with the event it belongs to. */
-function timeline(events:LiveEvent[]){
- const out:{frame:number[];event:number}[]=[];
- events.forEach((e,i)=>{for(const f of e.frames??[])out.push({frame:f,event:i})});
- return out;
-}
-const lerp=(a:number[],b:number[],t:number)=>a.map((v,i)=>v+((b[i]??v)-v)*t);
-
-export function Pitch2D({frame,width,mySide,colors=[HOME,AWAY]}:{frame?:number[];width:number;mySide:0|1;colors?:[string,string]}){
- const h=Math.round(width*32/50),X=(x:number)=>(x+25)/50*width,Y=(z:number)=>(z+16)/32*h;
- return <Svg width={width} height={h} viewBox={`0 0 ${width} ${h}`} accessibilityLabel="2D saha görünümü">
-  <Rect x={0} y={0} width={width} height={h} rx={8} fill="#0f3b33"/>
-  {Array.from({length:10},(_,i)=><Rect key={i} x={i*width/10} y={0} width={width/20} height={h} fill="#ffffff" opacity={0.03}/>)}
-  <G stroke="#cfe9df" strokeOpacity={0.55} strokeWidth={1.2} fill="none">
-   <Rect x={2} y={2} width={width-4} height={h-4} rx={6}/>
-   <Line x1={width/2} y1={2} x2={width/2} y2={h-2}/>
-   <Circle cx={width/2} cy={h/2} r={h*0.14}/>
-   <Rect x={2} y={h*0.22} width={width*0.16} height={h*0.56}/>
-   <Rect x={width-2-width*0.16} y={h*0.22} width={width*0.16} height={h*0.56}/>
-   <Rect x={2} y={h*0.38} width={width*0.055} height={h*0.24}/>
-   <Rect x={width-2-width*0.055} y={h*0.38} width={width*0.055} height={h*0.24}/>
-  </G>
-  {frame&&Array.from({length:22},(_,i)=>{const side=i<11?0:1,x=frame[3+i*2],z=frame[4+i*2];if(!Number.isFinite(x)||!Number.isFinite(z))return null;const mine=side===mySide;
-   return <G key={i}><Circle cx={X(x)} cy={Y(z)} r={mine?6.5:5.5} fill={colors[side]} stroke={mine?'#ffffff':'#0b1a24'} strokeWidth={mine?1.5:1}/>
-   {i%11===0&&<SvgText x={X(x)} y={Y(z)+3} fontSize={7} fontWeight="900" fill="#0b1a24" textAnchor="middle">K</SvgText>}</G>})}
-  {frame&&<Circle cx={X(frame[0])} cy={Y(frame[2])} r={3.2+Math.min(3,Math.max(0,frame[1])*0.8)} fill="#ffffff" stroke="#111" strokeWidth={0.8}/>}
- </Svg>;
-}
+const clip=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
+export const Pitch2D=React.memo(function Pitch2D({frame,width,mySide,teams,dismissed=[],trail=[],colors=[HOME,AWAY]}:{frame?:number[];width:number;mySide:0|1;teams?:[ReturnType<typeof sideState>,ReturnType<typeof sideState>];dismissed?:number[];trail?:number[][];colors?:[string,string]}){
+ const h=Math.round(width*.66),margin=12,w=width-margin*2,hh=h-margin*2,X=(x:number)=>margin+(x+25)/50*w,Y=(z:number)=>margin+(z+16)/32*hh;
+ const x0=X(-25),x1=X(25),y0=Y(-16),y1=Y(16),mid=X(0),cy=Y(0),gone=new Set(dismissed);
+ const nearest=frame?[0,1].map(side=>{let best=-1,d=Infinity;for(let i=side*11;i<side*11+11;i++){if(gone.has(i)||teams?.[side]?.onPitch[i%11]===null)continue;const n=Math.hypot(frame[3+i*2]-frame[0],frame[4+i*2]-frame[2]);if(n<d){best=i;d=n}}return best}):[];
+ return <Svg width={width} height={h} viewBox={`0 0 ${width} ${h}`} accessibilityLabel="Yayın tarzı taktik saha görünümü">
+ <Defs><LinearGradient id="grass" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#32865b"/><Stop offset=".53" stopColor="#24734c"/><Stop offset="1" stopColor="#155238"/></LinearGradient><RadialGradient id="light" cx=".5" cy=".45" r=".75"><Stop offset="0" stopColor="#c6edb8" stopOpacity=".12"/><Stop offset="1" stopColor="#001712" stopOpacity=".24"/></RadialGradient><LinearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#d3f5ff"/><Stop offset=".32" stopColor="#2fa7e7"/><Stop offset="1" stopColor="#176ba7"/></LinearGradient><LinearGradient id="red" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#ffe4bf"/><Stop offset=".3" stopColor="#f18a51"/><Stop offset="1" stopColor="#b93e38"/></LinearGradient></Defs>
+ <Rect width={width} height={h} rx={12} fill="#0a2630"/><Rect x={margin-5} y={margin-5} width={w+10} height={hh+10} rx={3} fill="#173e32"/>
+ <Rect x={x0} y={y0} width={w} height={hh} fill="url(#grass)"/>
+ {Array.from({length:10},(_,i)=><Rect key={i} x={x0+i*w/10} y={y0} width={w/20} height={hh} fill="#ddf7c0" opacity={.085}/>)}
+ <Rect x={x0} y={y0} width={w} height={hh} fill="url(#light)"/>
+ <G stroke="#e7f6e8" strokeOpacity={.9} strokeWidth={1.15} fill="none"><Rect x={x0} y={y0} width={w} height={hh}/><Line x1={mid} y1={y0} x2={mid} y2={y1}/><Circle cx={mid} cy={cy} r={w*3.6/50}/>
+ {[0,1].map(side=>{const left=side===0,edge=left?x0:x1,dir=left?1:-1,boxW=w*7.5/50,small=w*2.65/50,goalH=hh*3.6/32;return <G key={side}><Rect x={left?edge:edge-boxW} y={Y(-8.6)} width={boxW} height={Y(8.6)-Y(-8.6)}/><Rect x={left?edge:edge-small} y={Y(-3.8)} width={small} height={Y(3.8)-Y(-3.8)}/><Path d={`M ${edge+dir*boxW} ${Y(-3.7)} Q ${edge+dir*(boxW+5)} ${cy} ${edge+dir*boxW} ${Y(3.7)}`}/><Rect x={left?edge-7:edge} y={cy-goalH/2} width={7} height={goalH} fill="#d9e9dd" fillOpacity=".19"/>{[1,2,3].map(n=><Line key={n} x1={edge-dir*7*n/4} x2={edge-dir*7*n/4} y1={cy-goalH/2} y2={cy+goalH/2} strokeOpacity={.4}/>)}<Circle cx={edge+dir*w*5.3/50} cy={cy} r={1.4} fill="#f4fff7"/></G>})}
+ <Circle cx={mid} cy={cy} r={1.5} fill="#f4fff7"/></G>
+ {trail.length>1&&<Polyline points={trail.map(f=>X(f[0])+','+Y(f[2])).join(' ')} fill="none" stroke="#fff7c6" strokeWidth={1.2} strokeOpacity={.4} strokeLinecap="round"/>}
+ {frame&&Array.from({length:22},(_,i)=>{const side=i<11?0:1,x=frame[3+i*2],z=frame[4+i*2],athlete=teams?.[side]?.onPitch[i%11];if(!Number.isFinite(x)||!Number.isFinite(z)||gone.has(i)||athlete===null)return null;const mine=side===mySide,r=clip(w/53,5,8),focus=nearest.includes(i),px=X(x),py=Y(z),name=athlete?.name?.split(' ').at(-1);
+ return <G key={i}><Ellipse cx={px+1.5} cy={py+2.5} rx={r+1} ry={r*.68} fill="#091a18" opacity={.55}/>{focus&&<Circle cx={px} cy={py} r={r+3} stroke={mine?'#fff3b2':'#f6f5ed'} strokeWidth={1.2} strokeOpacity={.85} fill="none"/>}<Circle cx={px} cy={py} r={r} fill={colors[side]} stroke={mine?'#e2faff':'#591c22'} strokeWidth={mine?1.4:1}/><SvgText x={px} y={py+2.8} fontSize={Math.max(7,r*.95)} fontWeight="900" fill={onColor(colors[side])} textAnchor="middle">{i%11===0?'K':i%11+1}</SvgText>{focus&&name&&<><Rect x={px-Math.min(34,name.length*3.3+4)} y={py+r+3} width={Math.min(68,name.length*6.6+8)} height={12} rx={3} fill="#071b25" opacity={.9}/><SvgText x={px} y={py+r+12} fontSize={8} fontWeight="700" fill="#fff" textAnchor="middle">{name.slice(0,11)}</SvgText></>}</G>})}
+ {frame&&<G><Ellipse cx={X(frame[0])+1.2} cy={Y(frame[2])+1.5} rx={4.3} ry={2.8} fill="#081919" opacity={.48}/><Circle cx={X(frame[0])} cy={Y(frame[2])-Math.min(5,Math.max(0,frame[1]-0.19)*1.8)} r={3.7} fill="#fff" stroke="#142631" strokeWidth={1}/><Circle cx={X(frame[0])-.8} cy={Y(frame[2])-Math.min(5,Math.max(0,frame[1]-.19)*1.8)-.8} r={1.15} fill="#344554"/></G>}
+ </Svg>
+});
 
 export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friendly';id:string;token:string;request:Request;onClose:()=>void}){
  const {width}=useWindowDimensions(),pitchWidth=Math.min(width-28,640);
- const [data,setData]=useState<LiveMatchData|null>(null),[error,setError]=useState(''),[speed,setSpeed]=useState(1),[cursor,setCursor]=useState(0),[playing,setPlaying]=useState(true);
+ const [data,setData]=useState<LiveMatchData|null>(null),[error,setError]=useState(''),[speed,setSpeed]=useState(1),[cursor,setCursor]=useState(0),[playing,setPlaying]=useState(true),[view,setView]=useState<'2d'|'3d'>('2d');
  const [out,setOut]=useState<number|null>(null),[queue,setQueue]=useState<{slot:number;athleteId:string}[]>([]),[tactic,setTactic]=useState<string|null>(null),[busy,setBusy]=useState(false),[note,setNote]=useState('');
  const path='/live-matches/'+kind+'/'+id;
  const load=useCallback(async()=>{try{const v=await request<LiveMatchData>(path,token);setData(v);setError('')}catch(e){setError(e instanceof Error?e.message:'Bağlantı hatası')}},[path,request,token]);
  useEffect(()=>{void load()},[load]);
  // While live, ask the server every 3 seconds (one match minute); reconnecting picks up at the current minute.
- useEffect(()=>{if(data?.status!=='live')return;const t=setInterval(()=>void load(),3000);return()=>clearInterval(t)},[data?.status,load]);
- const frames=useMemo(()=>timeline(data?.events??[]),[data?.events]);
- const live=data?.status==='live';
- // One match minute has about 12 frames; at 1x a minute takes 3 seconds, like the live window.
- const tickMs=100,perTick=useMemo(()=>(12/30)*speed,[speed]);
- useEffect(()=>{if(!frames.length)return;const t=setInterval(()=>{setCursor(c=>{const end=frames.length-1;if(live){const target=end;if(target-c>24)return Math.max(0,target-12);return Math.min(target,c+12/30)}if(!playing)return c;return Math.min(end,c+perTick)})},tickMs);return()=>clearInterval(t)},[frames.length,live,playing,perTick]);
+ useEffect(()=>{if(!data||data.status==='finished')return;const t=setInterval(()=>void load(),data.status==='live'?2000:5000);return()=>clearInterval(t)},[data?.status,load]);
+ const frames=useMemo(()=>clockedTimeline(data?.events??[]),[data?.events]);
+ const live=data?.status==='live',end=frames.at(-1)?.clock??0,start=frames[0]?.clock??0,clockRate=live?5400/Math.max(1,data?.live_seconds??270):20*speed;
+ const activeClock=useRef<number|null>(null);
+ useEffect(()=>{if(!frames.length)return;if(live&&activeClock.current===null){const at=Math.max(start,end-45);activeClock.current=at;setCursor(at)}},[live,start,end,frames.length]);
+ useEffect(()=>{if(!frames.length||view==='3d')return;let last=Date.now();const t=setInterval(()=>{const now=Date.now(),dt=Math.min(.12,(now-last)/1000);last=now;
+ setCursor(old=>{if(live){const behind=end-old;if(behind>90)return Math.max(start,end-45);return Math.min(end,Math.max(start,old)+dt*clockRate)}return playing?Math.min(end,Math.max(start,old)+dt*clockRate):old})},50);return()=>clearInterval(t)},[end,start,frames.length,live,playing,clockRate,view]);
  if(!data)return <Modal visible animationType="slide" onRequestClose={onClose}><View style={[s.screen,{justifyContent:'center',alignItems:'center'}]}>{error?<Text style={s.err}>{error}</Text>:<ActivityIndicator color={GOLD}/>}<Pressable onPress={onClose} style={s.btn}><Text style={s.gold}>Kapat</Text></Pressable></View></Modal>;
- const i=Math.floor(cursor),here=frames[Math.min(i,frames.length-1)],next=frames[Math.min(i+1,frames.length-1)];
- const frame=here?(next&&next.event===here.event?lerp(here.frame,next.frame,cursor-i):here.frame):undefined;
- const shownUpTo=data.status==='finished'&&cursor>=frames.length-1?data.events.length-1:here?here.event:data.events.length-1;
- const shown=data.events.slice(0,shownUpTo+1),now=shown.at(-1);
- const score=data.status==='finished'&&shownUpTo>=data.events.length-1?[data.home_score??now?.home??0,data.away_score??now?.away??0]:[now?.home??0,now?.away??0];
+ const sample=sampleTimeline(frames,cursor),frame=sample?.frame;
+ const shownUpTo=data.status==='finished'&&cursor>=end?data.events.length-1:sample?.event??data.events.length-1;
+ const shown=data.events.slice(0,shownUpTo+1),now=shown.at(-1),scoreEvent=live?data.events.at(-1):now;
+ const score=data.status==='finished'&&shownUpTo>=data.events.length-1?[data.home_score??now?.home??0,data.away_score??now?.away??0]:[scoreEvent?.home??0,scoreEvent?.away??0];
+ const displayClock=live?Math.floor(data.clock/60):Math.floor(cursor/60);
+ const teams:[ReturnType<typeof sideState>,ReturnType<typeof sideState>]=[sideState(shown,0),sideState(shown,1)],dismissed=shown.findLast(e=>Array.isArray(e.dismissed))?.dismissed??[];
+ const trail=sample?frames.slice(Math.max(0,sample.index-3),sample.index+1).filter(f=>f.event===sample.event&&!f.cut).map(f=>f.frame):[];
  const kits=matchColors(data.home_kit??defaultKit(data.home_name),data.away_kit??defaultKit(data.away_name));
  const mine=sideState(data.events,data.my_side),pendingSubs=data.pending.flatMap(o=>o.subs??[]),pendingIds=new Set(pendingSubs.map(x=>x.athleteId)),pendingSlots=new Set(pendingSubs.map(x=>x.slot));
  const subsLeft=Math.max(0,MAX_SUBS-Math.max(mine?.subs??0,data.subs_used)-queue.length-pendingSubs.length);
@@ -94,10 +91,12 @@ export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friend
  const nameOf=(id:string)=>mine?.bench.find(a=>a.id===id)?.name??'';
  return <Modal visible animationType="slide" onRequestClose={onClose}><View style={s.screen}><ScrollView contentContainerStyle={{padding:14,gap:12}}>
   <View style={s.head}><Pressable accessibilityRole="button" onPress={onClose} style={s.close}><Text style={s.gold}>‹ Kapat</Text></Pressable><Text style={[s.badge,live&&{color:'#ff8f86'}]}>{live?'● CANLI':data.status==='finished'?'MAÇ SONU · TEKRAR':'BAŞLAMADI'}</Text></View>
-  <View style={s.board}><View style={{flex:1,alignItems:'center',gap:4}}><CrestView crest={data.home_crest??defaultCrest(data.home_name)} size={40}/><Text numberOfLines={2} style={[s.team,{color:'#fff'}]}>{data.home_name}</Text></View><View style={{alignItems:'center'}}><Text style={s.score}>{score[0]} : {score[1]}</Text><Text style={s.meta}>{now?.phase??'0′'}</Text></View><View style={{flex:1,alignItems:'center',gap:4}}><CrestView crest={data.away_crest??defaultCrest(data.away_name)} size={40}/><Text numberOfLines={2} style={[s.team,{color:'#fff'}]}>{data.away_name}</Text></View></View>
-  {frames.length?<Pitch2D frame={frame} width={pitchWidth} mySide={data.my_side} colors={[kits.home.primary,kits.away.primary]}/>:<View style={[s.panel,{alignItems:'center'}]}><Text style={s.meta}>Bu maç için saha görüntüsü yok; anlatım aşağıda.</Text></View>}
-  <Text style={s.body}>{(now?.text??'Takımlar sahada.').replaceAll('Ev sahibi',data.home_name).replaceAll('Deplasman',data.away_name)}</Text>
-  {data.status==='finished'&&<View style={s.row}>{[1,2,4].map(v=><Pressable key={v} accessibilityRole="button" onPress={()=>{setSpeed(v);setPlaying(true)}} style={[s.chip,speed===v&&playing&&s.chipOn]}><Text style={s.gold}>{v}x</Text></Pressable>)}<Pressable accessibilityRole="button" onPress={()=>setPlaying(p=>!p)} style={s.chip}><Text style={s.gold}>{playing?'Duraklat':'Oynat'}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setCursor(frames.length-1)} style={s.chip}><Text style={s.gold}>Sonuca atla</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{setCursor(0);setPlaying(true)}} style={s.chip}><Text style={s.gold}>Baştan</Text></Pressable></View>}
+  <View style={s.board}><View style={{flex:1,alignItems:"center",gap:4}}><CrestView crest={data.home_crest??defaultCrest(data.home_name)} size={40}/><Text numberOfLines={2} style={[s.team,{color:"#fff"}]}>{data.home_name}</Text></View><View style={{alignItems:'center'}}><Text style={s.score}>{score[0]} : {score[1]}</Text><Text style={s.meta}>{Math.min(90,displayClock)}′ · {live?'CANLI':now?.phase??'TEKRAR'}</Text></View><View style={{flex:1,alignItems:"center",gap:4}}><CrestView crest={data.away_crest??defaultCrest(data.away_name)} size={40}/><Text numberOfLines={2} style={[s.team,{color:"#fff"}]}>{data.away_name}</Text></View></View>
+  <View style={s.row}><Pressable accessibilityRole="button" onPress={()=>setView('2d')} style={[s.chip,view==='2d'&&s.chipOn]}><Text style={s.gold}>Taktik 2D</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setView('3d')} style={[s.chip,view==='3d'&&s.chipOn]}><Text style={s.gold}>Stadyum 3D</Text></Pressable></View>
+  {view==='3d'?<LiveMatchScene events={data.events} live={live} width={pitchWidth} kits={kits} homeName={data.home_name} awayName={data.away_name}/>:frames.length?<Pitch2D frame={frame} width={pitchWidth} mySide={data.my_side} teams={teams} dismissed={dismissed} trail={trail} colors={[kits.home.primary,kits.away.primary]}/>:<View style={[s.panel,{alignItems:'center'}]}><Text style={s.meta}>Bu maç için saha görüntüsü yok; anlatım aşağıda.</Text></View>}
+  {live&&view==='2d'&&frames.length>0&&<Text style={s.small}>Saha görüntüsü: {Math.min(90,Math.floor(cursor/60))}′ · Son doğrulanmış karelerden oynatılıyor.</Text>}
+  <Text style={s.body}>{((live?scoreEvent:now)?.text??'Takımlar sahada.').replaceAll('Ev sahibi',data.home_name).replaceAll('Deplasman',data.away_name)}</Text>
+  {data.status==='finished'&&view==='2d'&&<View style={s.row}>{[1,2,4].map(v=><Pressable key={v} accessibilityRole="button" onPress={()=>{setSpeed(v);setPlaying(true)}} style={[s.chip,speed===v&&playing&&s.chipOn]}><Text style={s.gold}>{v}x</Text></Pressable>)}<Pressable accessibilityRole="button" onPress={()=>setPlaying(p=>!p)} style={s.chip}><Text style={s.gold}>{playing?'Duraklat':'Oynat'}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setCursor(end)} style={s.chip}><Text style={s.gold}>Sonuca atla</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{setCursor(start);setPlaying(true)}} style={s.chip}><Text style={s.gold}>Baştan</Text></Pressable></View>}
   {live&&mine&&<View style={s.panel}>
    <Text style={s.label}>KENAR ÇİZGİSİ · {data.my_side===0?data.home_name:data.away_name}</Text>
    {!data.can_order?<Text style={s.meta}>Bu maçta artık talimat verilemez.</Text>:<>
@@ -115,7 +114,7 @@ export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friend
    </>}
    {!!note&&<Text style={s.note}>{note}</Text>}
   </View>}
-  <View style={s.panel}><Text style={s.label}>ANLATIM</Text>{shown.slice(-10).reverse().map((e,k)=><View key={k} style={s.event}><Text style={s.minute}>{e.phase}</Text><Text style={[s.body,{flex:1},e.incident?.manager&&{color:GOLD}]}>{e.text.replaceAll('Ev sahibi',data.home_name).replaceAll('Deplasman',data.away_name)}</Text></View>)}</View>
+  <View style={s.panel}><Text style={s.label}>ANLATIM</Text>{(live?data.events:shown).slice(-10).reverse().map((e,k)=><View key={k} style={s.event}><Text style={s.minute}>{e.phase}</Text><Text style={[s.body,{flex:1},e.incident?.manager&&{color:GOLD}]}>{e.text.replaceAll('Ev sahibi',data.home_name).replaceAll('Deplasman',data.away_name)}</Text></View>)}</View>
   {!!error&&<Text style={s.err}>{error}</Text>}
  </ScrollView></View></Modal>;
 }

@@ -1,3 +1,4 @@
+import {loadChemistry} from './team-chemistry.ts';
 import type pg from 'npm:pg@8.16.3';
 import type {MatchAthlete,MatchSquad} from './football-physics.ts';
 import {fillSlots} from './lineup-fit.ts';
@@ -10,6 +11,6 @@ export async function footballSquad(c:pg.PoolClient,id:string|null,tactic:string
  const assigned=new Map<number,MatchAthlete>();if(Array.isArray(saved?.players))for(const p of saved.players){if(!Number.isInteger(p.slot)||p.slot<0||p.slot>=11||assigned.has(p.slot))continue;const i=available.findIndex(a=>a.id===p.athleteId);if(i>=0)assigned.set(p.slot,available.splice(i,1)[0]);}
  const bench=fillSlots(slots,assigned,available);
  const starters=slots.map((position,i)=>assigned.get(i)??{id:null,name:human?'Boş pozisyon':'AI #'+(i+1),position,condition:human?0:100,rating:human?0:Math.round(strength),unavailable:human});
- return {formation,tactic,starters,bench:bench.slice(0,12)};
+ return {formation,tactic,starters,bench:bench.slice(0,12),...(id&&human?{chemistry:await loadChemistry(c,id,slots,starters)}:{})};
 }
 export async function footballSquads(c:pg.PoolClient,sport:string,home:string|null,away:string|null,ht:string,at:string,hs:number,as:number,competitive=false):Promise<[MatchSquad,MatchSquad]|undefined>{if(sport!=='football')return undefined;return [await footballSquad(c,home,ht,hs,competitive),await footballSquad(c,away,at,as,competitive)];}

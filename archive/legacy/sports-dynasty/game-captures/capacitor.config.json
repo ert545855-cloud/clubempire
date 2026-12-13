@@ -1,0 +1,9 @@
+{
+  "appId": "com.sportsdynasty.offline",
+  "appName": "SPORTS DYNASTY Offline",
+  "webDir": "dist",
+  "backgroundColor": "#0b1420",
+  "server": {
+    "androidScheme": "https"
+  }
+}

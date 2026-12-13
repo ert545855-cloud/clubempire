@@ -1,0 +1,26 @@
+name: SPORTS DYNASTY mobile layout captures
+on:
+  push:
+    branches: ['sports-dynasty/mobile-captures']
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npm run build
+      - run: |
+          python3 -m http.server 8080 > /tmp/dynasty-web.log 2>&1 &
+          node scripts/capture-offline.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SPORTS-DYNASTY-mobile-layout
+          path: game-screenshots/
+          if-no-files-found: error

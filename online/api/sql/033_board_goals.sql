@@ -19,3 +19,7 @@ CREATE TABLE IF NOT EXISTS dynasty.board_votes(
  created_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY(club_id,season_id)
 );
+
+ALTER TABLE dynasty.board_goals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE dynasty.board_votes ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON dynasty.board_goals,dynasty.board_votes FROM PUBLIC;
