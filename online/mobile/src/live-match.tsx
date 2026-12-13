@@ -2,7 +2,7 @@
 // (tactics and substitutions) for the manager's own team while the match is live.
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import {ActivityIndicator,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
-import Svg,{Circle,G,Line,Rect,Text as SvgText} from 'react-native-svg';
+import Svg,{Circle,G,Line,Rect,Defs,LinearGradient,Stop,Text as SvgText} from 'react-native-svg';
 
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
 type Athlete={id:string|null;name:string;position:string;condition:number;rating:number};
@@ -47,8 +47,8 @@ const lerp=(a:number[],b:number[],t:number)=>a.map((v,i)=>v+((b[i]??v)-v)*t);
 export function Pitch2D({frame,width,mySide}:{frame?:number[];width:number;mySide:0|1}){
  const h=Math.round(width*32/50),X=(x:number)=>(x+25)/50*width,Y=(z:number)=>(z+16)/32*h;
  return <Svg width={width} height={h} viewBox={`0 0 ${width} ${h}`} accessibilityLabel="2D saha görünümü">
-  <Rect x={0} y={0} width={width} height={h} rx={8} fill="#0f3b33"/>
-  {Array.from({length:10},(_,i)=><Rect key={i} x={i*width/10} y={0} width={width/20} height={h} fill="#ffffff" opacity={0.03}/>)}
+  <Defs><LinearGradient id="liveGrass" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#2b7053"/><Stop offset=".5" stopColor="#164b3a"/><Stop offset="1" stopColor="#103c32"/></LinearGradient></Defs><Rect x={0} y={0} width={width} height={h} rx={8} fill="url(#liveGrass)"/>
+  {Array.from({length:10},(_,i)=><Rect key={i} x={i*width/10} y={0} width={width/20} height={h} fill="#ffffff" opacity={0.065}/>)}
   <G stroke="#cfe9df" strokeOpacity={0.55} strokeWidth={1.2} fill="none">
    <Rect x={2} y={2} width={width-4} height={h-4} rx={6}/>
    <Line x1={width/2} y1={2} x2={width/2} y2={h-2}/>
