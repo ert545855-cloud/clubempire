@@ -23,6 +23,16 @@ export function createAthlete(sport:Sport,position:string){
  attributes:Object.fromEntries(RULES[sport].stats.map(k=>[k,Math.max(25,Math.min(90,rating+randomInt(-12,13)))])),
  value:BigInt(rating)*100000n,wage:BigInt(Math.ceil(rating/5))*5n};
 }
+/** Second-string players added on top of the starting positions, so one injury or a tired starter does not leave a gap. */
+export const RESERVES:Record<Sport,readonly string[]>={football:['GK','CB','LB','RB','DM','CM','AM','LW','ST'],basketball:['PG','SG','SF','PF','C'],esports:['ENTRY','FLEX'],boxing:[]};
+export const squadTarget=(sport:Sport)=>RULES[sport].positions.length+RESERVES[sport].length;
+/** A young, cheap squad player: lower rating than a starter, more room to grow, a small wage. */
+export function createReserve(sport:Sport,position:string){
+ const rating=randomInt(40,54),potential=Math.min(92,rating+randomInt(14,33));
+ return {name:fictionalName(),age:randomInt(17,21),position,rating,potential,
+ attributes:Object.fromEntries(RULES[sport].stats.map(k=>[k,Math.max(25,Math.min(90,rating+randomInt(-10,11)))])),
+ value:BigInt(rating)*60000n,wage:BigInt(Math.max(1,Math.ceil(rating/15)))*5n};
+}
 export function upgradeCost(level:number){return BigInt(level)*3000000n}
 export function trainingGain(rating:number,potential:number,facility:number,coach:number){return Math.max(0,Math.min(potential-rating,1+Math.floor((facility-1)/4)+(coach>=80?1:0),3))}
 export function transferFee(price:bigint){return price*5n/100n}

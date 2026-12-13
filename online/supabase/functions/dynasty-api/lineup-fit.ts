@@ -10,10 +10,12 @@ export function positionFit(position:string,slot:string){
 }
 export const slotRating=(a:{position:string;rating:number},slot:string)=>Math.round(a.rating*positionFit(a.position,slot));
 /** Fills the open slots: the highest slot rating is placed first, so nobody is pushed out of position while his own slot is free. */
-export function fillSlots<T extends {position:string;rating:number}>(slots:string[],taken:Map<number,T>,pool:T[]){
+/** Tired players are picked later: 100 condition counts fully, 0 condition counts 50%. */
+export const freshness=(condition?:number)=>condition===undefined?1:.5+.5*Math.max(0,Math.min(100,condition))/100;
+export function fillSlots<T extends {position:string;rating:number;condition?:number}>(slots:string[],taken:Map<number,T>,pool:T[]){
  const left=[...pool];
  for(;;){let best:{i:number;j:number;score:number}|null=null;
-  slots.forEach((slot,i)=>{if(taken.has(i))return;left.forEach((a,j)=>{const score=slotRating(a,slot)+positionFit(a.position,slot)*.01;if(!best||score>best.score)best={i,j,score}})});
+  slots.forEach((slot,i)=>{if(taken.has(i))return;left.forEach((a,j)=>{const score=slotRating(a,slot)*freshness(a.condition)+positionFit(a.position,slot)*.01;if(!best||score>best.score)best={i,j,score}})});
   if(!best)break;const b:{i:number;j:number}=best;taken.set(b.i,left.splice(b.j,1)[0]);}
  return left;
 }
