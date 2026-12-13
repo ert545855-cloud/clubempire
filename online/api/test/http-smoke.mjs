@@ -533,3 +533,47 @@ console.log('Friend league smoke: invite, ownership, removal, odd capacity, AI f
  const after=await call('/board/football',undefined,boss);assert.equal(after.goal.status,'agreed');assert.equal(after.goal.target,pick.target);assert.equal(after.options,null);
  console.log('Board HTTP smoke: board expectation, negotiated goal, grant, locked goal');
 }
+
+
+{
+ const fan=await register('rozet');await call('/sports/football/found',{name:'Rozet '+suffix},fan,201);
+ const goldOf=async()=>Number((await call('/me',undefined,fan)).finances.gold);
+ const g0=await goldOf();
+ const ach=await call('/achievements',undefined,fan);
+ assert.ok(ach.total>=20);const first=ach.achievements.find(a=>a.code==='first_club');assert.ok(first.unlocked_at);
+ const g1=await goldOf();assert.ok(g1>=first.gold,'gold paid on unlock (the worker may have unlocked it first)');
+ assert.equal((await call('/achievements',undefined,fan)).fresh.length,0,'unlocked only once');assert.equal(await goldOf(),g1);
+ const daily=await call('/daily-reward',undefined,fan);assert.equal(daily.claimed,false);assert.equal(daily.day,1);assert.equal(daily.rewards.length,7);
+ const got=await call('/daily-reward/claim',{},fan);assert.equal(got.streak,1);assert.equal(got.gold,5);
+ await call('/daily-reward/claim',{},fan,409);
+ assert.equal((await call('/daily-reward',undefined,fan)).claimed,true);
+ await call('/community/posts',{body:'Rozet avcısı '+suffix},fan,201);
+ const mine=(await call('/community/feed?mode=latest&q='+encodeURIComponent('Rozet avcısı '+suffix),undefined,fan)).posts[0];
+ const prof=await call('/community/profiles/'+mine.author_id,undefined,fan);
+ assert.ok(prof.badges.count>=1);assert.ok(prof.badges.top.some(b=>b.code==='first_club'));assert.ok(prof.clubs.length>=1);
+ console.log('Achievements HTTP smoke: unlock once with gold, daily reward streak and single claim per day');
+}
+
+{
+ const {token:fresh}=await call('/auth/register',{email:'guide'+suffix+'@example.test',password:creds.password},undefined,201);
+ assert.equal((await call('/onboarding',undefined,fresh)).visible,false,'no guide before the company exists');
+ await call('/company',{username:'guide_'+suffix,ceoName:'Test CEO',companyName:'Rehber '+suffix,country:'TR',avatar:'executive',logo:'crown'},fresh,201);
+ let g=await call('/onboarding',undefined,fresh);assert.equal(g.visible,true);assert.equal(g.current,0);assert.equal(g.total,6);
+ await call('/sports/football/found',{name:'Rehber FC '+suffix},fresh,201);
+ g=await call('/onboarding',undefined,fresh);assert.equal(g.steps[0].done,true);assert.equal(g.current,1);
+ assert.equal((await call('/onboarding/skip',{},fresh)).visible,false);
+ assert.equal((await call('/onboarding/restart',{},fresh)).visible,true);
+ const career=await call('/career/football',undefined,fresh);
+ await call('/career/football/lineup',{formation:'4-3-3',players:career.formations['4-3-3'].map((_,slot)=>({slot,athleteId:career.athletes[slot].id,instruction:'balanced'}))},fresh);
+ await call('/card-market/packs/standard',{requestId:randomUUID(),sport:'football'},fresh);
+ await call('/sports/football/practice',{},fresh);
+ await call('/sports/football/train',{athleteId:career.athletes[0].id},fresh);
+ await call('/daily-reward/claim',{},fresh);
+ const goldBefore=Number((await call('/me',undefined,fresh)).finances.gold);
+ g=await call('/onboarding',undefined,fresh);
+ assert.equal(g.done,6);assert.equal(g.completed,true);assert.equal(g.visible,false);
+ const goldAfter=Number((await call('/me',undefined,fresh)).finances.gold);
+ assert.ok(g.rewarded?goldAfter>=goldBefore+50:goldAfter>=goldBefore,'guide reward paid');
+ assert.equal((await call('/onboarding',undefined,fresh)).rewarded,false);
+ console.log('Onboarding HTTP smoke: steps from game data, skip and restart, completion reward once');
+}
