@@ -20,6 +20,7 @@ try{
  await page.addScriptTag({content:source});
  await page.waitForFunction(()=>window.__dynastyReady===true,undefined,{timeout:60000,polling:100});
  const models=await page.evaluate(()=>window.__dynastyVendor);
+ assert.equal(await page.evaluate(()=>window.__dynastyCanopy),44);
  assert.equal(models?.loaded,22,JSON.stringify(models));
  assert.equal(await page.evaluate(()=>window.__dynastyBall),'licensed-glb');
  assert.ok(await page.evaluate(()=>window.__dynastyCrowd)>100);

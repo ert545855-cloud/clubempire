@@ -1,3 +1,4 @@
+import {quoteGate,settleGate} from './matchday.ts';
 import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.ts';
 import {footballSquads} from './match-squad.ts';
 import {Router} from 'npm:express@5.1.0';
@@ -67,9 +68,11 @@ export async function processMatches(){
  const hs=await selectedStrength(c,h.id,h.sport,h.tactic,true),as=await selectedStrength(c,a.id,a.sport,a.tactic,true);
  const result=simulateLeague(h.sport,hs||h.ai_strength||0,as||a.ai_strength||0,h.tactic,a.tactic,await footballSquads(c,h.sport,h.id,a.id,h.tactic,a.tactic,hs||h.ai_strength||0,as||a.ai_strength||0,true));
  await consumeMatchBans(c,h.sport,[h.id,a.id]);
+ if(h.ai_strength===null)await c.query('UPDATE dynasty.matches SET gate=$2 WHERE id=$1',[m.id,JSON.stringify(await quoteGate(c,h.id))]);
  await c.query("UPDATE dynasty.matches SET status='live',started_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);return;
  }
  const result={home:m.home_score as number,away:m.away_score as number,events:m.events};
+ if(m.gate&&h.ai_strength===null)await settleGate(c,h,m.id,m.gate,result.home-result.away);
  await settleMatchDiscipline(c,'league:'+m.id,h.sport,result.events,true);
  await c.query("UPDATE dynasty.matches SET status='finished',finished_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);
  for(const [cl,score,opponent] of [[h,result.home,result.away],[a,result.away,result.home]] as const){

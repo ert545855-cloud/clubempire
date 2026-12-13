@@ -1,3 +1,4 @@
+import {routes} from './agents.ts';
 import {Router} from 'npm:express@5.1.0';
 import {z} from 'npm:zod@4.1.12';
 import {randomInt,randomUUID} from 'node:crypto';
@@ -19,10 +20,10 @@ router.get('/management/:sport',async(req,res)=>{
   const {id,cl}=await context(c,res.locals.user.id,sport);
   const {rows:[co]}=await c.query('SELECT reputation FROM dynasty.companies WHERE id=$1',[id]);
   const {rows:contracts}=await c.query('SELECT * FROM dynasty.sponsor_contracts WHERE club_id=$1 ORDER BY starts_at DESC LIMIT 20',[cl.id]);
-  const {rows:[scout]}=await c.query("SELECT id,completes_at,CASE WHEN completes_at<=clock_timestamp() THEN candidate ELSE NULL END AS candidate FROM dynasty.scout_assignments WHERE club_id=$1 AND resolved_at IS NULL",[cl.id]);
+  const {rows:[scout]}=await c.query("SELECT id,completes_at,candidate->>'region' AS region,candidate->>'target' AS target,CASE WHEN completes_at<=clock_timestamp() THEN candidate ELSE NULL END AS candidate FROM dynasty.scout_assignments WHERE club_id=$1 AND resolved_at IS NULL",[cl.id]);
   const {rows:athletes}=await c.query('SELECT id,name,condition,injured_until FROM dynasty.athletes WHERE club_id=$1 ORDER BY condition,id',[cl.id]);
   const {rows:staff}=await c.query('SELECT role,skill FROM dynasty.employees WHERE club_id=$1',[cl.id]);
-  const bonus=await socialBonus(c,res.locals.user.id);return {socialBonus:bonus,tactic:cl.tactic,contracts,scout:scout??null,athletes,staff,reputation:co.reputation,sponsors:SPONSORS.map(x=>({...x,payout:(x.payout*BigInt(100+bonus)/100n).toString()}))};
+  const bonus=await socialBonus(c,res.locals.user.id);return {routes,positions:[...new Set(RULES[sport].positions)],socialBonus:bonus,tactic:cl.tactic,contracts,scout:scout??null,athletes,staff,reputation:co.reputation,sponsors:SPONSORS.map(x=>({...x,payout:(x.payout*BigInt(100+bonus)/100n).toString()}))};
  }));
 });
 router.post('/management/:sport/tactic',async(req,res)=>{
@@ -42,17 +43,20 @@ router.post('/management/:sport/sponsor',async(req,res)=>{
  }));
 });
 router.post('/management/:sport/scout',async(req,res)=>{
- const sport=sportParam.parse(req.params.sport);empty.parse(req.body);
+ const sport=sportParam.parse(req.params.sport);
+ const v=z.object({route:z.enum(['local','west','south']).default('local'),position:z.string().max(12).optional()}).strict().parse(req.body);
+ if(v.position&&!(RULES[sport].positions as readonly string[]).includes(v.position))return fail('Geçersiz mevki',400);
+ const route=routes[v.route];
  res.json(await tx(async c=>{
  const {id,cl}=await context(c,res.locals.user.id,sport);
  if((await c.query('SELECT 1 FROM dynasty.scout_assignments WHERE club_id=$1 AND resolved_at IS NULL',[cl.id])).rowCount)return fail('Mevcut keşif görevini tamamla');
  const {rows:[staff]}=await c.query("SELECT skill FROM dynasty.employees WHERE club_id=$1 AND role='scout'",[cl.id]);if(!staff)return fail('Önce scout işe al');
  const {rows:[academy]}=await c.query("SELECT level FROM dynasty.company_facilities WHERE club_id=$1 AND kind='academy'",[cl.id]);
- const pos=RULES[sport].positions[randomInt(RULES[sport].positions.length)];
- const a=createAthlete(sport,pos);const rating=Math.min(75,a.rating+Math.floor(staff.skill/20));const potential=Math.max(rating,Math.min(98,a.potential+academy.level));
- const candidate={...a,age:randomInt(16,20),rating,potential,value:(BigInt(rating)*100000n).toString(),wage:(BigInt(Math.ceil(rating/5))*5n).toString()};
- const {rows:[q]}=await c.query("INSERT INTO dynasty.scout_assignments(club_id,candidate,cost,completes_at) VALUES($1,$2,200000,clock_timestamp()+interval '2 hours') RETURNING id,completes_at",[cl.id,JSON.stringify(candidate)]);
- await cashMove(c,id,'scouting',-200000n,'scout:'+q.id);return q;
+ const pos=v.position||RULES[sport].positions[randomInt(RULES[sport].positions.length)];
+ const a=createAthlete(sport,pos);const rating=Math.min(75,a.rating+Math.floor(staff.skill/20));const potential=Math.max(rating,Math.min(98,a.potential+academy.level+route.bonus));
+ const candidate={...a,region:route.name,target:v.position??'Tümü',age:randomInt(16,20),rating,potential,value:(BigInt(rating)*100000n).toString(),wage:(BigInt(Math.ceil(rating/5))*5n).toString()};
+ const {rows:[q]}=await c.query("INSERT INTO dynasty.scout_assignments(club_id,candidate,cost,completes_at) VALUES($1,$2,$3,clock_timestamp()+$4::int*interval '1 hour') RETURNING id,completes_at",[cl.id,JSON.stringify(candidate),route.cost,route.hours]);
+ await cashMove(c,id,'scouting',-BigInt(route.cost),'scout:'+q.id);return q;
  }));
 });
 router.post('/management/:sport/scout/resolve',async(req,res)=>{
