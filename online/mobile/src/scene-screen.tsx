@@ -8,12 +8,41 @@ import {FACILITY_NAMES} from './facility-catalog';
 import {useGameSettings} from './settings-context';
 import {FacilityArtwork} from './arena-art';
 import {ART,ArtHero} from './visuals';
+import {defaultKit,matchColors,type Kit,type KitSide} from './club-identity';
 type Event={phase:string;home:number;away:number;text:string;frames?:number[][]};
 type Building={id:string;kind:string;level:number;name:string;upgrading?:boolean;sport?:string;target?:number|null};
 const safeJson=(v:unknown)=>JSON.stringify(v).replace(/</g,'\\u003c');
 function html(cfg:object){return '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1,user-scalable=no"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; worker-src blob:"><style>*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#101e30;color:#e8eef5;font:12px Arial}canvas{width:100vw;height:100vh;display:block;touch-action:none}#info{position:absolute;top:8px;left:8px;background:#071522db;border:1px solid #a58852;border-radius:6px;padding:8px;color:#f2d38f;font-weight:bold}#caption{position:absolute;bottom:82px;left:8px;right:8px;padding:8px;background:#091523de;border-radius:5px;pointer-events:none}#controls{position:absolute;bottom:8px;left:8px;right:8px;display:flex;flex-wrap:wrap;justify-content:center;gap:5px}button{background:#152a40;border:1px solid #ad915a;border-radius:5px;color:#f5d59b;padding:7px 8px;font-weight:bold}.label{position:absolute;transform:translate(-50%,-50%);max-width:110px;font-size:9px;padding:4px 6px;background:#0a1725d9;white-space:normal}#labels{position:absolute;inset:0;pointer-events:none}.label{pointer-events:auto}</style></head><body><canvas id="scene"></canvas><div id="labels"></div><div id="info">3D hazırlanıyor</div><div id="caption"></div><div id="controls"><button id="prev" style="display:none">‹</button><button id="play" style="display:none">Oynat</button><button id="next" style="display:none">›</button><button id="camera" style="display:none">Kamera</button><button id="night" style="display:none">Gece</button></div><script>window.addEventListener("error",function(e){window.ReactNativeWebView?.postMessage(JSON.stringify({type:"error",message:"3D runtime error"}));});window.DYNASTY_SCENE='+safeJson(cfg)+';</script><script>'+SCENE_JS.replace(/<\/script/gi,'<\\/script')+'</script></body></html>'}
 function Scene({config,events,onBuilding}:{config:object;events?:Event[];onBuilding?:(id:string)=>void}){const ref=useRef<WebView>(null),[ready,setReady]=useState(false),[error,setError]=useState(''),[active,setActive]=useState(AppState.currentState!=='background');useEffect(()=>{const sub=AppState.addEventListener('change',v=>setActive(v==='active'));return()=>sub.remove()},[]);const source=useMemo(()=>({html:html(config)}),[config]);useEffect(()=>{setReady(false);setError('')},[source,active]);useEffect(()=>{if(ready&&events)ref.current?.injectJavaScript('window.updateEvents?.('+safeJson(events)+');true;')},[events,ready]);return <View style={s.scene}>{active&&<WebView ref={ref} source={source} originWhitelist={['*']} javaScriptEnabled scrollEnabled={false} allowFileAccess={false} allowUniversalAccessFromFileURLs={false} mixedContentMode="never" onShouldStartLoadWithRequest={r=>r.url==='about:blank'||r.url.startsWith('data:text/html')} onMessage={e=>{try{const m=JSON.parse(e.nativeEvent.data);if(m.type==='ready')setReady(true);if(m.type==='error')setError(m.message||'3D açılamadı');if(m.type==='building')onBuilding?.(m.id)}catch{}}} onError={()=>setError('3D görünüm yüklenemedi')} style={{flex:1,backgroundColor:'#0c1929'}}/>}{!ready&&!error&&<View pointerEvents="none" style={s.overlay}><ActivityIndicator color="#edc980"/><Text style={s.note}>3D sahne hazırlanıyor</Text></View>}{error&&<View style={s.overlay}><Text style={s.note}>Bu cihazda 3D açılamadı. Grafik kalitesini düşür veya önceki ekranı kullan.</Text></View>}</View>}
-export function MatchReplay({events,sport,live=false,onClose}:{events:Event[];sport:string;live?:boolean;onClose:()=>void}){const {prefs}=useGameSettings();const config=useMemo(()=>({mode:'match',sport,...prefs,live,events:[]}),[sport,prefs,live]);return <Modal visible animationType="fade" onRequestClose={onClose}><SafeAreaView style={s.safe}><View style={s.row}><Text style={s.title}>{live?'● CANLI 3D MAÇ':'3D MAÇ TEKRARI'}</Text><Pressable style={s.button} onPress={onClose}><Text style={s.gold}>Kapat</Text></Pressable></View><Scene config={config} events={events}/><Text style={s.note}>{sport==='football'?'Yeni futbol maçlarında sunucu simülasyonunun örneklenmiş kareleri oynatılır. Eski maçlar olay canlandırması kullanır.':'Sunucunun gerçek maç skoru ve olaylarına bağlı temsili 3D canlandırma; birebir fizik simülasyonu değildir.'}</Text></SafeAreaView></Modal>}
+type ReplaySource={path:string;token:string;request:<T>(path:string,token?:string,body?:object)=>Promise<T>};
+type ReplaySnapshot={events:Event[];status:'scheduled'|'live'|'finished';home_name:string;away_name:string;home_kit?:Kit|null;away_kit?:Kit|null};
+export function MatchReplay({events,sport,live=false,liveSource,onClose}:{events:Event[];sport:string;live?:boolean;liveSource?:ReplaySource;onClose:()=>void}){
+ const {prefs}=useGameSettings();
+ const [startedLive]=useState(live),[snapshot,setSnapshot]=useState<ReplaySnapshot|null>(null),[kits,setKits]=useState<{home:KitSide;away:KitSide}|null>(null),[pollError,setPollError]=useState('');
+ const path=liveSource?.path,token=liveSource?.token,request=liveSource?.request;
+ useEffect(()=>{
+  if(!path||!request)return;
+  let active=true,timer:ReturnType<typeof setTimeout>|undefined;
+  const poll=async()=>{let again=true;try{
+   const next=await request<ReplaySnapshot>(path,token);
+   if(!active)return;
+   setSnapshot(next);setKits(old=>old??matchColors(next.home_kit??defaultKit(next.home_name),next.away_kit??defaultKit(next.away_name)));setPollError('');
+   again=next.status!=='finished';
+  }catch{if(active)setPollError('Canlı bağlantı kesildi. Son alınan maç görüntüsü korunuyor; yeniden bağlanılıyor.')}
+  if(active&&again)timer=setTimeout(()=>void poll(),3000);
+  };
+  void poll();return()=>{active=false;if(timer!==undefined)clearTimeout(timer)};
+ },[path,token,request]);
+ const config=useMemo(()=>({mode:'match',sport,...prefs,live:startedLive,kits,events:[]}),[sport,prefs,startedLive,kits]);
+ const currentLive=snapshot?snapshot.status==='live':live;
+ return <Modal visible animationType="fade" onRequestClose={onClose}><SafeAreaView style={s.safe}>
+  <View style={s.row}><Text style={s.title}>{currentLive?'● CANLI 3D MAÇ':'3D MAÇ TEKRARI'}</Text><Pressable style={s.button} onPress={onClose}><Text style={s.gold}>Kapat</Text></Pressable></View>
+  {!!pollError&&<Text accessibilityLiveRegion="polite" style={s.note}>{pollError}</Text>}
+  {liveSource&&!kits&&!pollError?<View style={[s.scene,{alignItems:'center',justifyContent:'center'}]}><ActivityIndicator color="#edc980"/><Text style={s.note}>Maç ve forma bilgileri alınıyor</Text></View>:<Scene config={config} events={snapshot?.events??events}/>}
+  <Text style={s.note}>{sport==='football'?'Yeni futbol maçlarında sunucu simülasyonunun örneklenmiş kareleri oynatılır. Eski maçlar olay canlandırması kullanır.':'Sunucunun gerçek maç skoru ve olaylarına bağlı temsili 3D canlandırma; birebir fizik simülasyonu değildir.'}</Text>
+ </SafeAreaView></Modal>
+}
+
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
 export function CampusScreen({token,request,sports,companyLevel,onFacilities}:{token:string;request:Request;sports:string[];companyLevel:number;onFacilities:()=>void}){
  const {prefs}=useGameSettings(),[buildings,setBuildings]=useState<Building[]>([]),[error,setError]=useState(''),[selected,setSelected]=useState<string|null>(null),[show,setShow]=useState(false),[sport,setSport]=useState(sports[0]??'');
