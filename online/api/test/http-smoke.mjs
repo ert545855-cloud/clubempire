@@ -33,7 +33,9 @@ await call('/sports/football/hire',{role:'coach'},seller);await call('/sports/fo
 await call('/sports/football/upgrade',{facilityId:fc.facilities[0].id},seller);await call('/sports/football/upgrade',{facilityId:fc.facilities[0].id},seller,409);
 await call('/sports/football/practice',{opponentId:randomUUID()},seller,404);
 const practice=await call('/sports/football/practice',{},seller);
-assert.ok(practice.events.length>10);assert.ok(practice.events.some(e=>e.frames?.length>1));
+assert.ok(practice.events.length>10);
+assert.ok(Number.isInteger(practice.events[0].lineups[0].chemistry.score));
+assert.ok(Math.abs(practice.events[0].lineups[0].chemistry.effectPercent)<=5);assert.ok(practice.events.some(e=>e.frames?.length>1));
 assert.equal(practice.events.at(-1).home,practice.own_score);assert.equal(practice.events.at(-1).away,practice.opponent_score);
 const practiceHistory=(await call('/sports/football',undefined,seller)).matches.find(m=>m.id===practice.id);assert.deepEqual(practiceHistory.events,practice.events);
 assert.ok((await call('/news',undefined,seller)).news.some(n=>n.event_key==='practice:'+practice.id));
@@ -164,6 +166,12 @@ const career=await call('/career/football',undefined,buyer);
 const lineup=career.formations['4-3-3'].map((_,slot)=>({slot,athleteId:career.athletes[slot].id,instruction:'balanced'}));
 await call('/career/football/lineup',{formation:'4-3-3',players:lineup},buyer);
 assert.equal((await call('/career/football',undefined,buyer)).lineup.players.length,11);
+const chemistryPath='/career/football/chemistry',chemistryInput={formation:'4-3-3',players:lineup.map(({athleteId,slot})=>({athleteId,slot}))};
+const chemistry=await call(chemistryPath,chemistryInput,buyer);assert.ok(chemistry.score>=0&&chemistry.score<=100);assert.ok(Math.abs(chemistry.effectPercent)<=5);assert.equal(chemistry.missing,0);
+const partialChemistry=await call(chemistryPath,{...chemistryInput,players:chemistryInput.players.slice(0,5)},buyer);assert.equal(partialChemistry.missing,6);assert.ok(partialChemistry.score<chemistry.score);
+await call(chemistryPath,{...chemistryInput,players:[chemistryInput.players[0],{...chemistryInput.players[0],slot:1}]},buyer,400);
+await call(chemistryPath,{...chemistryInput,players:[{athleteId:randomUUID(),slot:0}]},buyer,409);
+console.log('Team chemistry smoke: server preview, match snapshot, missing slots and eligibility');
 await call('/social/'+sellerUser+'/block',{},buyer);
 assert.ok(!(await call('/community/feed',undefined,buyer)).posts.some(x=>x.id===post.id));
 assert.ok(!(await call('/community/rooms/football/messages',undefined,buyer)).messages.some(x=>x.id===message.id));
@@ -434,3 +442,16 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   console.log('Live match HTTP smoke: live window, manager substitution and tactic, unchanged history, access control');
  }finally{await db.end()}
 }
+
+const academy=await call('/academy/football',undefined,buyer);assert.ok(academy.prospects.length>=3&&academy.prospects.length<=5);
+assert.ok(academy.prospects.every(a=>a.age>=15&&a.age<=17&&typeof a.potential.min==='number'));
+const again=await call('/academy/football',undefined,buyer);assert.deepEqual(again.prospects.map(a=>a.id),academy.prospects.map(a=>a.id));
+const youth=academy.prospects[0],path='/academy/football/'+youth.id+'/action';
+await call(path,{action:'promote'},seller,404);
+const promoted=await call(path,{action:'promote'},buyer);assert.equal(promoted.status,'promoted');
+assert.ok((await call('/sports/football',undefined,buyer)).athletes.some(a=>a.id===promoted.athleteId));
+await call(path,{action:'promote'},buyer,409);
+await call('/academy/football/'+academy.prospects[1].id+'/action',{action:'release'},buyer);
+const listed=await call('/academy/football/'+academy.prospects[2].id+'/action',{action:'list'},buyer);assert.ok(listed.listingId);
+assert.equal((await call('/academy/football',undefined,buyer)).prospects.length,academy.prospects.length-3);
+console.log('Youth academy: season intake, idempotency, scoped promotion, release and existing transfer listing');
