@@ -16,6 +16,8 @@ try{
  await page.waitForFunction(()=>window.__dynastyReady===true,undefined,{timeout:30000});
  const models=await page.evaluate(()=>window.__dynastyVendor);
  assert.equal(models?.loaded,22,JSON.stringify(models));
+ assert.equal(await page.evaluate(()=>window.__dynastyBall),'licensed-glb');
+ assert.ok(await page.evaluate(()=>window.__dynastyCrowd)>100);
  assert.ok(models.clips.includes('shot')&&models.clips.includes('header')&&models.clips.includes('save'));
  console.log('Vendor GLB verified',quality,models);
  await page.waitForTimeout(600);

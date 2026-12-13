@@ -6,7 +6,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {PLAYER_GLB,PLAYER_LICENSE} from '../src/generated/player-glb.js';
 const names={idle:'movement/idle/000_idlelevel1',jog:'ballcontrol/walk/000',sprint:'movement/sprint/000_idlelevel1',pass:'pass/idle/000',shot:'shot/idle/020',header:'pass/idle/nonbase/000_header_jump_forwards',save:'deflect/idle/090_ground_deflect_far',tackle:'interfere/idle/000_front'};
 function bytes(base64){const s=atob(base64),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return b.buffer}
-function parse(loader,key){return new Promise((resolve,reject)=>loader.parse(bytes(PLAYER_GLB[key]),'',resolve,reject))}
+export function parseVendor(loader,key){return new Promise((resolve,reject)=>loader.parse(bytes(PLAYER_GLB[key]),'',resolve,reject))}
 function combine(body,clips){
  body.updateMatrixWorld(true);clips.updateMatrixWorld(true);
  const meshes=new Map();clips.traverse(o=>{if(o.isSkinnedMesh&&o.material)meshes.set(o.material.name,o)});
@@ -27,7 +27,7 @@ function kitTexture(shirt,shorts,number){const c=document.createElement('canvas'
 function stride(clip){const tracks=clip.tracks.map(t=>{const m=t.name.startsWith('left_')?'right_'+t.name.slice(5):t.name.startsWith('right_')?'left_'+t.name.slice(6):t.name;const other=clip.tracks.find(q=>q.name===m)??t;if(!t.name.endsWith('.quaternion'))return t.clone();const times=[...t.times,...Array.from(other.times).slice(1).map(x=>x+clip.duration)],values=[...t.values];for(let i=4;i<other.values.length;i+=4)values.push(other.values[i],-other.values[i+1],-other.values[i+2],other.values[i+3]);return new THREE.QuaternionKeyframeTrack(t.name,times,values)});return new THREE.AnimationClip(clip.name+'-stride',clip.duration*2,tracks)}
 export async function loadVendorPlayers(people,quality,shadows){
  window.__dynastyAssetLicense=PLAYER_LICENSE;
- const loader=new GLTFLoader(),[body,clips]=await Promise.all([parse(loader,'player.glb'),parse(loader,'clips.glb')]);
+ const loader=new GLTFLoader(),[body,clips]=await Promise.all([parseVendor(loader,'player.glb'),parseVendor(loader,'clips.glb')]);
  const template=combine(body.scene,clips.scene);
  const actions={};for(const [key,name] of Object.entries(names)){const c=clips.animations.find(x=>x.name===name);if(!c)throw Error('Missing clip '+key);for(const t of c.tracks)if(t.name==='player.position')for(let i=0;i<t.values.length;i+=3){t.values[i]=0;t.values[i+1]=0}actions[key]=key==='jog'||key==='sprint'?stride(c):c;}
  const bounds=new THREE.Box3().setFromObject(template,true),height=bounds.max.y-bounds.min.y;if(!Number.isFinite(height)||height<.1||height>10)throw Error('Invalid player bounds '+height);
@@ -35,7 +35,7 @@ export async function loadVendorPlayers(people,quality,shadows){
  let loaded=0,triangles=0;
  for(const p of people){const model=clone(template),wrapper=new THREE.Group(),shirt=p.i===0?(p.side===0?'#26ad83':'#e5ae40'):(p.side===0?'#234b9a':'#c02f44'),shorts=p.side===0?'#18253a':'#ece7dc';const texture=kitTexture(shirt,shorts,p.i+1);model.traverse(o=>{if(!o.isMesh)return;const m=o.material.clone();o.material=m;const name=m.name;if(name==='kit'){m.map=texture;m.color.set(0xffffff);m.roughness=.83;m.needsUpdate=true}if(name==='skin'){m.color.set([0xffffff,0xe4c2a8,0xbc947e,0x8a6954,0xf0d9c3][(p.i+2*p.side)%5]);m.roughness=.68}if(/hair|brows|lashes/.test(name)){m.alphaTest=.35;m.transparent=false;m.depthWrite=true;m.side=THREE.DoubleSide;m.roughness=.8}if(name==='hair')m.color.set([0xffffff,0x9d8065,0x59483c][(p.i+p.side)%3]);if(name==='glove')o.visible=p.i===0;if(quality!=='high'&&/^(brows|lashes)$/.test(name))o.visible=false;o.castShadow=shadows&&!/^(eye|brows|lashes)$/.test(name);o.receiveShadow=shadows;o.frustumCulled=false;if(o.visible)triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3});
  model.scale.setScalar(scale);model.position.y=-bounds.min.y*scale;wrapper.add(model);const fallback=p.root.children.filter(x=>x!==p.shadow);p.root.add(wrapper);for(const o of fallback)o.visible=false;
- const mixer=new THREE.AnimationMixer(model),idle=mixer.clipAction(actions.idle);idle.play();p.vendor={wrapper,mixer,actions,current:idle,key:'idle',lastEvent:-1,prevX:null,prevZ:null};loaded++;
+ const mixer=new THREE.AnimationMixer(model),idle=mixer.clipAction(actions.idle);idle.play();p.vendor={wrapper,model,mixer,actions,current:idle,key:'idle',lastEvent:-1,prevX:null,prevZ:null};loaded++;
  }
  window.__dynastyVendor={loaded,clips:Object.keys(actions),triangles:Math.round(triangles),source:'soccerviewer MakeHuman/GameplayFootball',height:1.82};
 }
@@ -44,3 +44,12 @@ export function updateVendor(p,dt,frameSpeed,moving,action,actor,actorSide,heade
  if(key!==v.key||(single&&v.lastEvent!==index)){const next=v.mixer.clipAction(v.actions[key]);next.reset();next.setLoop(single?THREE.LoopOnce:THREE.LoopRepeat,single?1:Infinity);next.clampWhenFinished=single;next.enabled=true;next.setEffectiveTimeScale(1);next.setEffectiveWeight(1);next.play();v.current.crossFadeTo(next,.12,false);v.current=next;v.key=key;v.lastEvent=index}
  if(moving)v.mixer.update(dt);else if(v.key==='idle')v.mixer.update(dt);
 }
+
+export function styleIdentity(p,id){
+ if(!p.vendor)return;let seed=2166136261;for(const ch of String(id))seed=Math.imul(seed^ch.charCodeAt(0),16777619);seed>>>=0;
+ const headScale=[.94+(seed%13)/100,.95+((seed>>>5)%12)/100,.92+((seed>>>10)%17)/100],skin=[0xffffff,0xe4c2a8,0xbc947e,0x8a6954,0xf0d9c3],hair=[0xffffff,0xb4a18a,0x59483c,0x857364];
+ p.vendor.model.traverse(o=>{if(o.isBone&&o.name==='neck')o.scale.set(...headScale);if(o.isMesh&&o.material?.name==='skin')o.material.color.set(skin[(seed>>>16)%skin.length]);if(o.isMesh&&o.material?.name==='hair')o.material.color.set(hair[(seed>>>22)%hair.length])});
+ p.vendor.identity=String(id);
+}
+export async function loadMatchBall(ball){const gltf=await parseVendor(new GLTFLoader(),'ball.glb'),model=gltf.scene,b=new THREE.Box3().setFromObject(model),size=b.getSize(new THREE.Vector3()),center=b.getCenter(new THREE.Vector3()),scale=.38/Math.max(size.x,size.y,size.z);if(!Number.isFinite(scale))throw Error('Invalid football model');model.scale.setScalar(scale);model.position.copy(center.multiplyScalar(-scale));const old=ball.geometry;ball.geometry=new THREE.BufferGeometry();old.dispose();ball.add(model);window.__dynastyBall='licensed-glb';}
+export async function showcaseModel(sport){if(!PLAYER_GLB[sport+'.glb'])return null;return (await parseVendor(new GLTFLoader(),sport+'.glb')).scene;}
