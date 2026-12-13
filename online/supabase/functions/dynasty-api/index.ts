@@ -96,7 +96,7 @@ app.get('/api/v1/me',async(_req,res)=>{
   const finances=await settle(c,company.id);
   const {rows:[profile]}=await c.query('SELECT username,ceo_name,avatar,country,ceo_level FROM dynasty.user_profiles WHERE user_id=$1',[uid]);
   const {rows:ledger}=await c.query('SELECT id,kind,amount,balance_after,created_at,period_start,period_end FROM dynasty.financial_ledger WHERE company_id=$1 ORDER BY id DESC LIMIT 30',[company.id]);
-  const {rows:branches}=await c.query('SELECT sport FROM dynasty.company_branches WHERE company_id=$1',[company.id]);
+  const {rows:branches}=await c.query("SELECT b.sport,c.name AS club_name,EXISTS(SELECT 1 FROM dynasty.entitlements WHERE company_id=$1 AND sku='premium' AND expires_at>now()) AS vip FROM dynasty.company_branches b LEFT JOIN dynasty.clubs c USING(company_id,sport) WHERE b.company_id=$1 ORDER BY (b.sport='football') DESC,b.sport",[company.id]);
   return {company,profile,finances,ledger,branches};
  });res.json(result);
 });

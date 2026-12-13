@@ -1,3 +1,4 @@
+import {award} from './friendly-growth.ts';
 import {settleMatchDiscipline} from './match-discipline.ts';
 import {footballSquads} from './match-squad.ts';
 import {Router} from 'npm:express@5.1.0';
@@ -17,7 +18,7 @@ async function allowed(c:pg.PoolClient,p:any){return !p.home_suspended&&!p.away_
 async function lockPair(c:pg.PoolClient,p:any){for(const id of [p.company_id,p.away_company].sort())await settle(c,id)}
 router.get('/friendlies/:sport',async(req,res)=>{const sp=sport.parse(req.params.sport);res.json(await tx(async c=>{
  const co=await company(c,res.locals.user.id),own=await club(c,co,sp);
- const {rows:matches}=await c.query("SELECT m.id,m.home_id,m.away_id,m.status,m.delay_minutes,m.created_at,m.scheduled_at,m.started_at,m.finished_at,h.name AS home_name,a.name AS away_name,(m.home_id=$1) AS outgoing,CASE WHEN m.status='finished' THEN m.home_score END AS home_score,CASE WHEN m.status='finished' THEN m.away_score END AS away_score,CASE WHEN m.status='finished' THEN m.events WHEN m.status='live' THEN (SELECT coalesce(jsonb_agg(e.value ORDER BY e.ordinality),'[]'::jsonb) FROM jsonb_array_elements(m.events) WITH ORDINALITY e(value,ordinality) WHERE e.ordinality<=floor(greatest(0,extract(epoch FROM(clock_timestamp()-m.started_at)))/90*jsonb_array_length(m.events))) ELSE '[]'::jsonb END AS events FROM dynasty.friendly_matches m JOIN dynasty.clubs h ON h.id=m.home_id JOIN dynasty.clubs a ON a.id=m.away_id WHERE m.home_id=$1 OR m.away_id=$1 ORDER BY m.created_at DESC LIMIT 30",[own.id]);
+ const {rows:matches}=await c.query("SELECT CASE WHEN m.status='finished' THEN m.development->(CASE WHEN m.home_id=$1 THEN 0 ELSE 1 END) END AS development,m.id,m.home_id,m.away_id,m.status,m.delay_minutes,m.created_at,m.scheduled_at,m.started_at,m.finished_at,h.name AS home_name,a.name AS away_name,(m.home_id=$1) AS outgoing,CASE WHEN m.status='finished' THEN m.home_score END AS home_score,CASE WHEN m.status='finished' THEN m.away_score END AS away_score,CASE WHEN m.status='finished' THEN m.events WHEN m.status='live' THEN (SELECT coalesce(jsonb_agg(e.value ORDER BY e.ordinality),'[]'::jsonb) FROM jsonb_array_elements(m.events) WITH ORDINALITY e(value,ordinality) WHERE e.ordinality<=floor(greatest(0,extract(epoch FROM(clock_timestamp()-m.started_at)))/90*jsonb_array_length(m.events))) ELSE '[]'::jsonb END AS events FROM dynasty.friendly_matches m JOIN dynasty.clubs h ON h.id=m.home_id JOIN dynasty.clubs a ON a.id=m.away_id WHERE m.home_id=$1 OR m.away_id=$1 ORDER BY m.created_at DESC LIMIT 30",[own.id]);
  const {rows:opponents}=await c.query("SELECT cl.id,cl.name FROM dynasty.clubs cl JOIN dynasty.companies co ON co.id=cl.company_id JOIN dynasty.users u ON u.id=co.owner_id WHERE cl.sport=$1 AND cl.company_id<>$2 AND cl.ai_strength IS NULL AND NOT u.suspended AND NOT EXISTS(SELECT 1 FROM dynasty.blocks b WHERE (b.blocker_id=$3 AND b.blocked_id=co.owner_id) OR (b.blocker_id=co.owner_id AND b.blocked_id=$3)) ORDER BY cl.name LIMIT 100",[sp,co,res.locals.user.id]);
  return {matches,opponents};
  }))});
@@ -58,7 +59,8 @@ export async function processFriendlies(){
   await c.query("UPDATE dynasty.friendly_matches SET status='live',started_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);return;
  }
  await settleMatchDiscipline(c,'friendly:'+m.id,p.sport,m.events,false);
- await c.query("UPDATE dynasty.friendly_matches SET status='finished',finished_at=clock_timestamp() WHERE id=$1",[m.id]);
+ const report=p.sport==='football'?await award(c,m.events):null;
+ await c.query("UPDATE dynasty.friendly_matches SET status='finished',development=$2,finished_at=clock_timestamp() WHERE id=$1",[m.id,report?JSON.stringify(report):null]);
  for(const [cl,score,opp,owner] of [[m.home_id,m.home_score,m.away_score,p.home_owner],[m.away_id,m.away_score,m.home_score,p.away_owner]] as const){
   await c.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+$2)),form=greatest(0,least(100,form+$3)) WHERE club_id=$1',[cl,score>opp?3:score<opp?-2:0,score>opp?2:score<opp?-1:0]);
   await c.query("INSERT INTO dynasty.notifications(user_id,kind,body) VALUES($1,'match',$2)",[owner,'Dostluk maçı tamamlandı: '+p.name+' '+m.home_score+' : '+m.away_score+' '+p.away_name]);

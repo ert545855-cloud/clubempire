@@ -24,9 +24,12 @@ export function simulateContinuousFootball(homeStrength:number,awayStrength:numb
  const snapshot=()=>[round(ball.x),round(ball.y),round(ball.z),...people.flatMap(p=>[round(p.x),round(p.z)])];
  const remember=(p:P)=>{if(p.athlete.id)spent.set(p.athlete.id,p.athlete.condition)};
  const pushIncident=(incident:MatchIncident,text:string)=>events.push({phase:Math.ceil(clock/60)+'′',home,away,text,incident,simulation:'continuous',elapsedSeconds:clock,dismissed:dismissed(),condition:[mean(0),mean(1)]});
- const reset=(side:Side,x=0,z=0,full=false)=>{if(full)for(const p of people){const [px,pz]=(formations[squads[p.side].formation]??formations['4-3-3'])[p.slot];p.x=px*(p.side===0?1:-1);p.z=pz;p.vx=p.vz=0}
+ const contributions:NonNullable<FootballEvent['contributions']>={};
+ let assistFor:string|null=null,passer:string|null=null;
+ const credit=(id:string|null,kind:'goals'|'assists'|'saves')=>{if(id)(contributions[id]??={goals:0,assists:0,saves:0})[kind]++};
+ const reset=(side:Side,x=0,z=0,full=false)=>{assistFor=passer=null;if(full)for(const p of people){const [px,pz]=(formations[squads[p.side].formation]??formations['4-3-3'])[p.slot];p.x=px*(p.side===0?1:-1);p.z=pz;p.vx=p.vz=0}
  const candidates=people.filter(p=>p.side===side&&p.active&&p.slot!==0);const p=(candidates.length?candidates:people.filter(p=>p.side===side&&p.active)).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0];state.owner=p??null;if(p){p.x=clamp(x,-24.4,24.4);p.z=clamp(z,-15.4,15.4)}Object.assign(ball,{x,y:.19,z,vx:0,vz:0,vy:0});state.release=null;state.passTarget=null;state.flight=null;restartAt=clock+2;decision=clock+3+random()*5;};
- const attach=(p:P)=>{if(state.flight==='pass'&&state.release&&p.side===state.release.side&&p!==state.release){metrics[p.side].completedPasses++;}state.owner=p;state.flight=null;state.release=null;state.passTarget=null;decision=clock+2+random()*7;ball.vx=ball.vz=ball.vy=0;ball.y=.19};
+ const attach=(p:P)=>{assistFor=passer=null;if(state.flight==='pass'&&state.release&&p.side===state.release.side&&p!==state.release){metrics[p.side].completedPasses++;passer=state.release.athlete.id;assistFor=p.athlete.id;}state.owner=p;state.flight=null;state.release=null;state.passTarget=null;decision=clock+2+random()*7;ball.vx=ball.vz=ball.vy=0;ball.y=.19};
  const minuteEvent=()=>{const actor=lastGoal??lastActor,action=lastGoal?'goal':lastAction;const e:FootballEvent={phase:Math.ceil(clock/60)+'′',home,away,text:lastGoal?'GOL! '+sideName(lastGoal.side)+' · '+lastGoal.athlete.name:lastText,frames,telemetryBatch:metrics.map(m=>({...m,possessionSeconds:round(m.possessionSeconds),threat:round(m.threat)})),simulation:'continuous',elapsedSeconds:clock,dismissed:dismissed(),condition:[mean(0),mean(1)]};
  if(actor){e.athlete={...actor.athlete};e.telemetry={...blank(actor.side),action,actorSlot:actor.slot};e.header=lastHeader;}events.push(e);metrics=[blank(0),blank(1)];frames=[snapshot()];lastGoal=null;lastActor=null;lastAction='pass';lastHeader=false;lastText='Oyun devam ediyor.'};
  reset(0,0,0,true);frames.push(snapshot());
@@ -52,8 +55,8 @@ export function simulateContinuousFootball(homeStrength:number,awayStrength:numb
  if(random()<.09&&challenger.slot!==0){const red=challenger.yellow||random()<.025;if(red)challenger.active=false;else challenger.yellow=true;pushIncident({kind:red?'red':'yellow',side:challenger.side,slot:challenger.slot,athlete:{...challenger.athlete}},challenger.athlete.name+(red?' kırmızı kart':' sarı kart'));decision=clock+2;}
  else {attach(challenger);}
  }else if(clock>=decision){
- const distance=Math.hypot(dir*25-p.x,p.z),canShoot=distance<16&&p.slot!==0,shoot=canShoot&&random()<clamp(.14+(16-distance)*.035,.14,.55);
- if(shoot){const accuracy=clamp(.46+(p.athlete.rating-60)/200+(strength[p.side]-strength[1-p.side])/220,.18,.76);shotTarget=random()<accuracy;const goalZ=shotTarget?(random()-.5)*2.65:(random()<.5?-1:1)*(2.1+random()*4.8);header=random()<.1;ball.y=header?1.65:.19;const travel=clamp(distance/16,.3,1.1);ball.vx=(dir*26-ball.x)/travel;ball.vz=(goalZ-ball.z)/travel;ball.vy=header?-.3:1.2+random()*2.2;m.shots++;m.onTarget+=Number(shotTarget);m.threat+=clamp(.42*Math.exp(-distance/12)*(1-Math.min(.8,Math.abs(p.z)/19)),.005,.4);state.flight='shot';lastActor=p;lastAction='shot';lastHeader=header;lastText=sideName(p.side)+(header?' kafa vuruşu':' şut')+' denedi.';state.release=p;state.owner=null;state.passTarget=null;
+ const distance=Math.hypot(dir*25-p.x,p.z),canShoot=distance<16&&p.slot!==0,shoot=canShoot&&random()<clamp(.015+(16-distance)*.002,.015,.045);
+ if(shoot){const accuracy=clamp(.32+(p.athlete.rating-60)/350+(strength[p.side]-strength[1-p.side])/350,.18,.60);shotTarget=random()<accuracy;const goalZ=shotTarget?(random()-.5)*2.65:(random()<.5?-1:1)*(2.1+random()*4.8);header=random()<.1;ball.y=header?1.65:.19;const travel=clamp(distance/16,.3,1.1);ball.vx=(dir*26-ball.x)/travel;ball.vz=(goalZ-ball.z)/travel;ball.vy=header?-.3:1.2+random()*2.2;m.shots++;m.onTarget+=Number(shotTarget);m.threat+=clamp(.42*Math.exp(-distance/12)*(1-Math.min(.8,Math.abs(p.z)/19)),.005,.4);state.flight='shot';lastActor=p;lastAction='shot';lastHeader=header;lastText=sideName(p.side)+(header?' kafa vuruşu':' şut')+' denedi.';state.release=p;state.owner=null;state.passTarget=null;
  }else{const options=people.filter(q=>q.active&&q.side===p.side&&q!==p&&q.slot!==0&&Math.hypot(q.x-p.x,q.z-p.z)<22).map(q=>({q,score:(q.x-p.x)*dir*.7-Math.abs(q.z-p.z)*.18+random()*8})).sort((a,b)=>b.score-a.score);
  const q=options[0]?.q;if(q){const d=Math.hypot(q.x-p.x,q.z-p.z),travel=clamp(d/9,.4,2.5);ball.vx=(q.x+q.vx*.2-ball.x)/travel;ball.vz=(q.z+q.vz*.2-ball.z)/travel;ball.vy=.6;state.passTarget=q;state.release=p;state.flight='pass';m.passes++;lastActor=p;if(!lastGoal){lastAction='pass';lastHeader=false;lastText=sideName(p.side)+' paslarla ilerliyor.'}state.owner=null;}else decision=clock+3;}
  }
@@ -62,12 +65,21 @@ export function simulateContinuousFootball(homeStrength:number,awayStrength:numb
  if(ball.y<.19){ball.y=.19;ball.vy=Math.abs(ball.vy)>1?-ball.vy*.25:0;ball.vx*=.92;ball.vz*=.92;}
  const crossed=Math.abs(ball.x)>=25&&Math.abs(ox)<25,ratio=crossed?(Math.sign(ball.x)*25-ox)/(ball.x-ox):0,crossZ=oz+(ball.z-oz)*ratio;
  const shooter=state.release as P|null,shootSide=shooter?.side;
- if(crossed&&Math.abs(crossZ)<=1.69&&ball.y<=1.91&&state.flight==='shot'&&shooter&&Math.sign(ball.x)===(shooter.side===0?1:-1)){
- if(shooter.side===0)home++;else away++;lastGoal=shooter;lastActor=shooter;lastAction='goal';lastHeader=header;lastText='GOL! '+sideName(shooter.side)+' · '+shooter.athlete.name;ball.x=Math.sign(ball.x)*25.35;ball.z=crossZ;frames.push(snapshot());minuteEvent();reset((1-shooter.side) as Side,0,0,true);frames=[snapshot()];}
+ // A fast shot can cross the keeper and goal line within the same physics step.
+ const keeper=state.flight==='shot'&&shooter?people.find(p=>p.active&&p.slot===0&&p.side!==shooter.side):null;
+ const reachAt=keeper&&ox!==ball.x?(keeper.x-ox)/(ball.x-ox):-1;
+ if(keeper&&shooter&&reachAt>=0&&reachAt<=1&&ball.y<1.85&&
+    Math.abs(oz+(ball.z-oz)*reachAt-keeper.z)<1.25&&random()<clamp(.74+(keeper.athlete.rating-shooter.athlete.rating)/150,.45,.92)){
+  credit(keeper.athlete.id,'saves');lastAction='save';lastActor=shooter;lastHeader=header;
+  lastText=sideName(shooter.side)+' şutunda kaleci kurtardı.';
+  ball.x=keeper.x;ball.z=keeper.z;attach(keeper);
+ }
+ else if(crossed&&Math.abs(crossZ)<=1.69&&ball.y<=1.91&&state.flight==='shot'&&shooter&&Math.sign(ball.x)===(shooter.side===0?1:-1)){
+ if(shooter.side===0)home++;else away++;credit(shooter.athlete.id,'goals');if(assistFor===shooter.athlete.id)credit(passer,'assists');lastGoal=shooter;lastActor=shooter;lastAction='goal';lastHeader=header;lastText='GOL! '+sideName(shooter.side)+' · '+shooter.athlete.name;ball.x=Math.sign(ball.x)*25.35;ball.z=crossZ;frames.push(snapshot());minuteEvent();reset((1-shooter.side) as Side,0,0,true);frames=[snapshot()];}
  else if(Math.abs(ball.x)>25.1||Math.abs(ball.z)>16.1){const restartSide=(1-(shootSide??0)) as Side;reset(restartSide,clamp(ball.x,-24.3,24.3),clamp(ball.z,-15.3,15.3));}
  else{
  const candidates=people.filter(p=>p.active&&p!==state.release&&ball.y<(p.slot===0?1.7:.75)).map(p=>({p,d:Math.hypot(p.x-ball.x,p.z-ball.z)})).filter(v=>v.d<(v.p.slot===0?1.05:.82)).sort((a,b)=>a.d-b.d);
- const hit=candidates[0]?.p;if(hit){if(state.flight==='shot'&&hit.slot===0&&shooter&&hit.side!==shooter.side){lastAction='save';lastActor=shooter;lastHeader=header;lastText=sideName(shooter.side)+' şutunda kaleci kurtardı.';}attach(hit);}
+ const hit=candidates[0]?.p;if(hit){if(state.flight==='shot'&&hit.slot===0&&shooter&&hit.side!==shooter.side){credit(hit.athlete.id,'saves');lastAction='save';lastActor=shooter;lastHeader=header;lastText=sideName(shooter.side)+' şutunda kaleci kurtardı.';}attach(hit);}
  else if(Math.hypot(ball.vx,ball.vz)<.6&&ball.y<.4){const nearest=people.filter(p=>p.active).sort((a,b)=>Math.hypot(a.x-ball.x,a.z-ball.z)-Math.hypot(b.x-ball.x,b.z-ball.z))[0];if(nearest&&Math.hypot(nearest.x-ball.x,nearest.z-ball.z)<1.3)attach(nearest);else if(clock%8===0&&nearest)reset(nearest.side,ball.x,ball.z);}
  }
  }
@@ -83,6 +95,6 @@ export function simulateContinuousFootball(homeStrength:number,awayStrength:numb
  if(tick%240===0){if(frames.length>1)minuteEvent();if(clock===2700){events.push({phase:'45′',home,away,text:'DEVRE ARASI',simulation:'continuous',elapsedSeconds:clock});reset(1,0,0,true);frames=[snapshot()];}}
  }
  for(const p of people)remember(p);
- events.push({phase:'90′',home,away,text:'MAÇ BİTTİ · Hakem son düdüğü çaldı.',simulation:'continuous',elapsedSeconds:END,condition:[mean(0),mean(1)],dismissed:dismissed(),playerConditions:[...spent].map(([id,condition])=>({id,condition:round(condition)}))});
+ events.push({phase:'90′',home,away,text:'MAÇ BİTTİ · Hakem son düdüğü çaldı.',simulation:'continuous',elapsedSeconds:END,condition:[mean(0),mean(1)],dismissed:dismissed(),contributions,playerConditions:[...spent].map(([id,condition])=>({id,condition:round(condition)}))});
  return {home,away,events};
 }

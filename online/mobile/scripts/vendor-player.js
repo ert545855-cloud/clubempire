@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {PLAYER_GLB,PLAYER_LICENSE} from '../src/generated/player-glb.js';
-const names={idle:'movement/idle/000_idlelevel1',jog:'ballcontrol/walk/000',sprint:'movement/sprint/000_idlelevel1',pass:'pass/idle/000',shot:'shot/idle/020',header:'pass/idle/nonbase/000_header_jump_forwards',save:'deflect/idle/090_ground_deflect_far',tackle:'interfere/idle/000_front'};
+const names={celebrate:'celebration/happy_extreme/000_decel_decel',cheer:'celebration/happy_normal/000',disappointed:'celebration/sad_normal/000',idle:'movement/idle/000_idlelevel1',jog:'ballcontrol/walk/000',sprint:'movement/sprint/000_idlelevel1',pass:'pass/idle/000',shot:'shot/idle/020',header:'pass/idle/nonbase/000_header_jump_forwards',save:'deflect/idle/090_ground_deflect_far',tackle:'interfere/idle/000_front'};
 function bytes(base64){const s=atob(base64),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return b.buffer}
 export function parseVendor(loader,key){return new Promise((resolve,reject)=>loader.parse(bytes(PLAYER_GLB[key]),'',resolve,reject))}
 function combine(body,clips){
@@ -40,7 +40,11 @@ export async function loadVendorPlayers(people,quality,shadows){
  window.__dynastyVendor={loaded,clips:Object.keys(actions),triangles:Math.round(triangles),source:'soccerviewer MakeHuman/GameplayFootball',height:1.82};
 }
 export function updateVendor(p,dt,frameSpeed,moving,action,actor,actorSide,header,ph,index){const v=p.vendor;if(!v)return;let key=moving&&frameSpeed>.16?(frameSpeed>2.2?'sprint':'jog'):'idle';let single=false;
- if(moving&&ph>.08&&ph<.72){if(actor&&header){key='header';single=true}else if(actor&&['pass','shot','goal','tackle'].includes(action)){key=action==='goal'?'shot':action;single=true}else if(action==='save'&&p.i===0&&p.side!==actorSide){key='save';single=true}}
+ if(!moving)return;
+ if(action==='goal'&&ph>=1){
+  key=p.side!==actorSide?'disappointed':actor?'celebrate':'cheer';
+  single=true;
+ }else if(moving&&ph>.08&&ph<.72){if(actor&&header){key='header';single=true}else if(actor&&['pass','shot','goal','save','tackle'].includes(action)){key=action==='goal'||action==='save'?'shot':action;single=true}else if(action==='save'&&p.i===0&&p.side!==actorSide){key='save';single=true}}
  if(key!==v.key||(single&&v.lastEvent!==index)){const next=v.mixer.clipAction(v.actions[key]);next.reset();next.setLoop(single?THREE.LoopOnce:THREE.LoopRepeat,single?1:Infinity);next.clampWhenFinished=single;next.enabled=true;next.setEffectiveTimeScale(1);next.setEffectiveWeight(1);next.play();v.current.crossFadeTo(next,.12,false);v.current=next;v.key=key;v.lastEvent=index}
  if(v.key==='jog'||v.key==='sprint'){const reference=v.key==='sprint'?3.3:2.2;v.current.setEffectiveTimeScale(Math.max(.45,Math.min(1.7,frameSpeed/reference)))}if(moving)v.mixer.update(dt);else if(v.key==='idle')v.mixer.update(dt);
 }

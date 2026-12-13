@@ -24,7 +24,7 @@ type Company={id:string;name:string;logo:string;level:number;reputation:number;f
 type Profile={username:string;ceo_name:string;avatar:string;country:string;ceo_level:number};
 type Finance={cash:string;gold:string;debt:string;income_per_min:string;expense_per_min:string;last_settled_at:string};
 type Entry={id:string;kind:string;amount:string;balance_after:string;created_at:string};
-type Me={company:null}|{company:Company;profile:Profile;finances:Finance;ledger:Entry[];branches:{sport:string}[]};
+type Me={company:null}|{company:Company;profile:Profile;finances:Finance;ledger:Entry[];branches:{sport:string;club_name?:string;vip?:boolean}[]};
 type World={id:string;name:string;country:string;username:string;net_cash:string;level:number};
 class ApiError extends Error{constructor(message:string,public status:number){super(message)}}
 async function request<T>(path:string,token?:string,body?:object):Promise<T>{
@@ -71,7 +71,22 @@ function Game(){
  if(!me.company)return <SafeAreaView style={s.safe}><ScrollView contentContainerStyle={s.content}>{headline}<ArtHero source={ART.office} kicker="01 / KURULUŞ" title="CEO ofisine hoş geldin" subtitle="Spor dünyasındaki ilk kararını ver."/><Text style={s.section}>ŞİRKET KİMLİĞİ</Text><Field label="Kullanıcı adı" value={username} onChange={setUsername}/><Field label="CEO adı" value={ceo} onChange={setCeo}/><Field label="Şirket adı" value={company} onChange={setCompany}/><Field label="Ülke kodu (TR, DE, US)" value={country} onChange={setCountry}/><Text style={s.section}>CEO KARAKTERİ</Text><View style={s.row}>{['classic','executive','sport'].map(a=><Pressable accessibilityRole="button" accessibilityState={{selected:avatar===a}} key={a} onPress={()=>setAvatar(a)} style={[s.choice,avatar===a&&s.selected]}>{a==='executive'?<Image source={ART.ceo} style={s.choicePortrait}/>:<View style={s.initialAvatar}><Text style={s.emblem}>{a==='classic'?'C':'S'}</Text></View>}<Text style={s.choiceLabel}>{a==='classic'?'Klasik':a==='executive'?'Yönetici':'Sportif'}</Text></Pressable>)}</View><Text style={s.caption}>Şirket logosu</Text><View style={s.row}>{Object.keys(logos).map(l=><Pressable key={l} onPress={()=>setLogo(l)} style={[s.choice,l===logo&&s.selected]}><Text style={{color:colors.gold,fontSize:24}}>{logos[l]}</Text></Pressable>)}</View>{warning}<Button title="Kulüp başkanı olarak başla" disabled={busy} onPress={create}/><Button secondary title="Bir kulüpte çalış veya lig başkanı ol" onPress={()=>setPage('Kulüp Yönetimi')}/><Button secondary title="Çıkış" onPress={logout}/></ScrollView></SafeAreaView>;
  const c=me.company,f=me.finances,p=me.profile;
  const income=BigInt(f.income_per_min)*1440n,expense=BigInt(f.expense_per_min)*1440n;
- return <SafeAreaView style={s.safe}><View style={s.top}>{headline}<View style={s.row}><View style={s.profileRow}>{p.avatar==='executive'?<Image source={ART.ceo} style={s.portrait}/>:<View style={s.portraitInitial}><Text style={s.text}>{p.ceo_name.charAt(0)}</Text></View>}<View style={{flex:1}}><Text numberOfLines={1} style={s.text}>{p.ceo_name}</Text><Text style={s.caption}>KULÜP BAŞKANI / SEVİYE {p.ceo_level}</Text></View></View><Pressable accessibilityRole="button" onPress={()=>setPage('Bildirimler')} style={s.goldPill}><Text style={s.goldValue}>BİLDİRİM {live.unread||''}</Text></Pressable><View style={s.goldPill}><Text style={s.goldValue}>ALTIN {f.gold}</Text></View></View></View><ScrollView refreshControl={<RefreshControl refreshing={busy} tintColor={colors.gold} onRefresh={()=>void run(()=>refresh(token))}/>} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>{warning}
+ const clubName=me.branches.find(b=>page==='Branş:'+b.sport)?.club_name||me.branches.find(b=>b.club_name)?.club_name||c.name;
+ return <SafeAreaView style={s.safe}>
+ <View style={{backgroundColor:'#0c182b',borderBottomWidth:1,borderColor:'#665435',paddingHorizontal:14,paddingVertical:10,gap:9}}>
+  <View style={{flexDirection:'row',alignItems:'center',gap:10}}>
+   <BrandMark/>
+   <View style={{flex:1,gap:3}}>
+    <Text numberOfLines={1} adjustsFontSizeToFit style={{color:'#f6f7ff',fontWeight:'900',fontSize:18}}>{clubName}</Text>
+    <Text style={{fontSize:10,fontWeight:'800',letterSpacing:.75,color:colors.gold}}>KULÜP BAŞKANI · SV {p.ceo_level}{me.branches.some(b=>b.vip)?'  ◆ VIP':''}</Text>
+   </View>
+   <Pressable accessibilityRole="button" onPress={()=>setPage('Bildirimler')} style={s.goldPill}><Text style={s.goldValue}>Bildirim {live.unread||''}</Text></Pressable>
+  </View>
+  <View style={{flexDirection:'row',borderRadius:10,padding:9,backgroundColor:'#15253a',alignItems:'center',gap:10}}>
+   <Text style={s.caption}>NAKİT</Text><Text numberOfLines={1} adjustsFontSizeToFit style={{flex:1,color:colors.green,fontWeight:'800',fontSize:16}}>{money(f.cash)}</Text>
+   <Text style={s.caption}>ALTIN</Text><Text numberOfLines={1} adjustsFontSizeToFit style={{maxWidth:'32%',fontSize:16,color:colors.gold,fontWeight:'900'}}>◆ {f.gold}</Text>
+  </View>
+ </View><ScrollView refreshControl={<RefreshControl refreshing={busy} tintColor={colors.gold} onRefresh={()=>void run(()=>refresh(token))}/>} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>{warning}
  {page==='Ana Sayfa'&&<>
  <ImageBackground source={ART.office} resizeMode="cover" style={s.dashboardHero} imageStyle={{borderRadius:18}}>
  <View style={s.heroTint}/><View style={s.heroBody}>
