@@ -1,3 +1,4 @@
+import {loadChemistry} from './team-chemistry.ts';
 import {isOpsAdmin as admin,hasAdminRole} from './admin-auth.ts';
 import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.ts';
 import {footballSquads} from './match-squad.ts';
@@ -23,6 +24,17 @@ export const FORMATIONS:Record<Sport,Record<string,string[]>>={
 router.get('/career/:sport',async(req,res)=>{const sport=sportParam.parse(req.params.sport);res.json(await tx(async c=>{const {cl}=await ctx(c,res.locals.user.id,sport);
  const {rows:[lineup]}=await c.query('SELECT formation,players FROM dynasty.lineups WHERE club_id=$1',[cl.id]);
  const {rows:athletes}=await c.query("SELECT a.id,a.name,a.position,a.rating,a.card_rarity,a.condition,a.injured_until,a.suspension_matches,a.yellow_cards,ac.wage_per_min,ac.expires_at FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE a.club_id=$1 ORDER BY a.rating DESC,a.id",[cl.id]);return {lineup:lineup??null,formations:FORMATIONS[sport],athletes}}))});
+// Read-only preview: the server validates a proposed XI and returns its real chemistry.
+router.post('/career/football/chemistry',async(req,res)=>{
+ const v=z.object({formation:z.string().max(20),players:z.array(z.object({athleteId:uuid,slot:z.number().int().min(0).max(10)}).strict()).max(11)}).strict().parse(req.body),slots=FORMATIONS.football[v.formation];
+ if(!slots||new Set(v.players.map(x=>x.slot)).size!==v.players.length||new Set(v.players.map(x=>x.athleteId)).size!==v.players.length||v.players.some(x=>x.slot>=slots.length))return fail('Geçersiz diziliş',400);
+ res.json(await tx(async c=>{const id=await company(c,res.locals.user.id),cl=await club(c,id,'football');
+ const {rows}=await c.query("SELECT a.id,a.position FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL AND ac.expires_at>clock_timestamp() WHERE a.club_id=$1 AND a.id=ANY($2::uuid[]) AND (a.injured_until IS NULL OR a.injured_until<=clock_timestamp()) AND a.suspension_matches=0",[cl.id,v.players.map(x=>x.athleteId)]);
+ if(rows.length!==v.players.length)return fail('Uygun olmayan sporcu',409);
+ const starters=slots.map((position,i)=>rows.find(a=>a.id===v.players.find(x=>x.slot===i)?.athleteId)??{id:null,position,unavailable:true});
+ return loadChemistry(c,cl.id,slots,starters);
+ }));
+});
 router.post('/career/:sport/lineup',async(req,res)=>{
  const sport=sportParam.parse(req.params.sport),v=z.object({formation:z.string().max(20),players:z.array(z.object({athleteId:uuid,slot:z.number().int().min(0).max(10),instruction:z.enum(['balanced','attack','defense','press','conserve'])}).strict()).max(11)}).strict().parse(req.body),slots=FORMATIONS[sport][v.formation];
  if(!slots||v.players.length!==slots.length||new Set(v.players.map(x=>x.athleteId)).size!==slots.length||new Set(v.players.map(x=>x.slot)).size!==slots.length||v.players.some(x=>x.slot>=slots.length))return fail('Geçersiz diziliş',400);
