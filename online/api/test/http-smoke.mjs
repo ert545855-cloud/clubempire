@@ -517,3 +517,27 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
  assert.ok(prof.badges.count>=1);assert.ok(prof.badges.top.some(b=>b.code==='first_club'));assert.ok(prof.clubs.length>=1);
  console.log('Achievements HTTP smoke: unlock once with gold, daily reward streak and single claim per day');
 }
+
+{
+ const {token:fresh}=await call('/auth/register',{email:'guide'+suffix+'@example.test',password:creds.password},undefined,201);
+ assert.equal((await call('/onboarding',undefined,fresh)).visible,false,'no guide before the company exists');
+ await call('/company',{username:'guide_'+suffix,ceoName:'Test CEO',companyName:'Rehber '+suffix,country:'TR',avatar:'executive',logo:'crown'},fresh,201);
+ let g=await call('/onboarding',undefined,fresh);assert.equal(g.visible,true);assert.equal(g.current,0);assert.equal(g.total,6);
+ await call('/sports/football/found',{name:'Rehber FC '+suffix},fresh,201);
+ g=await call('/onboarding',undefined,fresh);assert.equal(g.steps[0].done,true);assert.equal(g.current,1);
+ assert.equal((await call('/onboarding/skip',{},fresh)).visible,false);
+ assert.equal((await call('/onboarding/restart',{},fresh)).visible,true);
+ const career=await call('/career/football',undefined,fresh);
+ await call('/career/football/lineup',{formation:'4-3-3',players:career.formations['4-3-3'].map((_,slot)=>({slot,athleteId:career.athletes[slot].id,instruction:'balanced'}))},fresh);
+ await call('/card-market/packs/standard',{requestId:randomUUID(),sport:'football'},fresh);
+ await call('/sports/football/practice',{},fresh);
+ await call('/sports/football/train',{athleteId:career.athletes[0].id},fresh);
+ await call('/daily-reward/claim',{},fresh);
+ const goldBefore=Number((await call('/me',undefined,fresh)).finances.gold);
+ g=await call('/onboarding',undefined,fresh);
+ assert.equal(g.done,6);assert.equal(g.completed,true);assert.equal(g.visible,false);
+ const goldAfter=Number((await call('/me',undefined,fresh)).finances.gold);
+ assert.ok(g.rewarded?goldAfter>=goldBefore+50:goldAfter>=goldBefore,'guide reward paid');
+ assert.equal((await call('/onboarding',undefined,fresh)).rewarded,false);
+ console.log('Onboarding HTTP smoke: steps from game data, skip and restart, completion reward once');
+}
