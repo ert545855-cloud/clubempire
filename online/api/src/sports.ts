@@ -1,3 +1,4 @@
+import {footballSquads} from './match-squad.js';
 import {randomInt} from 'node:crypto';
 import {Router} from 'express';
 import {z} from 'zod';
@@ -127,7 +128,7 @@ router.post('/sports/:sport/practice',async(req,res)=>{
    const {rows:[opponent]}=await c.query("SELECT id,name,ai_strength,tactic FROM dynasty.clubs WHERE id=$1 AND sport=$2 AND ai_strength IS NOT NULL AND id<>$3",[v.opponentId,sport,cl.id]);if(!opponent)return bad('Uygun AI rakibi bulunamadı',404);
    const p=await roster(opponent.id);opponentName=opponent.name;opponentStrength=p.length?teamStrength(sport,p,await coach(opponent.id),opponent.tactic):opponent.ai_strength;opponentTactic=opponent.tactic;
   }
-  const result=simulateLeague(sport,strength,opponentStrength,cl.tactic,opponentTactic);
+  const result=simulateLeague(sport,strength,opponentStrength,cl.tactic,opponentTactic,await footballSquads(c,sport,cl.id,v.opponentId??null,cl.tactic,opponentTactic,strength,opponentStrength));
   const {rows:[match]}=await c.query('INSERT INTO dynasty.practice_matches(club_id,own_score,opponent_score,opponent_name,events) VALUES($1,$2,$3,$4,$5) RETURNING *',[cl.id,result.home,result.away,opponentName,JSON.stringify(result.events)]);
   await c.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+$2)),form=greatest(0,least(100,form+$3)) WHERE club_id=$1',[cl.id,result.home>result.away?3:result.home<result.away?-2:0,result.home>result.away?2:result.home<result.away?-1:0]);
   await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'match',$2,$3,$4) ON CONFLICT DO NOTHING",['practice:'+match.id,sport,cl.name+' '+result.home+' : '+result.away+' '+opponentName,'Dostluk karşılaşması tamamlandı. Lig puanını etkilemez.']);

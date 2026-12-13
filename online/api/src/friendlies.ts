@@ -1,3 +1,4 @@
+import {footballSquads} from './match-squad.js';
 import {Router} from 'express';
 import {z} from 'zod';
 import type pg from 'pg';
@@ -52,7 +53,7 @@ export async function processFriendlies(){
  if(m.status==='scheduled'){
   if(!await allowed(c,p)){await c.query("UPDATE dynasty.friendly_matches SET status='cancelled' WHERE id=$1",[m.id]);return}
   if((await c.query("SELECT 1 FROM dynasty.matches WHERE status='live' AND (home_id=ANY($1::uuid[]) OR away_id=ANY($1::uuid[])) UNION ALL SELECT 1 FROM dynasty.friendly_matches WHERE id<>$2 AND status='live' AND (home_id=ANY($1::uuid[]) OR away_id=ANY($1::uuid[])) LIMIT 1",[[m.home_id,m.away_id],m.id])).rowCount)return;
-  const h=await selectedStrength(c,m.home_id,p.sport,p.tactic),a=await selectedStrength(c,m.away_id,p.sport,p.away_tactic),result=simulateLeague(p.sport,h,a,p.tactic,p.away_tactic);
+  const h=await selectedStrength(c,m.home_id,p.sport,p.tactic),a=await selectedStrength(c,m.away_id,p.sport,p.away_tactic),result=simulateLeague(p.sport,h,a,p.tactic,p.away_tactic,await footballSquads(c,p.sport,m.home_id,m.away_id,p.tactic,p.away_tactic,h,a));
   await c.query("UPDATE dynasty.friendly_matches SET status='live',started_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);return;
  }
  await c.query("UPDATE dynasty.friendly_matches SET status='finished',finished_at=clock_timestamp() WHERE id=$1",[m.id]);

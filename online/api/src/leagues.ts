@@ -1,3 +1,4 @@
+import {footballSquads} from './match-squad.js';
 import {Router} from 'express';
 import {z} from 'zod';
 import {randomInt} from 'node:crypto';
@@ -63,7 +64,7 @@ export async function processMatches(){
  if(m.status==='scheduled'){
  if((await c.query("SELECT 1 FROM dynasty.matches WHERE status='live' AND (home_id=ANY($1::uuid[]) OR away_id=ANY($1::uuid[])) UNION ALL SELECT 1 FROM dynasty.friendly_matches WHERE status='live' AND (home_id=ANY($1::uuid[]) OR away_id=ANY($1::uuid[])) LIMIT 1",[[h.id,a.id]])).rowCount)return;
  const hs=await selectedStrength(c,h.id,h.sport,h.tactic),as=await selectedStrength(c,a.id,a.sport,a.tactic);
- const result=simulateLeague(h.sport,hs||h.ai_strength||0,as||a.ai_strength||0,h.tactic,a.tactic);
+ const result=simulateLeague(h.sport,hs||h.ai_strength||0,as||a.ai_strength||0,h.tactic,a.tactic,await footballSquads(c,h.sport,h.id,a.id,h.tactic,a.tactic,hs||h.ai_strength||0,as||a.ai_strength||0));
  await c.query("UPDATE dynasty.matches SET status='live',started_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);return;
  }
  const result={home:m.home_score as number,away:m.away_score as number,events:m.events};

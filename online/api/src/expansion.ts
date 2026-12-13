@@ -1,3 +1,4 @@
+import {footballSquads} from './match-squad.js';
 import {Router} from 'express';
 import {z} from 'zod';
 import {randomUUID} from 'node:crypto';
@@ -89,7 +90,7 @@ export async function processCups(){
  const {rows}=await pool.query("SELECT id,cup_id FROM dynasty.cup_games WHERE finished_at IS NULL AND scheduled_at<=now() ORDER BY scheduled_at LIMIT 10");
  for(const hint of rows)await tx(async c=>{await c.query('SELECT id FROM dynasty.cups WHERE id=$1 FOR UPDATE',[hint.cup_id]);const {rows:[g]}=await c.query('SELECT * FROM dynasty.cup_games WHERE id=$1 AND finished_at IS NULL FOR UPDATE',[hint.id]);if(!g)return;
  const {rows:clubs}=await c.query('SELECT * FROM dynasty.clubs WHERE id=ANY($1::uuid[])',[[g.home_id,g.away_id]]);const h=clubs.find(x=>x.id===g.home_id),a=clubs.find(x=>x.id===g.away_id);for(const id of [h.company_id,a.company_id].sort())await settle(c,id);
- const result=simulateLeague(h.sport,await selectedStrength(c,h.id,h.sport,h.tactic),await selectedStrength(c,a.id,a.sport,a.tactic),h.tactic,a.tactic);
+ const hStrength=await selectedStrength(c,h.id,h.sport,h.tactic),aStrength=await selectedStrength(c,a.id,a.sport,a.tactic);const result=simulateLeague(h.sport,hStrength,aStrength,h.tactic,a.tactic,await footballSquads(c,h.sport,h.id,a.id,h.tactic,a.tactic,hStrength,aStrength));
  const winner=result.home===result.away?(await selectedStrength(c,h.id,h.sport,h.tactic)>=await selectedStrength(c,a.id,a.sport,a.tactic)?h:a):result.home>result.away?h:a;
  await c.query('UPDATE dynasty.cup_games SET winner_id=$2,home_score=$3,away_score=$4,events=$5,finished_at=now() WHERE id=$1',[g.id,winner.id,result.home,result.away,JSON.stringify(result.events)]);
  await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'cup',$2,$3,$4) ON CONFLICT DO NOTHING",['cup:'+g.id,h.sport,h.name+' '+result.home+' : '+result.away+' '+a.name,'Kupa sonucu · Kazanan '+winner.name]);

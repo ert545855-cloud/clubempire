@@ -1,4 +1,4 @@
-import {simulateFootball,type FootballEvent} from './football-physics.ts';
+import {simulateFootball,type FootballEvent,type MatchSquad} from './football-physics.ts';
 import {randomInt} from 'node:crypto';
 import {RULES,type Sport} from './game-rules.ts';
 type Athlete={rating:number;form:number;morale:number;condition:number;attributes:Record<string,number>;position:string};
@@ -15,7 +15,7 @@ export function teamStrength(sport:Sport,players:Athlete[],coach:number,tactic:s
  }
  return clamp(sum/RULES[sport].positions.length+coach/18+(tactic==='balanced'?1:0),0,100);
 }
-export function simulateLeague(sport:Sport,home:number,away:number,ht:string,at:string){
+export function simulateLeague(sport:Sport,home:number,away:number,ht:string,at:string,squads?:[MatchSquad,MatchSquad]){
  const events:Event[]=[];let h=0,a=0;
  const add=(phase:string,text:string)=>events.push({phase,home:h,away:a,text});
  const attack=(t:string)=>t==='attack'?.08:t==='defense'?-.05:0;
@@ -23,7 +23,7 @@ export function simulateLeague(sport:Sport,home:number,away:number,ht:string,at:
  const edge=(home-away+2)/120;
  const homeChance=clamp(.5+edge+attack(ht)-def(at),.1,.9),awayChance=clamp(.5-edge+attack(at)-def(ht),.1,.9);
  if(sport==='football'){
- const f=simulateFootball(home,away,ht,at,randomInt(0x7fffffff));h=f.home;a=f.away;events.push(...f.events);
+ const f=simulateFootball(home,away,ht,at,randomInt(0x7fffffff),squads);h=f.home;a=f.away;events.push(...f.events);
  }else if(sport==='basketball'){
   for(let q=1;q<=4;q++){const bh=h,ba=a;
    for(let i=0;i<24;i++){if(roll(homeChance))h+=roll(.35)?3:2;if(roll(awayChance))a+=roll(.35)?3:2}
