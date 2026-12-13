@@ -1,7 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {View,Text,TextInput,Pressable,ScrollView,StyleSheet,useWindowDimensions,Alert} from 'react-native';
+import {BUBBLES,TITLE_TIER,frameStyle,nameColor,type Loadout} from './cosmetics';
 
-export type ChatMessage={id:string;body:string;own:boolean;created_at:string;username?:string;company_name?:string;level?:number;author_id?:string};
+export type ChatMessage={id:string;body:string;own:boolean;created_at:string;username?:string;company_name?:string;level?:number;author_id?:string;cosmetics?:Loadout|null};
 const GROUP_MS=5*60000;
 const dayKey=(d:Date)=>d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
 /** "Bugün", "Dün" or a date, for the separators between days. */
@@ -41,10 +42,10 @@ export function ChatTimeline({messages,onProfile,onReport,onDelete,onOlder,hasOl
    {layout(messages).map(({m,day,first,last})=><View key={m.id}>
     {day&&<View style={c.day}><View style={c.rule}/><Text style={c.dayText}>{dayLabel(m.created_at)}</Text><View style={c.rule}/></View>}
     <View style={[c.line,m.own&&{justifyContent:'flex-end'},{marginTop:first?8:2}]}>
-     {!m.own&&(last?<Pressable accessibilityRole="button" accessibilityLabel={(m.username??'Kullanıcı')+' profilini aç'} onPress={()=>onProfile?.(m)} style={[c.avatar,{backgroundColor:`hsl(${hue(m.username??m.company_name??'k')},38%,30%)`}]}><Text style={c.avatarText}>{initials(m)}</Text></Pressable>:<View style={{width:34}}/>)}
-     <Pressable onLongPress={()=>menu(m)} delayLongPress={350} style={[c.bubble,m.own&&c.own,!m.own&&!last&&{borderBottomLeftRadius:14},m.own&&!last&&{borderBottomRightRadius:14}]}>
-      {!m.own&&first&&<Pressable onPress={()=>onProfile?.(m)} style={c.nameRow}><Text style={c.name} numberOfLines={1}>{m.username?'@'+m.username:'Kullanıcı'}</Text>{!!m.company_name&&<Text style={c.company} numberOfLines={1}>{m.company_name}{m.level?' · LVL '+m.level:''}</Text>}</Pressable>}
-      <Text selectable style={c.body}>{m.body}</Text>
+     {!m.own&&(last?<Pressable accessibilityRole="button" accessibilityLabel={(m.username??'Kullanıcı')+' profilini aç'} onPress={()=>onProfile?.(m)} style={[c.avatar,{backgroundColor:`hsl(${hue(m.username??m.company_name??'k')},38%,30%)`},frameStyle(m.cosmetics?.frame)]}><Text style={c.avatarText}>{initials(m)}</Text></Pressable>:<View style={{width:34}}/>)}
+     <Pressable onLongPress={()=>menu(m)} delayLongPress={350} style={[c.bubble,m.own&&c.own,m.cosmetics?.bubble&&BUBBLES[m.cosmetics.bubble]?{backgroundColor:BUBBLES[m.cosmetics.bubble].bg}:null,!m.own&&!last&&{borderBottomLeftRadius:14},m.own&&!last&&{borderBottomRightRadius:14}]}>
+      {!m.own&&first&&<Pressable onPress={()=>onProfile?.(m)} style={c.nameRow}><Text style={[c.name,{color:nameColor(m.cosmetics?.name_color)}]} numberOfLines={1}>{m.username?'@'+m.username:'Kullanıcı'}</Text>{!!m.cosmetics?.title_label&&<Text style={[c.title,{color:TITLE_TIER[m.cosmetics.title_tier??'bronze'],borderColor:TITLE_TIER[m.cosmetics.title_tier??'bronze']}]} numberOfLines={1}>{m.cosmetics.title_label}</Text>}{!!m.company_name&&<Text style={c.company} numberOfLines={1}>{m.company_name}{m.level?' · LVL '+m.level:''}</Text>}</Pressable>}
+      <Text selectable style={[c.body,m.cosmetics?.bubble&&BUBBLES[m.cosmetics.bubble]?{color:BUBBLES[m.cosmetics.bubble].text}:null]}>{m.body}</Text>
       <View style={c.footer}><Text style={c.meta}>{new Date(m.created_at).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})}</Text>
        {(m.own?onDelete:onReport)&&<Pressable accessibilityRole="button" accessibilityLabel={m.own?'Mesajı sil':'Mesaj seçenekleri'} hitSlop={12} onPress={()=>menu(m)}><Text style={c.more}>⋯</Text></Pressable>}</View>
      </Pressable>
@@ -76,6 +77,7 @@ const c=StyleSheet.create({
  nameRow:{flexDirection:'row',alignItems:'baseline',gap:6,flexWrap:'wrap'},
  name:{color:'#efd396',fontWeight:'800',fontSize:12},
  company:{color:'#9fb2c7',fontSize:10,flexShrink:1},
+ title:{fontSize:9,fontWeight:'900',borderWidth:1,borderRadius:8,paddingHorizontal:5,paddingVertical:1,overflow:'hidden'},
  body:{color:'#f4f7fb',fontSize:15,lineHeight:21},
  meta:{color:'#a9bacd',fontSize:10},
  more:{color:'#c7d3e0',fontSize:14,fontWeight:'900',lineHeight:14},
