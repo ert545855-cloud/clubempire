@@ -9,7 +9,7 @@ import type pg from 'npm:pg@8.16.3';
 import {pool,tx} from './db.ts';
 import {settle} from './economy.ts';
 import {teamStrength,simulateLeague} from './competition-rules.ts';
-import {SPORTS,RULES,STAFF,FACILITIES,createAthlete,fictionalName,upgradeCost,trainingGain,transferFee,priceBounds,type Sport} from './game-rules.ts';
+import {SPORTS,RULES,STAFF,FACILITIES,createAthlete,fictionalName,uniqueName,upgradeCost,trainingGain,transferFee,priceBounds,type Sport} from './game-rules.ts';
 export class GameError extends Error{constructor(public status:number,message:string){super(message)}}
 const bad=(msg:string,status=409):never=>{throw new GameError(status,msg)};
 const sportParam=z.enum(SPORTS);
@@ -76,7 +76,7 @@ router.post('/sports/:sport/found',async(req,res)=>{
   await c.query('INSERT INTO dynasty.company_branches(company_id,sport) VALUES($1,$2)',[id,sport]);
   const {rows:[cl]}=await c.query('INSERT INTO dynasty.clubs(company_id,sport,name) VALUES($1,$2,$3) RETURNING id',[id,sport,v.name]);
   await cashMove(c,id,'club_foundation',-RULES[sport].cost,'found:'+cl.id);
-  for(const pos of RULES[sport].positions){const a=createAthlete(sport,pos);const {rows:[p]}=await c.query('INSERT INTO dynasty.athletes(club_id,name,age,position,rating,potential,attributes,value) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[cl.id,a.name,a.age,a.position,a.rating,a.potential,JSON.stringify(a.attributes),a.value.toString()]);await c.query('INSERT INTO dynasty.athlete_contracts(athlete_id,club_id,wage_per_min) VALUES($1,$2,$3)',[p.id,cl.id,a.wage.toString()])}
+  const names=new Set<string>();for(const pos of RULES[sport].positions){const a=createAthlete(sport,pos);a.name=uniqueName(names);const {rows:[p]}=await c.query('INSERT INTO dynasty.athletes(club_id,name,age,position,rating,potential,attributes,value) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[cl.id,a.name,a.age,a.position,a.rating,a.potential,JSON.stringify(a.attributes),a.value.toString()]);await c.query('INSERT INTO dynasty.athlete_contracts(athlete_id,club_id,wage_per_min) VALUES($1,$2,$3)',[p.id,cl.id,a.wage.toString()])}
   for(const kind of FACILITIES)await c.query('INSERT INTO dynasty.company_facilities(club_id,kind) VALUES($1,$2)',[cl.id,kind]);
   await rates(c,id);await c.query('UPDATE dynasty.companies SET reputation=reputation+10,fans=fans+100 WHERE id=$1',[id]);return cl;
  });res.status(201).json(result);

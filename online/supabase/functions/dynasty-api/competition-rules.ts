@@ -2,6 +2,7 @@ import {simulateContinuousFootball} from './continuous-football.ts';
 import {simulateFootball,type FootballEvent,type MatchSquad} from './football-physics.ts';
 import {randomInt} from 'node:crypto';
 import {RULES,type Sport} from './game-rules.ts';
+import {positionFit,slotRating} from './lineup-fit.ts';
 type Athlete={rating:number;form:number;morale:number;condition:number;attributes:Record<string,number>;position:string};
 type Event=FootballEvent;
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v));
@@ -9,7 +10,7 @@ const roll=(p:number)=>randomInt(10000)<clamp(p,0,1)*10000;
 export function teamStrength(sport:Sport,players:Athlete[],coach:number,tactic:string){
  const available=[...players].sort((a,b)=>b.rating-a.rating);
  let sum=0;for(const slot of RULES[sport].positions){
- let i=available.findIndex(a=>a.position===slot),fit=1;if(i<0){i=0;fit=.8}
+ let i=available.findIndex(a=>a.position===slot),fit=1;if(i<0){if(sport==='football'){i=available.reduce((b,a,j)=>b<0||slotRating(a,slot)>slotRating(available[b],slot)?j:b,-1);fit=i<0?1:positionFit(available[i].position,slot)}else{i=0;fit=.8}}
  const a=available.splice(i,1)[0];if(!a)continue;
  const stats=Object.values(a.attributes);const avg=stats.reduce((s,v)=>s+v,0)/Math.max(1,stats.length);
  sum+=(.55*a.rating+.18*avg+.09*a.form+.08*a.morale+.10*a.condition)*fit;

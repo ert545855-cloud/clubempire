@@ -2,10 +2,10 @@ import type pg from 'npm:pg@8.16.3';
 import {pool,tx} from './db.ts';
 import {settle} from './economy.ts';
 import {cashMove,rates,completeUpgrades} from './sports.ts';
-import {createAthlete,FACILITIES,RULES,upgradeCost,trainingGain} from './game-rules.ts';
+import {createAthlete,clubUniqueName,FACILITIES,RULES,upgradeCost,trainingGain} from './game-rules.ts';
 type Bot={id:string;company_id:string;name:string;ai_strength:number;tactic:string};
 async function recruit(c:pg.PoolClient,cl:Bot,pos:string,initial=false){
- const a=createAthlete('football',pos);const rating=initial?Math.max(40,Math.min(75,cl.ai_strength+(a.rating-55))):a.rating,potential=Math.max(rating,Math.min(95,rating+18)),value=BigInt(rating)*100000n,wage=Math.ceil(rating/5)*5;
+ const a=createAthlete('football',pos);a.name=await clubUniqueName(c,cl.id);const rating=initial?Math.max(40,Math.min(75,cl.ai_strength+(a.rating-55))):a.rating,potential=Math.max(rating,Math.min(95,rating+18)),value=BigInt(rating)*100000n,wage=Math.ceil(rating/5)*5;
  const {rows:[p]}=await c.query('INSERT INTO dynasty.athletes(club_id,name,age,position,rating,potential,attributes,value) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[cl.id,a.name,a.age,pos,rating,potential,JSON.stringify(a.attributes),value.toString()]);
  await c.query('INSERT INTO dynasty.athlete_contracts(athlete_id,club_id,wage_per_min) VALUES($1,$2,$3)',[p.id,cl.id,wage]);
  if(!initial){await cashMove(c,cl.company_id,'ai_academy_signing',-100000n,'ai-recruit:'+p.id);await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'transfer','football',$2,$3) ON CONFLICT DO NOTHING",['ai-academy:'+p.id,a.name+' A takıma yükseldi',cl.name+' · Akademiden yeni sözleşme'])}

@@ -6,7 +6,7 @@ import type pg from 'npm:pg@8.16.3';
 import {pool,tx} from './db.ts';
 import {settle} from './economy.ts';
 import {GameError,company,club,cashMove,rates,completeUpgrades,ownedAthlete,athleteNotListed} from './sports.ts';
-import {SPORTS,RULES,createAthlete,type Sport} from './game-rules.ts';
+import {SPORTS,RULES,createAthlete,clubUniqueName,type Sport} from './game-rules.ts';
 import {holdingLevel} from './competition-rules.ts';
 const router=Router();
 const sportParam=z.enum(SPORTS), uuid=z.string().uuid(), empty=z.object({}).strict();
@@ -53,7 +53,7 @@ router.post('/management/:sport/scout',async(req,res)=>{
  const {rows:[staff]}=await c.query("SELECT skill FROM dynasty.employees WHERE club_id=$1 AND role='scout'",[cl.id]);if(!staff)return fail('Önce scout işe al');
  const {rows:[academy]}=await c.query("SELECT level FROM dynasty.company_facilities WHERE club_id=$1 AND kind='academy'",[cl.id]);
  const pos=v.position||RULES[sport].positions[randomInt(RULES[sport].positions.length)];
- const a=createAthlete(sport,pos);const rating=Math.min(75,a.rating+Math.floor(staff.skill/20));const potential=Math.max(rating,Math.min(98,a.potential+academy.level+route.bonus));
+ const a=createAthlete(sport,pos);a.name=await clubUniqueName(c,cl.id);const rating=Math.min(75,a.rating+Math.floor(staff.skill/20));const potential=Math.max(rating,Math.min(98,a.potential+academy.level+route.bonus));
  const candidate={...a,region:route.name,target:v.position??'Tümü',age:randomInt(16,20),rating,potential,value:(BigInt(rating)*100000n).toString(),wage:(BigInt(Math.ceil(rating/5))*5n).toString()};
  const {rows:[q]}=await c.query("INSERT INTO dynasty.scout_assignments(club_id,candidate,cost,completes_at) VALUES($1,$2,$3,clock_timestamp()+$4::int*interval '1 hour') RETURNING id,completes_at",[cl.id,JSON.stringify(candidate),route.cost,route.hours]);
  await cashMove(c,id,'scouting',-BigInt(route.cost),'scout:'+q.id);return q;

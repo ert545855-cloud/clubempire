@@ -9,9 +9,14 @@ export const RULES={
 } as const;
 export const STAFF={coach:{cost:2000000n,wage:60n},scout:{cost:1200000n,wage:35n},doctor:{cost:1500000n,wage:45n},analyst:{cost:1000000n,wage:30n}} as const;
 export const FACILITIES=['arena','training','medical','academy','residence'] as const;
-const FIRST=['Arven','Talin','Miran','Lior','Kaven','Neris','Daren','Evin','Soren','Rivan','Leyan','Varen','Ilan','Toren','Marek','Arel'];
-const LAST=['Veloran','Noveris','Kardell','Avenor','Darmel','Rovenn','Selvar','Torvane','Miralen','Vardis','Eldran','Kestrel'];
+const FIRST=['Arven','Talin','Miran','Lior','Kaven','Neris','Daren','Evin','Soren','Rivan','Leyan','Varen','Ilan','Toren','Marek','Arel','Corin','Davor','Emir','Faren','Galen','Halvar','Iven','Joren','Kasim','Lucan','Matteo','Nolan','Orin','Pavel','Quill','Rafe','Sander','Tarek','Ulric','Vito','Wren','Yaren','Zeno','Alper','Bora','Cenk','Deniz','Efe','Kerem','Onur','Selim','Tuna'];
+const LAST=['Veloran','Noveris','Kardell','Avenor','Darmel','Rovenn','Selvar','Torvane','Miralen','Vardis','Eldran','Kestrel','Ashgrove','Brannoc','Calderon','Dunmere','Estrava','Falkner','Grisol','Halden','Iskander','Jarvell','Korvan','Lindqvist','Morrow','Navarre','Orlov','Pellan','Quarry','Ravelli','Stroud','Tamsin','Ustren','Valdane','Wexley','Yarrow','Zoltan','Akdora','Balkar','Cevher','Durmaz','Erkoç','Gürel','Kılavuz','Ormancı','Sarıtaş','Tekin','Yamaçlı'];
 export function fictionalName(){return FIRST[randomInt(FIRST.length)]+' '+LAST[randomInt(LAST.length)]}
+/** A fictional name that is not already used in the given set (two players with the same name in one squad are confusing). */
+export function uniqueName(taken:Set<string>){for(let i=0;i<60;i++){const n=fictionalName();if(!taken.has(n)){taken.add(n);return n}}let n=fictionalName(),k=2;while(taken.has(n+' '+k))k++;taken.add(n+' '+k);return n+' '+k}
+type Q={query:(sql:string,values?:unknown[])=>Promise<{rows:{name:string}[]}>};
+/** Unique name within a club's current squad. */
+export async function clubUniqueName(c:Q,clubId:string){const {rows}=await c.query('SELECT name FROM dynasty.athletes WHERE club_id=$1',[clubId]);return uniqueName(new Set(rows.map(r=>r.name)))}
 export function createAthlete(sport:Sport,position:string){
  const rating=randomInt(45,66),potential=Math.min(95,rating+randomInt(8,26));
  return {name:fictionalName(),age:randomInt(18,28),position,rating,potential,
