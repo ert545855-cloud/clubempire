@@ -312,6 +312,40 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
  assert.ok((await call('/governance/leagues/'+season.id+'/5',undefined,chairToken)).inspections.some(i=>i.note===inspect.note));
  }finally{await db.end()}
 }
+await call('/operations/staff/'+govBuyer+'/offer',{days:7,dailySalary:'10000',targetWins:2,bonus:'50000'},managerToken,403);
+const staffOffer=await call('/operations/staff/'+govBuyer+'/offer',{days:7,dailySalary:'10000',targetWins:2,bonus:'50000'},buyer);
+await call('/operations/staff/contracts/'+staffOffer.id+'/respond',{accept:true},chairToken,404);
+await call('/operations/staff/contracts/'+staffOffer.id+'/respond',{accept:true},managerToken);
+await call('/operations/staff/contracts/'+staffOffer.id+'/respond',{accept:true},managerToken,409);
+assert.equal((await call('/operations/staff',undefined,managerToken)).contracts.find(x=>x.id===staffOffer.id).status,'active');
+assert.equal((await call('/me',undefined,buyer)).ledger.filter(l=>l.kind==='staff_escrow').length,1);
+await call('/operations/admin/overview',undefined,managerToken,403);
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});try{
+ await db.query("UPDATE dynasty.staff_contracts SET starts_at=now()-interval '2 days 1 hour',ends_at=now()+interval '4 days 23 hours' WHERE id=$1",[staffOffer.id]);
+ const {rows:[season]}=await db.query("SELECT id FROM dynasty.seasons WHERE sport='football' AND starts_at<=now() AND ends_at>now() ORDER BY starts_at DESC LIMIT 1");
+ const {rows:[admin]}=await db.query("SELECT user_id FROM dynasty.user_profiles WHERE username=$1",['test_'+id]);assert.ok(admin);
+ await db.query('INSERT INTO dynasty.ops_admins(user_id) VALUES($1)',[admin.user_id]);
+ assert.equal((await call('/operations/admin/access',undefined,second.token)).allowed,true);
+ const panel=await call('/operations/admin/overview',undefined,second.token);assert.ok(panel.stats.users>=4);
+ const gd=await call('/governance/leagues/'+season.id+'/5',undefined,chairToken);
+ const inspection=gd.inspections.find(x=>x.note==='Test inspection warning');assert.ok(inspection);
+ await call('/operations/sanctions/propose',{inspectionId:inspection.id,points:2,fine:'10000',reason:'Confirmed rule violation'},buyer,403);
+ const sanction=await call('/operations/sanctions/propose',{inspectionId:inspection.id,points:2,fine:'10000',reason:'Confirmed rule violation'},chairToken);
+ await call('/operations/admin/sanctions/'+sanction.id,{approve:true,reason:'Independent review'},chairToken,403);
+ const beforePoints=(await call('/leagues/football',undefined,buyer)).standings.find(x=>x.id===govBuyer).points;
+ await call('/operations/admin/sanctions/'+sanction.id,{approve:true,reason:'Independent review'},second.token);
+ await call('/operations/admin/sanctions/'+sanction.id,{approve:true,reason:'Independent review'},second.token,409);
+ assert.equal((await call('/leagues/football',undefined,buyer)).standings.find(x=>x.id===govBuyer).points,beforePoints-2);
+ assert.equal((await call('/me',undefined,buyer)).ledger.filter(l=>l.kind==='league_fine').length,1);
+ }finally{await db.end()}
+}
+await call('/operations/staff/contracts/'+staffOffer.id+'/end',{},buyer);
+const wallet=await call('/operations/staff',undefined,managerToken);
+assert.equal(wallet.contracts.find(x=>x.id===staffOffer.id).status,'cancelled');
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){assert.equal(wallet.balance,'20000');assert.equal(wallet.contracts.find(x=>x.id===staffOffer.id).refunded,'100000')}
+await call('/operations/staff/contracts/'+staffOffer.id+'/end',{},buyer,409);
+console.log('Operations HTTP smoke: salary escrow, worker wallet, contract end and refund, admin permissions, fine and standings deduction');
 await call(govBranch+'/remove',{},buyer);
 await call(govBranch+'/tactic',{tactic:'attack'},managerToken,403);
 assert.equal((await call('/governance',undefined,managerToken)).jobs.length,0);
