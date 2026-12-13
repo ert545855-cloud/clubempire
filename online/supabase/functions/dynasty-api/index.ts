@@ -31,6 +31,7 @@ import voiceRouter,{reconcileVoice,voiceConfigured} from './voice.ts';
 import completionRouter,{releaseExpiredContracts} from './completion.ts';
 import {recoverCondition,topUpSquads} from './squad-depth.ts';
 import liveMatchRouter from './live-match.ts';
+import transferTalksRouter,{aiTransferBids,expireTalks} from './transfer-talks.ts';
 if(!Deno.env.get('SUPABASE_DB_URL'))throw new Error('Database unavailable');
 const app=express();
 app.set('trust proxy',1);
@@ -43,7 +44,7 @@ async function worker(){
  const queues=[processFriendlies,processMatches,processCups];
  const first=Math.floor(Date.now()/60000)%queues.length;
  for(let i=0;i<queues.length;i++)await queues[(first+i)%queues.length](budget);
- await processStaffContracts();await processTimedTraining();await recoverCondition();await topUpSquads(5);await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_completed_at=now() WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at]);return true}
+ await processStaffContracts();await processTimedTraining();await recoverCondition();await topUpSquads(5);await expireTalks();await aiTransferBids(3);await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_completed_at=now() WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at]);return true}
  catch(e){await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_error=$2 WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at,e instanceof Error?e.name:'unknown']);throw e}
 }
 app.disable('x-powered-by');
@@ -117,7 +118,7 @@ app.get('/api/v1/world',async(_req,res)=>{
  const {rows}=await pool.query("SELECT c.id,c.name,c.logo,c.level,p.country,p.username,dynasty.projected_cash(f,now())::text AS net_cash FROM dynasty.companies c JOIN dynasty.user_profiles p ON p.user_id=c.owner_id JOIN dynasty.company_finances f ON f.company_id=c.id JOIN dynasty.users u ON u.id=c.owner_id WHERE NOT u.suspended ORDER BY dynasty.projected_cash(f,now()) DESC,c.id LIMIT 100");
  res.json({companies:rows});
 });
-app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,liveMatchRouter);
+app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,liveMatchRouter,transferTalksRouter);
 app.use((_req,res)=>res.status(404).json({error:'Özellik bulunamadı'}));
 app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
  if(err instanceof GameError){res.status(err.status).json({error:err.message});return}
