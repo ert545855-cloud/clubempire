@@ -1,3 +1,4 @@
+import {schedule,profile,recordPayment,due,timeline,dailyReturn} from './treasury.ts';
 import {Router} from 'npm:express@5.1.0';
 import {z} from 'npm:zod@4.1.12';
 import type pg from 'npm:pg@8.16.3';
@@ -11,11 +12,77 @@ const DAY=86400000;
 export function stockPrice(symbol:string,day:number){const i=symbols.indexOf(symbol as typeof symbols[number]);if(i<0)throw Error('unknown stock');const base=[12500,9500,17500,11000][i];const change=Math.round(Math.sin(day*.21+i*2)*1300+Math.cos(day*.071+i)*700);return base+change}
 async function clock(c:pg.PoolClient){return (await c.query('SELECT clock_timestamp() AS now')).rows[0].now as Date}
 async function bankOp(c:pg.PoolClient,id:string,key:string,kind:string,fn:()=>Promise<object>){const {rows:[old]}=await c.query('SELECT kind,result FROM dynasty.bank_operations WHERE company_id=$1 AND request_id=$2',[id,key]);if(old){if(old.kind!==kind)fail('İşlem anahtarı kullanıldı');return old.result}const result=await fn();await c.query('INSERT INTO dynasty.bank_operations(company_id,request_id,kind,result) VALUES($1,$2,$3,$4)',[id,key,kind,JSON.stringify(result)]);return result}
-router.get('/bank',async(_q,res)=>res.json(await tx(async c=>{const id=await company(c,res.locals.user.id),f=await settle(c,id);const {rows:loans}=await c.query('SELECT * FROM dynasty.bank_loans WHERE company_id=$1 ORDER BY created_at DESC LIMIT 20',[id]);return {cash:f.cash,debt:f.debt,loans,maxPrincipal:'25000000',interestPercent:5,termDays:30}})));
-router.post('/bank/borrow',async(req,res)=>{const v=z.object({requestId:uid,amount}).strict().parse(req.body);res.json(await tx(async c=>{const id=await company(c,res.locals.user.id),f=await settle(c,id);return bankOp(c,id,v.requestId,'borrow',async()=>{const p=BigInt(v.amount);if(p<1000000n||p>25000000n)fail('Kredi 10.000–250.000 oyun ₺ arasında olmalı');if(BigInt(f.debt)>0n||(await c.query('SELECT 1 FROM dynasty.bank_loans WHERE company_id=$1 AND paid_at IS NULL',[id])).rowCount)fail('Önce mevcut borcu kapat');const interest=p*5n/100n,total=p+interest;const {rows:[l]}=await c.query("INSERT INTO dynasty.bank_loans(company_id,principal,remaining,interest,due_at) VALUES($1,$2,$3,$4,clock_timestamp()+interval '30 days') RETURNING id",[id,p.toString(),total.toString(),interest.toString()]);await cashMove(c,id,'bank_credit',p,'bank-credit:'+l.id);await c.query('UPDATE dynasty.company_finances SET debt=debt+$2 WHERE company_id=$1',[id,total.toString()]);return {id:l.id,remaining:total.toString()}})}))});
-router.post('/bank/repay',async(req,res)=>{const v=z.object({requestId:uid,amount}).strict().parse(req.body);res.json(await tx(async c=>{const id=await company(c,res.locals.user.id);await settle(c,id);return bankOp(c,id,v.requestId,'repay',async()=>{const {rows:[l]}=await c.query('SELECT * FROM dynasty.bank_loans WHERE company_id=$1 AND paid_at IS NULL FOR UPDATE',[id]);if(!l)fail('Aktif kredi yok',404);const n=BigInt(v.amount),left=BigInt(l.remaining);if(n>left)fail('Tutar borcu aşıyor');await cashMove(c,id,'bank_repayment',-n,'bank-repay:'+v.requestId);await c.query('UPDATE dynasty.bank_loans SET remaining=remaining-$2,paid_at=CASE WHEN remaining=$2 THEN clock_timestamp() ELSE NULL END WHERE id=$1',[l.id,n.toString()]);await c.query('UPDATE dynasty.company_finances SET debt=debt-$2 WHERE company_id=$1',[id,n.toString()]);return {remaining:(left-n).toString()}})}))});
-export async function collectBankLoans(){const {rows}=await pool.query('SELECT company_id FROM dynasty.bank_loans WHERE paid_at IS NULL AND due_at<=clock_timestamp() LIMIT 30');for(const row of rows)await tx(async c=>{const f=await settle(c,row.company_id);const {rows:[l]}=await c.query('SELECT * FROM dynasty.bank_loans WHERE company_id=$1 AND paid_at IS NULL AND due_at<=clock_timestamp() FOR UPDATE',[row.company_id]);if(!l)return;const cash=BigInt(f.cash),remain=BigInt(l.remaining);if(cash<=0n)return;const n=cash<remain?cash:remain;await cashMove(c,row.company_id,'bank_auto_collection',-n,'bank-auto:'+l.id+':'+l.remaining);await c.query('UPDATE dynasty.bank_loans SET remaining=remaining-$2,paid_at=CASE WHEN remaining=$2 THEN clock_timestamp() ELSE NULL END WHERE id=$1',[l.id,n.toString()]);await c.query('UPDATE dynasty.company_finances SET debt=debt-$2 WHERE company_id=$1',[row.company_id,n.toString()])})}
-router.get('/exchange',async(_q,res)=>res.json(await tx(async c=>{const id=await company(c,res.locals.user.id),f=await settle(c,id),day=Math.floor((await clock(c)).getTime()/DAY);const {rows:positions}=await c.query('SELECT symbol,shares FROM dynasty.stock_positions WHERE company_id=$1',[id]);const {rows:trades}=await c.query('SELECT * FROM dynasty.stock_trades WHERE company_id=$1 ORDER BY created_at DESC LIMIT 30',[id]);return {cash:f.cash,quotes:symbols.map(symbol=>({symbol,price:stockPrice(symbol,day),shares:positions.find(p=>p.symbol===symbol)?.shares??0,history:Array.from({length:14},(_,i)=>stockPrice(symbol,day-13+i))})),trades,feePercent:1}})));
+router.get('/bank',async(_q,res)=>res.json(await tx(async c=>{
+ const id=await company(c,res.locals.user.id),f=await settle(c,id);
+ const {rows}=await c.query('SELECT * FROM dynasty.bank_loans WHERE company_id=$1 ORDER BY (paid_at IS NULL) DESC,created_at DESC LIMIT 20',[id]);
+ return {cash:f.cash,debt:f.debt,loans:rows.map(l=>({...l,schedule:schedule(l)})),
+  ...await profile(c,id),interestPercent:5,termDays:30,flow:await timeline(c,id),
+  dailyNet:String((BigInt(f.income_per_min)-BigInt(f.expense_per_min))*1440n)};
+})));
+router.post('/bank/borrow',async(req,res)=>{
+ const v=z.object({requestId:uid,amount,installments:z.union([z.literal(1),z.literal(3)]).default(1)}).strict().parse(req.body);
+ res.json(await tx(async c=>{
+  const id=await company(c,res.locals.user.id),f=await settle(c,id);
+  return bankOp(c,id,v.requestId,'borrow',async()=>{
+   const p=BigInt(v.amount),credit=await profile(c,id);
+   if(p<1000000n||p>BigInt(credit.maxPrincipal))fail('En az 10.000 ₺ ve kredi limitin içinde bir tutar seç');
+   if(BigInt(f.debt)>0n||(await c.query('SELECT 1 FROM dynasty.bank_loans WHERE company_id=$1 AND paid_at IS NULL',[id])).rowCount)fail('Önce mevcut borcu kapat');
+   const interest=p*(v.installments===3?6n:5n)/100n,total=p+interest;
+   const {rows:[l]}=await c.query(`INSERT INTO dynasty.bank_loans(company_id,principal,remaining,interest,due_at,installments,next_collection)
+    VALUES($1,$2,$3,$4,now()+interval '720 hours',$5,now()+CASE WHEN $5::smallint=3 THEN interval '240 hours' ELSE interval '720 hours' END) RETURNING id`,
+    [id,String(p),String(total),String(interest),v.installments]);
+   await cashMove(c,id,'bank_credit',p,'bank-credit:'+l.id);
+   await c.query('UPDATE dynasty.company_finances SET debt=debt+$2 WHERE company_id=$1',[id,String(total)]);
+   return {id:l.id,remaining:String(total)};
+  });
+ }));
+});
+router.post('/bank/repay',async(req,res)=>{
+ const v=z.object({requestId:uid,amount}).strict().parse(req.body);
+ res.json(await tx(async c=>{
+  const id=await company(c,res.locals.user.id);await settle(c,id);
+  return bankOp(c,id,v.requestId,'repay',async()=>{
+   const {rows:[l]}=await c.query('SELECT * FROM dynasty.bank_loans WHERE company_id=$1 AND paid_at IS NULL FOR UPDATE',[id]);
+   if(!l)fail('Aktif kredi yok',404);
+   const n=BigInt(v.amount);
+   if(n>BigInt(l.remaining))fail('Tutar borcu aşıyor');
+   await cashMove(c,id,'bank_repayment',-n,'bank-repay:'+v.requestId);
+   return recordPayment(c,l,n,await clock(c));
+  });
+ }));
+});
+export async function collectBankLoans(){
+ const {rows}=await pool.query(`SELECT l.company_id FROM dynasty.bank_loans l
+ JOIN dynasty.company_finances f ON f.company_id=l.company_id
+ WHERE l.paid_at IS NULL AND l.next_collection<=clock_timestamp()
+ ORDER BY (f.cash>0) DESC,l.next_collection LIMIT 30`);
+ for(const row of rows)await tx(async c=>{
+  const f=await settle(c,row.company_id);
+  const {rows:[l]}=await c.query('SELECT * FROM dynasty.bank_loans WHERE company_id=$1 AND paid_at IS NULL AND next_collection<=clock_timestamp() FOR UPDATE',[row.company_id]);
+  if(!l)return;
+  const now=await clock(c),cash=BigInt(f.cash),required=due(l,now);
+  if(cash<=0n){
+   await c.query("UPDATE dynasty.bank_loans SET next_collection=clock_timestamp()+interval '15 minutes' WHERE id=$1",[l.id]);
+   return;
+  }
+  const n=cash<required?cash:required;
+  if(n<=0n)return;
+  await cashMove(c,row.company_id,'bank_auto_collection',-n,'bank-auto:'+l.id+':'+l.remaining);
+  await recordPayment(c,l,n,now);
+ });
+}
+router.get('/exchange',async(_q,res)=>res.json(await tx(async c=>{
+ const id=await company(c,res.locals.user.id),f=await settle(c,id),day=Math.floor((await clock(c)).getTime()/DAY);
+ const {rows:positions}=await c.query('SELECT symbol,shares FROM dynasty.stock_positions WHERE company_id=$1',[id]);
+ const {rows:trades}=await c.query('SELECT * FROM dynasty.stock_trades WHERE company_id=$1 ORDER BY created_at DESC LIMIT 30',[id]);
+ const {rows:today}=await c.query('SELECT symbol,side,shares,price,fee FROM dynasty.stock_trades WHERE company_id=$1 AND created_at >= $2',[id,new Date(day*DAY)]);
+ const quotes=symbols.map(symbol=>{
+  const price=stockPrice(symbol,day),shares=positions.find(p=>p.symbol===symbol)?.shares??0;
+  const history=Array.from({length:14},(_,i)=>stockPrice(symbol,day-13+i));
+  return {symbol,price,shares,history,daily:dailyReturn(shares,price,history[12],today.filter(t=>t.symbol===symbol))};
+ });
+ return {cash:f.cash,quotes,trades,feePercent:1};
+})));
 router.post('/exchange/trade',async(req,res)=>{const v=z.object({requestId:uid,symbol:z.enum(symbols),side:z.enum(['buy','sell']),shares:z.number().int().min(1).max(10000)}).strict().parse(req.body);res.json(await tx(async c=>{const id=await company(c,res.locals.user.id);await settle(c,id);return bankOp(c,id,v.requestId,'stock:'+v.symbol+':'+v.side,async()=>{const day=Math.floor((await clock(c)).getTime()/DAY),price=BigInt(stockPrice(v.symbol,day)),gross=price*BigInt(v.shares),fee=(gross+99n)/100n;const {rows:[p]}=await c.query('INSERT INTO dynasty.stock_positions(company_id,symbol,shares) VALUES($1,$2,0) ON CONFLICT(company_id,symbol) DO UPDATE SET symbol=excluded.symbol RETURNING shares',[id,v.symbol]);const next=p.shares+(v.side==='buy'?v.shares:-v.shares);if(next<0||next>100000)fail('Yetersiz hisse veya portföy sınırı');await cashMove(c,id,'stock_'+v.side,v.side==='buy'?-(gross+fee):gross-fee,'stock:'+v.requestId);await c.query('UPDATE dynasty.stock_positions SET shares=$3 WHERE company_id=$1 AND symbol=$2',[id,v.symbol,next]);const {rows:[trade]}=await c.query('INSERT INTO dynasty.stock_trades(company_id,symbol,side,shares,price,fee) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[id,v.symbol,v.side,v.shares,price.toString(),fee.toString()]);return {id:trade.id,shares:next,price:price.toString(),fee:fee.toString()}})}))});
 router.get('/federations/:sport',async(req,res)=>{const sp=sport.parse(req.params.sport);res.json(await tx(async c=>{const id=await company(c,res.locals.user.id);const {rows:[own]}=await c.query('SELECT id FROM dynasty.clubs WHERE company_id=$1 AND sport=$2',[id,sp]);const {rows:federations}=await c.query("SELECT f.id,f.name,f.founder_club_id,count(m.club_id)::int AS members,coalesce(sum(co.reputation),0)::text AS reputation FROM dynasty.federations f JOIN dynasty.federation_members m ON m.federation_id=f.id JOIN dynasty.clubs cl ON cl.id=m.club_id JOIN dynasty.companies co ON co.id=cl.company_id WHERE f.sport=$1 GROUP BY f.id ORDER BY sum(co.reputation) DESC,f.id LIMIT 100",[sp]);const {rows:[membership]}=own?await c.query('SELECT federation_id FROM dynasty.federation_members WHERE club_id=$1',[own.id]):{rows:[]};return {federations,ownClub:own?.id??null,membership:membership?.federation_id??null}}))});
 router.get('/federation/:id',async(req,res)=>{const id=uid.parse(req.params.id);const {rows:[federation]}=await pool.query('SELECT id,name,sport,founder_club_id FROM dynasty.federations WHERE id=$1',[id]);if(!federation)fail('Federasyon yok',404);const {rows:members}=await pool.query("SELECT cl.id,cl.name,cl.division,co.reputation,co.fans,p.country FROM dynasty.federation_members m JOIN dynasty.clubs cl ON cl.id=m.club_id JOIN dynasty.companies co ON co.id=cl.company_id JOIN dynasty.user_profiles p ON p.user_id=co.owner_id WHERE m.federation_id=$1 ORDER BY co.reputation DESC,cl.id",[id]);res.json({federation,members})});
