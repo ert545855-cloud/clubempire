@@ -18,7 +18,7 @@ jobs:
         working-directory: online/mobile
     env:
       EXPO_PUBLIC_API_URL: https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api
-      EXPO_PUBLIC_PORTRAIT_CDN: ${{ vars.DYNASTY_PORTRAIT_CDN }}
+      EXPO_PUBLIC_PORTRAIT_CDN: ${{ vars.DYNASTY_PORTRAIT_CDN || 'https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits' }}
       CI: 'true'
     steps:
       - uses: actions/checkout@v4
@@ -59,13 +59,13 @@ jobs:
           mkdir -p dist-apk
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
-          cp "$APK" dist-apk/SPORTS-DYNASTY-0.9.5-online.apk
+          cp "$APK" dist-apk/SPORTS-DYNASTY-0.9.6-online.apk
           TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
-          "$TOOLS/apksigner" verify --verbose --print-certs dist-apk/SPORTS-DYNASTY-0.9.5-online.apk
-          "$TOOLS/aapt" dump badging dist-apk/SPORTS-DYNASTY-0.9.5-online.apk > dist-apk/badging.txt
+          "$TOOLS/apksigner" verify --verbose --print-certs dist-apk/SPORTS-DYNASTY-0.9.6-online.apk
+          "$TOOLS/aapt" dump badging dist-apk/SPORTS-DYNASTY-0.9.6-online.apk > dist-apk/badging.txt
           head -15 dist-apk/badging.txt
           cd dist-apk
-          sha256sum SPORTS-DYNASTY-0.9.5-online.apk > SHA256SUMS.txt
+          sha256sum SPORTS-DYNASTY-0.9.6-online.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: SPORTS-DYNASTY-Android-APK
@@ -77,4 +77,37 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "dynasty-online-${GITHUB_RUN_NUMBER}" SPORTS-DYNASTY-0.9.5-online.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "SPORTS DYNASTY Online 0.9.5 (${GITHUB_RUN_NUMBER})" --notes "Supabase API preconfigured. Android preview signed with test key. Not a production Play Store release." --prerelease
+          gh release create "dynasty-online-${GITHUB_RUN_NUMBER}" SPORTS-DYNASTY-0.9.6-online.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "SPORTS DYNASTY Online 0.9.6 (${GITHUB_RUN_NUMBER})" --notes "Supabase API preconfigured. Android preview signed with test key. Not a production Play Store release." --prerelease
+
+      - name: Boot Android emulator and verify installed APK
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          sudo chmod a+rw /dev/kvm
+          SDK_IMAGE='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install "$SDK_IMAGE"
+          echo no | avdmanager create avd --force -n dynasty-ci -k "$SDK_IMAGE" --device pixel_6
+          emulator -avd dynasty-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/dynasty-emulator.log 2>&1 &
+          adb wait-for-device
+          for i in $(seq 1 90); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb install -r dist-apk/SPORTS-DYNASTY-0.9.6-online.apk
+          adb logcat -c
+          adb shell monkey -p com.sportsdynasty.clubempire -c android.intent.category.LAUNCHER 1
+          sleep 15
+          adb shell pidof com.sportsdynasty.clubempire
+          adb exec-out screencap -p > dist-apk/emulator-launch.png
+          adb logcat -d -t 2000 > dist-apk/emulator-log.txt
+          if grep -A 8 'FATAL EXCEPTION' dist-apk/emulator-log.txt | grep -q 'Process: com.sportsdynasty.clubempire'; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SPORTS-DYNASTY-emulator-evidence
+          path: |
+            online/mobile/dist-apk/emulator-launch.png
+            online/mobile/dist-apk/emulator-log.txt
+          if-no-files-found: warn

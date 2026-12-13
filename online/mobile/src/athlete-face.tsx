@@ -38,7 +38,7 @@ require('../assets/ai-faces/face-34.jpg'),
 require('../assets/ai-faces/face-35.jpg')];
 // Original AI-generated fictional portraits, bundled offline. Stable UUID-based selection.
 export function portraitIndex(id:string){let h=2166136261;for(const ch of id)h=Math.imul(h^ch.charCodeAt(0),16777619);h=Math.imul(h^(h>>>16),0x7feb352d);return ((h^(h>>>15))>>>0)%PORTRAITS.length}
-const cdn=(process.env.EXPO_PUBLIC_PORTRAIT_CDN??'').replace(/\/$/,'');
+const cdn=(process.env.EXPO_PUBLIC_PORTRAIT_CDN??'https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits').replace(/\/$/,'');
 export const AthleteFace=memo(function AthleteFace({id,size=64}:{id:string;size?:number}){
  const [failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
  const remote=/^https:\/\//.test(cdn)&&/^[0-9a-f-]{36}$/i.test(id)?cdn+'/'+id+'.jpg':null;

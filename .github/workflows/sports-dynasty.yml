@@ -55,3 +55,23 @@ jobs:
       - run: npm run typecheck
       - run: npx expo export --platform android
       - run: npx expo export --platform ios
+
+  scene-qa:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: online/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/test-scenes.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SPORTS-DYNASTY-scene-evidence
+          path: online/mobile/scene-evidence/
