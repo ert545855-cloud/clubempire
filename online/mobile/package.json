@@ -1,6 +1,6 @@
 {
   "name": "sports-dynasty-mobile",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "private": true,
   "main": "index.ts",
   "scripts": {
@@ -14,7 +14,8 @@
     "prestart": "npm run generate:stadiums",
     "preandroid": "npm run generate:stadiums",
     "preios": "npm run generate:stadiums",
-    "preexport": "npm run generate:stadiums"
+    "preexport": "npm run generate:stadiums",
+    "eas-build-post-install": "npm run generate:stadiums"
   },
   "dependencies": {
     "expo": "~54.0.0",

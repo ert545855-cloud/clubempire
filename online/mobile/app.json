@@ -2,16 +2,17 @@
   "expo": {
     "name": "SPORTS DYNASTY",
     "slug": "sports-dynasty",
-    "version": "0.10.0",
+    "version": "0.10.1",
     "orientation": "default",
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "com.sportsdynasty.clubempire",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "buildNumber": "101"
     },
     "android": {
       "package": "com.sportsdynasty.clubempire",
-      "versionCode": 100
+      "versionCode": 101
     },
     "plugins": [
       "expo-secure-store",
