@@ -205,7 +205,7 @@ if(new Date(currentLeague.season.ends_at).getTime()-Date.now()>3*86400000+60000)
    // Worker ticks at 15 seconds. Poll up to 35s for first phase, then advance 90s.
    const waitFor=async status=>{for(let i=0;i<20;i++){const f=(await call('/leagues/football',undefined,seller)).fixtures[0];if(f.status===status)return f;await new Promise(r=>setTimeout(r,2000))}throw Error('match did not reach '+status)};
    const live=await waitFor('live');assert.equal(live.home_score,null);assert.equal(live.away_score,null);
-   await db.query("UPDATE dynasty.matches SET started_at=clock_timestamp()-interval '91 seconds' WHERE id=$1",[live.id]);
+   await db.query("UPDATE dynasty.matches SET started_at=clock_timestamp()-(live_seconds+1)*interval '1 second' WHERE id=$1",[live.id]);
    const result=await waitFor('finished');assert.ok(Number.isInteger(result.home_score));assert.ok(result.events.length>0);
    assert.equal((await call('/leagues/football',undefined,seller)).standings.reduce((n,x)=>n+x.played,0),2);
   }finally{await db.end()}
@@ -399,3 +399,38 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
  }finally{await db.end()}
 }
 console.log('Market HTTP smoke: all four guaranteed card packs, concurrent idempotency, roster entries, timed training, VIP, speed-up inventory and completion');
+
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const [home,away,outsider]=[await register('livehome'),await register('liveaway'),await register('liveguest')];
+  await call('/sports/football/found',{name:'Canli Ev '+suffix},home,201);await call('/sports/football/found',{name:'Canli Dep '+suffix},away,201);
+  const awayClub=(await call('/sports/football',undefined,away)).club.id;
+  const invite=await call('/friendlies/football/invite',{opponentId:awayClub,delay:5},home);
+  await call('/friendly/'+invite.id+'/respond',{action:'accept'},away);
+  await db.query("UPDATE dynasty.friendly_matches SET scheduled_at=clock_timestamp()-interval '1 second' WHERE id=$1",[invite.id]);
+  let live;for(let i=0;i<40;i++){live=await call('/live-matches/friendly/'+invite.id,undefined,away);if(live.status==='live')break;await new Promise(r=>setTimeout(r,1000))}
+  assert.equal(live.status,'live');assert.equal(live.my_side,1);assert.equal(live.live_seconds,270);assert.equal(live.can_order,true);
+  assert.equal((await call('/live-matches/friendly/'+invite.id,undefined,home)).my_side,0);
+  await call('/live-matches/friendly/'+invite.id,undefined,outsider,404);
+  // Jump to minute 30 and make a change: everything up to then must stay as it was.
+  await db.query("UPDATE dynasty.friendly_matches SET started_at=clock_timestamp()-interval '90 seconds' WHERE id=$1",[invite.id]);
+  const seen=(await call('/live-matches/friendly/'+invite.id,undefined,away)).events;
+  const {rows:[row]}=await db.query('SELECT sim FROM dynasty.friendly_matches WHERE id=$1',[invite.id]);
+  const benchId=row.sim.squads[1].bench[0].id;
+  await call('/live-matches/friendly/'+invite.id+'/orders',{subs:[{slot:9,athleteId:'not-on-bench'}]},away,400);
+  await call('/live-matches/friendly/'+invite.id+'/orders',{tactic:'attack'},outsider,404);
+  const done=await call('/live-matches/friendly/'+invite.id+'/orders',{tactic:'attack',subs:[{slot:9,athleteId:benchId}]},away);
+  assert.equal(done.applied,1);assert.ok(done.minute>=31&&done.minute<=32,JSON.stringify(done));
+  await call('/live-matches/friendly/'+invite.id+'/orders',{subs:[{slot:8,athleteId:benchId}]},away,400);
+  const after=(await call('/live-matches/friendly/'+invite.id,undefined,away)).events;
+  assert.deepEqual(after.slice(0,seen.length).map(e=>JSON.stringify(e)),seen.map(e=>JSON.stringify(e)),'revealed events unchanged');
+  // Finish the match: the change is part of the final record.
+  await db.query("UPDATE dynasty.friendly_matches SET started_at=clock_timestamp()-interval '280 seconds' WHERE id=$1",[invite.id]);
+  let fin;for(let i=0;i<40;i++){fin=await call('/live-matches/friendly/'+invite.id,undefined,home);if(fin.status==='finished')break;await new Promise(r=>setTimeout(r,1000))}
+  assert.equal(fin.status,'finished');assert.equal(fin.can_order,false);
+  assert.ok(fin.events.some(e=>e.incident?.manager&&e.incident.replacement?.id===benchId));
+  assert.ok(fin.events.some(e=>e.order?.tactic==='attack'));
+  console.log('Live match HTTP smoke: live window, manager substitution and tactic, unchanged history, access control');
+ }finally{await db.end()}
+}

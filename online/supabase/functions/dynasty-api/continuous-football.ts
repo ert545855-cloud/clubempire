@@ -9,7 +9,11 @@ type P={side:Side;slot:number;athlete:MatchAthlete;x:number;z:number;vx:number;v
 type Ball={x:number;z:number;y:number;vx:number;vz:number;vy:number};
 const formations:Record<string,number[][]>={'4-3-3':[[-23,0],[-14,-11],[-15,-4],[-15,4],[-14,11],[-6,0],[-2,-5],[-2,5],[10,-10],[12,0],[10,10]],'4-4-2':[[-23,0],[-14,-11],[-15,-4],[-15,4],[-14,11],[-3,-11],[-4,-4],[-4,4],[-3,11],[11,-4],[11,4]],'3-5-2':[[-23,0],[-15,-9],[-16,0],[-15,9],[-4,-12],[-7,0],[-2,-4],[-2,4],[-4,12],[11,-4],[11,4]]};
 const blank=(side:Side):FootballTelemetry=>({side,possessionSeconds:0,shots:0,onTarget:0,passes:0,completedPasses:0,threat:0,action:'pass',actorSlot:0});
-export function simulateContinuousFootball(homeStrength:number,awayStrength:number,seed:number,squads:[MatchSquad,MatchSquad]){
+/** A touchline decision by a manager: from `clock` (match seconds) on, use this tactic and/or make these substitutions. */
+export type MatchOrder={clock:number;side:Side;tactic?:string;subs?:{slot:number;athleteId:string}[]};
+export const MAX_SUBS=5;
+export function simulateContinuousFootball(homeStrength:number,awayStrength:number,seed:number,squads:[MatchSquad,MatchSquad],orders:MatchOrder[]=[]){
+ const tactics=[squads[0].tactic,squads[1].tactic],pending=[...orders].sort((a,b)=>a.clock-b.clock);
  const random=rng(seed),strength=[clamp(homeStrength,0,100),clamp(awayStrength,0,100)],bench=squads.map(s=>s.bench.map(a=>({...a}))),subs=[0,0],spent=new Map<string,number>();
  const people:P[]=squads.flatMap((s,i)=>s.starters.map((a,slot)=>{const [x,z]=(formations[s.formation]??formations['4-3-3'])[slot];return {side:i as Side,slot,athlete:{...a},x:x*(i===0?1:-1),z,vx:0,vz:0,active:!a.unavailable,yellow:false}}));
  let home=0,away=0,decision=0,clock=0,restartAt=0,header=false;
@@ -33,8 +37,20 @@ export function simulateContinuousFootball(homeStrength:number,awayStrength:numb
  const minuteEvent=()=>{const actor=lastGoal??lastActor,action=lastGoal?'goal':lastAction;const e:FootballEvent={phase:Math.ceil(clock/60)+'′',home,away,text:lastGoal?'GOL! '+sideName(lastGoal.side)+' · '+lastGoal.athlete.name:lastText,frames,telemetryBatch:metrics.map(m=>({...m,possessionSeconds:round(m.possessionSeconds),threat:round(m.threat)})),simulation:'continuous',elapsedSeconds:clock,dismissed:dismissed(),condition:[mean(0),mean(1)]};
  if(actor){e.athlete={...actor.athlete};e.telemetry={...blank(actor.side),action,actorSlot:actor.slot};e.header=lastHeader;}events.push(e);metrics=[blank(0),blank(1)];frames=[snapshot()];lastGoal=null;lastActor=null;lastAction='pass';lastHeader=false;lastText='Oyun devam ediyor.'};
  reset(0,0,0,true);frames.push(snapshot());
+ // Orders never touch the random generator, so everything before an order is identical with or without it.
+ const applyOrder=(o:MatchOrder)=>{
+  const side=o.side;
+  if(o.tactic&&o.tactic!==tactics[side]){tactics[side]=o.tactic;events.push({phase:Math.ceil(clock/60)+'′',home,away,text:sideName(side)+' taktik değiştirdi: '+(({attack:'Hücum',defense:'Savunma',balanced:'Dengeli'} as Record<string,string>)[o.tactic]??o.tactic)+'.',simulation:'continuous',elapsedSeconds:clock,order:{side,tactic:o.tactic}})}
+  for(const sub of o.subs??[]){
+   const p=people.find(x=>x.side===side&&x.slot===sub.slot),ix=bench[side].findIndex(a=>a.id===sub.athleteId);
+   if(!p||!p.active||ix<0||subs[side]>=MAX_SUBS)continue;
+   const old={...p.athlete};remember(p);const replacement=bench[side].splice(ix,1)[0];p.athlete=replacement;p.yellow=false;subs[side]++;
+   pushIncident({kind:'substitution',side,slot:p.slot,athlete:old,replacement:{...replacement},manager:true},'Teknik direktör kararı: '+old.name+' çıktı · '+replacement.name+' girdi.');
+  }
+ };
  for(let tick=1;tick<=END/DT;tick++){
  clock=tick*DT;
+ while(pending.length&&pending[0].clock<=clock)applyOrder(pending.shift()!);
  if(clock>=restartAt){
  const target=(state.owner??state.passTarget) as P|null;const pressing:P[]=[],nearest=[Infinity,Infinity];
  // Only the nearest active outfield player on each team can press.
@@ -44,7 +60,7 @@ export function simulateContinuousFootball(homeStrength:number,awayStrength:numb
   if(distance<nearest[p.side]){pressing[p.side]=p;nearest[p.side]=distance}
  }
  for(const p of people){if(!p.active)continue;const dir=p.side===0?1:-1,[fx,fz]=(formations[squads[p.side].formation]??formations['4-3-3'])[p.slot];let tx=fx*dir+ball.x*.32,tz=fz*.9+ball.z*.22;
- const tactic=squads[p.side].tactic;tx+=dir*(tactic==='attack'?2:tactic==='defense'?-2:0);
+ const tactic=tactics[p.side];tx+=dir*(tactic==='attack'?2:tactic==='defense'?-2:0);
  if(p.slot===0){tx=-dir*23.7;tz=clamp(ball.z*.32,-1.65,1.65)}
  else if(p===state.owner){tx=dir*23;tz=clamp(p.z*.91,-12,12)}
  else if(p===state.passTarget){tx=ball.x+ball.vx*.4;tz=ball.z+ball.vz*.4}
