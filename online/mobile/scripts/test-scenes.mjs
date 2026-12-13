@@ -20,7 +20,7 @@ try{
  await page.addScriptTag({content:source});
  await page.waitForFunction(()=>window.__dynastyReady===true,undefined,{timeout:60000,polling:100});
  const models=await page.evaluate(()=>window.__dynastyVendor);
- assert.equal(await page.evaluate(()=>window.__dynastyCanopy),44);
+ assert.equal(await page.evaluate(()=>window.__dynastyCanopy),44);assert.equal(await page.evaluate(()=>window.__dynastyOfficials),3);
  assert.equal(models?.loaded,22,JSON.stringify(models));
  assert.equal(await page.evaluate(()=>window.__dynastyBall),'licensed-glb');
  assert.ok(await page.evaluate(()=>window.__dynastyCrowd)>100);
@@ -29,7 +29,7 @@ try{
  console.log('Vendor GLB verified',quality,models);
  await step(1);
  await page.evaluate(()=>{const frame=[0,.2,0,...Array.from({length:22},(_,i)=>[i<11?-15+i*1.4:15-(i-11)*1.4,(i%5-2)*3]).flat()];const team=side=>({formation:'4-3-3',starters:Array.from({length:11},(_,i)=>({id:side+'-'+i,name:'Player '+i,position:i?'ST':'GK'}))});window.updateEvents([{phase:'0′',home:0,away:0,text:'Kickoff',frames:[frame,frame],lineups:[team(0),team(1)]},{phase:'1′',home:1,away:0,text:'GOL!',frames:[frame,frame],telemetry:{side:0,actorSlot:9,action:'goal'}}])});
- assert.equal(await page.evaluate(()=>window.__dynastyEventCount),2);
+ assert.equal(await page.evaluate(()=>window.__dynastyEventCount),2);const faces=await page.evaluate(()=>window.__dynastyFaces);assert.ok(faces?.morphed===22&&faces.variants>=3,JSON.stringify(faces));
  await click(page.locator('#next'));
  assert.equal(await page.evaluate(()=>window.__dynastyEventIndex),1);
  await click(page.getByRole('button',{name:'Gol tekrarı',exact:true}));
@@ -45,7 +45,7 @@ try{
  await click(page.getByRole('button',{name:'Gol tekrarı',exact:true}));
  await click(page.locator('#camera'));assert.equal(await page.evaluate(()=>window.__dynastyCameraMode),'close');await step(3);await page.screenshot({path:'scene-evidence/'+quality+'-close.png'});
  assert.equal(await page.evaluate(()=>!!document.getElementById('scene').getContext('webgl2')),true);
- assert.deepEqual(errors,[]);
+ await click(page.getByRole('button',{name:'Açık',exact:true}));await click(page.getByRole('button',{name:'Bulutlu',exact:true}));await click(page.getByRole('button',{name:'Yağmur',exact:true}));assert.equal(await page.evaluate(()=>window.__dynastyWeather),3);await step(2);await page.screenshot({path:'scene-evidence/'+quality+'-snow.png'});assert.deepEqual(errors,[]);
  assert.equal(await page.evaluate(()=>window.__messages.filter(x=>x.type==='error').length),0);
  await page.close();
  }

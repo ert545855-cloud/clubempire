@@ -1,3 +1,4 @@
+import {applyHeadShape,jerseyFabric} from './athlete-appearance.js';
 // Retargeting and UV atlas adapted from soccerviewer by Andrew Rowlinson (MIT).
 // Source and full notices: assets/third-party/SOCCERVIEWER-LICENSE.txt.
 import * as THREE from 'three';
@@ -32,8 +33,8 @@ export async function loadVendorPlayers(people,quality,shadows){
  const actions={};for(const [key,name] of Object.entries(names)){const c=clips.animations.find(x=>x.name===name);if(!c)throw Error('Missing clip '+key);for(const t of c.tracks)if(t.name==='player.position')for(let i=0;i<t.values.length;i+=3){t.values[i]=0;t.values[i+1]=0}actions[key]=key==='jog'||key==='sprint'?stride(c):c;}
  const bounds=new THREE.Box3().setFromObject(template,true),height=bounds.max.y-bounds.min.y;if(!Number.isFinite(height)||height<.1||height>10)throw Error('Invalid player bounds '+height);
  const scale=1.82/height;
- let loaded=0,triangles=0;
- for(const p of people){const model=clone(template),wrapper=new THREE.Group(),shirt=p.i===0?(p.side===0?'#26ad83':'#e5ae40'):(p.side===0?'#234b9a':'#c02f44'),shorts=p.side===0?'#18253a':'#ece7dc';const texture=kitTexture(shirt,shorts,p.i+1);model.traverse(o=>{if(!o.isMesh)return;const m=o.material.clone();o.material=m;const name=m.name;if(name==='kit'){m.map=texture;m.color.set(0xffffff);m.roughness=.83;m.needsUpdate=true}if(name==='skin'){m.color.set([0xffffff,0xe4c2a8,0xbc947e,0x8a6954,0xf0d9c3][(p.i+2*p.side)%5]);m.roughness=.68}if(/hair|brows|lashes/.test(name)){m.alphaTest=.35;m.transparent=false;m.depthWrite=true;m.side=THREE.DoubleSide;m.roughness=.8}if(name==='hair')m.color.set([0xffffff,0x9d8065,0x59483c][(p.i+p.side)%3]);if(name==='glove')o.visible=p.i===0;if(quality!=='high'&&/^(brows|lashes)$/.test(name))o.visible=false;o.castShadow=shadows&&!/^(eye|brows|lashes)$/.test(name);o.receiveShadow=shadows;o.frustumCulled=false;if(o.visible)triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3});
+ let loaded=0,triangles=0;const weave=quality==='high'?jerseyFabric():null;
+ for(const p of people){const model=clone(template),wrapper=new THREE.Group(),shirt=p.i===0?(p.side===0?'#26ad83':'#e5ae40'):(p.side===0?'#234b9a':'#c02f44'),shorts=p.side===0?'#18253a':'#ece7dc';const texture=kitTexture(shirt,shorts,p.i+1);model.traverse(o=>{if(!o.isMesh)return;const m=o.material.clone();o.material=m;const name=m.name;if(name==='kit'){m.map=texture;m.color.set(0xffffff);m.roughness=.83;if(weave){m.bumpMap=weave;m.bumpScale=.012}m.needsUpdate=true}if(name==='skin'){m.color.set([0xffffff,0xe4c2a8,0xbc947e,0x8a6954,0xf0d9c3][(p.i+2*p.side)%5]);m.roughness=.83}if(/hair|brows|lashes/.test(name)){m.alphaTest=.35;m.transparent=false;m.depthWrite=true;m.side=THREE.DoubleSide;m.roughness=.8}if(name==='hair')m.color.set([0xffffff,0x9d8065,0x59483c][(p.i+p.side)%3]);if(name==='glove')o.visible=p.i===0;if(quality!=='high'&&/^(brows|lashes)$/.test(name))o.visible=false;o.castShadow=shadows&&!/^(eye|brows|lashes)$/.test(name);o.receiveShadow=shadows;o.frustumCulled=false;if(o.visible)triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3});
  model.scale.setScalar(scale);model.position.y=-bounds.min.y*scale;wrapper.add(model);const fallback=p.root.children.filter(x=>x!==p.shadow);p.root.add(wrapper);for(const o of fallback)o.visible=false;
  const mixer=new THREE.AnimationMixer(model),idle=mixer.clipAction(actions.idle);idle.play();p.vendor={wrapper,model,mixer,actions,current:idle,key:'idle',lastEvent:-1,prevX:null,prevZ:null};loaded++;
  }
@@ -51,9 +52,9 @@ export function updateVendor(p,dt,frameSpeed,moving,action,actor,actorSide,heade
 
 export function styleIdentity(p,id){
  if(!p.vendor)return;let seed=2166136261;for(const ch of String(id))seed=Math.imul(seed^ch.charCodeAt(0),16777619);seed>>>=0;
- const headScale=[.97+(seed%7)/100,.97+((seed>>>5)%7)/100,.97+((seed>>>10)%7)/100],skin=[0xffffff,0xe4c2a8,0xbc947e,0x8a6954,0xf0d9c3],hair=[0xffffff,0xb4a18a,0x59483c,0x857364];
- p.vendor.model.traverse(o=>{if(o.isBone&&o.name==='neck')o.scale.set(...headScale);if(o.isMesh&&o.material?.name==='skin')o.material.color.set(skin[(seed>>>16)%skin.length]);if(o.isMesh&&o.material?.name==='hair')o.material.color.set(hair[(seed>>>22)%hair.length])});
- p.vendor.identity=String(id);
+ const variant=seed%6;let morphed=false;const headScale=[.98+(seed%5)/100,.98+((seed>>>5)%5)/100,.98+((seed>>>10)%5)/100],skin=[0xffffff,0xe4c2a8,0xbc947e,0x8a6954,0xf0d9c3],hair=[0xffffff,0xb4a18a,0x59483c,0x857364];
+ p.vendor.model.traverse(o=>{if(o.isBone&&o.name==='neck')o.scale.set(...headScale);if(o.isMesh&&o.material?.name==='skin'){o.material.color.set(skin[(seed>>>16)%skin.length]);morphed=applyHeadShape(o,variant)||morphed;}if(o.isMesh&&o.material?.name==='hair')o.material.color.set(hair[(seed>>>22)%hair.length])});
+ p.vendor.identity=String(id);p.vendor.variant=variant;p.vendor.morphed=morphed;
 }
 export async function loadMatchBall(ball){const gltf=await parseVendor(new GLTFLoader(),'ball.glb'),model=gltf.scene,b=new THREE.Box3().setFromObject(model),size=b.getSize(new THREE.Vector3()),center=b.getCenter(new THREE.Vector3()),scale=.38/Math.max(size.x,size.y,size.z);if(!Number.isFinite(scale))throw Error('Invalid football model');model.scale.setScalar(scale);model.position.copy(center.multiplyScalar(-scale));const old=ball.geometry;ball.geometry=new THREE.BufferGeometry();old.dispose();ball.add(model);window.__dynastyBall='licensed-glb';}
 export async function showcaseModel(sport){if(!PLAYER_GLB[sport+'.glb'])return null;return (await parseVendor(new GLTFLoader(),sport+'.glb')).scene;}
