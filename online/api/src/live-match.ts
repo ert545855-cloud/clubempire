@@ -55,7 +55,7 @@ router.get('/live-matches/:kind/:id',async(req,res)=>{
  const kind=kindParam.parse(req.params.kind),id=z.string().uuid().parse(req.params.id);
  res.json(await tx(async c=>{
   const me=await company(c,res.locals.user.id);
-  const {rows:[m]}=await c.query(`SELECT m.id,m.home_id,m.away_id,m.status,m.scheduled_at,m.started_at,m.live_seconds,h.name AS home_name,a.name AS away_name,h.sport,
+  const {rows:[m]}=await c.query(`SELECT m.id,m.home_id,m.away_id,m.status,m.scheduled_at,m.started_at,m.live_seconds,h.name AS home_name,a.name AS away_name,h.crest AS home_crest,a.crest AS away_crest,h.kit AS home_kit,a.kit AS away_kit,h.sport,
    extract(epoch FROM clock_timestamp()-m.started_at)::float8 AS elapsed,(m.sim IS NOT NULL) AS manageable,m.sim->'orders' AS orders,
    CASE WHEN m.status='finished' THEN m.home_score END AS home_score,CASE WHEN m.status='finished' THEN m.away_score END AS away_score,
    CASE WHEN m.status='finished' THEN m.events WHEN m.status='live' THEN dynasty.revealed_events(m.events,m.started_at,m.live_seconds) ELSE '[]'::jsonb END AS events

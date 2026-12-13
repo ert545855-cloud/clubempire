@@ -21,12 +21,13 @@ import {DailyRewardCard} from './src/achievements-screen';
 import {GuideProvider,GuideBar,GuideSpot,GuideRestart} from './src/guide';
 import {ArenaNav} from './src/arena-art';
 import {apiOrigin,loadApiOrigin,saveApiOrigin,isEdgeApi} from './src/api-config';
+import {CrestView,defaultCrest,type Crest} from './src/club-identity';
 const KEY='sports-dynasty-session-v1';
 type Company={id:string;name:string;logo:string;level:number;reputation:number;fans:string};
 type Profile={username:string;ceo_name:string;avatar:string;country:string;ceo_level:number};
 type Finance={forecast?:{gross:string;rent:string;base:string;tax:string;inflation:string};cash:string;gold:string;debt:string;income_per_min:string;expense_per_min:string;last_settled_at:string};
 type Entry={id:string;kind:string;amount:string;balance_after:string;created_at:string};
-type Me={company:null}|{company:Company;profile:Profile;finances:Finance;ledger:Entry[];branches:{sport:string;club_name?:string;vip?:boolean}[]};
+type Me={company:null}|{company:Company;profile:Profile;finances:Finance;ledger:Entry[];branches:{sport:string;club_name?:string;vip?:boolean;crest?:Crest|null}[]};
 type World={id:string;name:string;country:string;username:string;net_cash:string;level:number};
 class ApiError extends Error{constructor(message:string,public status:number){super(message)}}
 async function request<T>(path:string,token?:string,body?:object):Promise<T>{
@@ -78,7 +79,7 @@ function Game(){
  return <GuideProvider token={token} request={request} page={page} navigate={setPage}><SafeAreaView style={s.safe}>
  <View style={{backgroundColor:'#0c182b',borderBottomWidth:1,borderColor:'#665435',paddingHorizontal:14,paddingVertical:10,gap:9}}>
   <View style={{flexDirection:'row',alignItems:'center',gap:10}}>
-   <BrandMark/>
+   {(()=>{const b=me.branches.find(x=>page==='Branş:'+x.sport&&x.club_name)??me.branches.find(x=>x.club_name);return b?<CrestView crest={b.crest??defaultCrest(b.club_name!)} size={46}/>:<BrandMark/>})()}
    <View style={{flex:1,gap:3}}>
     <Text numberOfLines={1} adjustsFontSizeToFit style={{color:'#f6f7ff',fontWeight:'900',fontSize:18}}>{clubName}</Text>
     <Text style={{fontSize:10,fontWeight:'800',letterSpacing:.75,color:colors.gold}}>KULÜP BAŞKANI · SV {p.ceo_level}{me.branches.some(b=>b.vip)?'  ◆ VIP':''}</Text>

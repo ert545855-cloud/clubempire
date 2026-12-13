@@ -541,3 +541,15 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
  assert.equal((await call('/onboarding',undefined,fresh)).rewarded,false);
  console.log('Onboarding HTTP smoke: steps from game data, skip and restart, completion reward once');
 }
+
+{
+ const owner=await register('arma');await call('/sports/football/found',{name:'Arma Spor '+suffix},owner,201);
+ const crest={shape:'round',icon:'bolt',primary:'#1e5aa8',secondary:'#f2c230',accent:'#d4af37',initials:'as',pattern:'band'};
+ const kit={home:{pattern:'hoops',primary:'#1e5aa8',secondary:'#f2c230',shorts:'#0b2a5b'},away:{pattern:'plain',primary:'#f4f4f2',secondary:'#1e5aa8',shorts:'#f4f4f2'}};
+ await call('/sports/football/identity',{crest:{...crest,primary:'blue'}},owner,400);
+ const saved=await call('/sports/football/identity',{crest,kit},owner);assert.equal(saved.crest.initials,'AS');assert.equal(saved.kit.home.pattern,'hoops');
+ const mine=await call('/sports/football',undefined,owner);assert.equal(mine.club.crest.icon,'bolt');
+ const pub=await call('/clubs/'+mine.club.id+'/public',undefined,owner);assert.equal(pub.club.kit.away.primary,'#f4f4f2');
+ assert.equal((await call('/me',undefined,owner)).branches.find(b=>b.sport==='football').crest.shape,'round');
+ console.log('Club identity HTTP smoke: validated crest and kits, saved and shown on club, public profile and header data');
+}

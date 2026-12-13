@@ -5,10 +5,11 @@ import {NewsScreen,EditorialScreen,PollCard,GroupCreate} from './expansion-scree
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ART,ArtHero,PORTFOLIO} from './visuals';
+import {CrestView,defaultCrest,type Crest} from './club-identity';
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
 type Props={token:string;request:Request;revision:number;online:number|null;connected?:boolean;onFriends:()=>void};
 type Entry={season_title?:string|null;premium?:boolean;gold_frame?:boolean;media_mime?:string|null;post_type?:string;verified?:boolean;has_poll?:boolean;id:string;author_id:string;username:string;company_name:string;logo:string;level:number;body:string;created_at:string;own:boolean;following?:boolean;liked?:boolean;reposted?:boolean;likes?:number;reposts?:number;replies?:number};
-type Profile={season_title?:string|null;premium?:boolean;gold_frame?:boolean;verified?:boolean;user_id:string;username:string;company_name:string;logo:string;country:string;level:number;own:boolean;following:boolean;followers:number;following_count:number;clubs?:{id:string;name:string;sport:string;division:number}[];friendship?:'friends'|'sent'|'received'|'declined'|null;joined_at?:string;badges?:{count:number;total:number;top:{code:string;title:string;icon:string;tier:'bronze'|'silver'|'gold'}[]}|null};
+type Profile={season_title?:string|null;premium?:boolean;gold_frame?:boolean;verified?:boolean;user_id:string;username:string;company_name:string;logo:string;country:string;level:number;own:boolean;following:boolean;followers:number;following_count:number;clubs?:{id:string;name:string;sport:string;division:number;crest?:Crest|null}[];friendship?:'friends'|'sent'|'received'|'declined'|null;joined_at?:string;badges?:{count:number;total:number;top:{code:string;title:string;icon:string;tier:'bronze'|'silver'|'gold'}[]}|null};
 type Room={code:string;name:string;description:string};
 const seasonTitle:Record<string,string>={season_badge:'SEZON',season_silver:'GÜMÜŞ',season_gold:'ALTIN',season_platinum:'PLATİN',season_champion:'ŞAMPİYON'};
 const gold='#d9b36a',white='#f2f6ff',muted='#99aac0',green='#63d5a4';
@@ -114,7 +115,7 @@ function PublicProfile(props:Props&{id:string;onBack:()=>void;onPost:(e:Entry)=>
   </View>
   {!!d.badges&&<View style={s.card}><View style={s.between}><Text style={s.kicker}>ROZET VİTRİNİ</Text><Text style={s.gold}>{d.badges.count}/{d.badges.total}</Text></View>{d.badges.top.length?<View style={s.chips}>{d.badges.top.map(b=><View key={b.code} style={[s.badgeChip,{borderColor:b.tier==='gold'?'#f2ce7c':b.tier==='silver'?'#c9d4e0':'#d29a6a'}]}><Text style={{fontSize:15}}>{b.icon}</Text><Text style={s.badgeText}>{b.title}</Text></View>)}</View>:<Text style={s.note}>Henüz açılmış başarım yok.</Text>}</View>}
   {dm&&friend==='friends'&&<DirectMessages {...props} id={d.user_id} username={d.username}/>}
-  {!!d.clubs?.length&&<View style={s.card}><Text style={s.kicker}>KULÜPLERİ</Text>{d.clubs.map(cl=><View key={cl.id} style={s.clubRow}><Text style={s.clubSport}>{SPORT_NAMES[cl.sport]??cl.sport}</Text><Text style={[s.name,{flex:1,fontSize:14}]} numberOfLines={1}>{cl.name}</Text><Text style={s.gold}>{cl.division}. Lig</Text></View>)}</View>}
+  {!!d.clubs?.length&&<View style={s.card}><Text style={s.kicker}>KULÜPLERİ</Text>{d.clubs.map(cl=><View key={cl.id} style={s.clubRow}><CrestView crest={cl.crest??defaultCrest(cl.name)} size={30}/><Text style={s.clubSport}>{SPORT_NAMES[cl.sport]??cl.sport}</Text><Text style={[s.name,{flex:1,fontSize:14}]} numberOfLines={1}>{cl.name}</Text><Text style={s.gold}>{cl.division}. Lig</Text></View>)}</View>}
   <Text style={s.kicker}>GÖNDERİLER</Text><Feed {...props} author={d.user_id} emptyText={d.own?'Henüz paylaşım yapmadın.':'@'+d.username+' henüz paylaşım yapmadı.'}/>
   {!d.own&&<Pressable accessibilityRole="button" onPress={block} style={{alignSelf:'center',padding:12}}><Text style={[s.note,{color:'#ff9994'}]}>@{d.username} kullanıcısını engelle</Text></Pressable>}
  </>}</>;

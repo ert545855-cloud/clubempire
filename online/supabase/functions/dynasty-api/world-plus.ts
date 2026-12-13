@@ -19,7 +19,7 @@ router.get('/clubs/directory',async(req,res)=>{
 });
 router.get('/clubs/:id/public',async(req,res)=>{
  const id=uuid.parse(req.params.id);
- const {rows:[cl]}=await pool.query("SELECT cl.id,cl.name,cl.sport,cl.division,cl.ai_strength,co.name AS company_name,co.level,co.reputation,co.fans,p.ceo_name,p.country,"+clubValue+" AS value FROM dynasty.clubs cl JOIN dynasty.companies co ON co.id=cl.company_id JOIN dynasty.users u ON u.id=co.owner_id LEFT JOIN dynasty.user_profiles p ON p.user_id=co.owner_id WHERE cl.id=$1 AND (NOT u.suspended OR cl.ai_strength IS NOT NULL)",[id]);if(!cl)throw new GameError(404,'Kulüp bulunamadı');
+ const {rows:[cl]}=await pool.query("SELECT cl.id,cl.name,cl.sport,cl.division,cl.ai_strength,cl.crest,cl.kit,co.name AS company_name,co.level,co.reputation,co.fans,p.ceo_name,p.country,"+clubValue+" AS value FROM dynasty.clubs cl JOIN dynasty.companies co ON co.id=cl.company_id JOIN dynasty.users u ON u.id=co.owner_id LEFT JOIN dynasty.user_profiles p ON p.user_id=co.owner_id WHERE cl.id=$1 AND (NOT u.suspended OR cl.ai_strength IS NOT NULL)",[id]);if(!cl)throw new GameError(404,'Kulüp bulunamadı');
  const {rows:athletes}=await pool.query("SELECT a.id,a.name,a.age,a.position,a.rating,a.potential,a.attributes,a.morale,a.form,a.condition,a.value,a.injured_until,ac.expires_at FROM dynasty.athletes a LEFT JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE a.club_id=$1 ORDER BY a.rating DESC,a.id",[id]);
  const {rows:facilities}=await pool.query('SELECT kind,level FROM dynasty.company_facilities WHERE club_id=$1 ORDER BY kind',[id]);
  const {rows:employees}=await pool.query('SELECT name,role,skill FROM dynasty.employees WHERE club_id=$1 ORDER BY role',[id]);
