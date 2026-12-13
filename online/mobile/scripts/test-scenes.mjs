@@ -21,7 +21,7 @@ try{
  await page.waitForFunction(()=>window.__dynastyReady===true,undefined,{timeout:60000,polling:100});
  const models=await page.evaluate(()=>window.__dynastyVendor);
  assert.equal(await page.evaluate(()=>window.__dynastyCanopy),44);assert.equal(await page.evaluate(()=>window.__dynastyMatchHUD),true);assert.equal(await page.evaluate(()=>window.__dynastyAtmosphere.facade),64);assert.equal(await page.evaluate(()=>window.__dynastyOfficials),3);
- assert.equal(models?.loaded,22,JSON.stringify(models));
+ assert.equal(models?.loaded,22,JSON.stringify(models));assert.equal(models.kitTextureSize,quality==='high'?512:256);const turf=await page.evaluate(()=>window.__dynastyTurf);assert.equal(turf.width,quality==='high'?2048:1024);assert.equal(turf.detail,quality==='high');assert.ok(await page.evaluate(()=>window.__dynastyPitchSurround)>4);
  assert.equal(await page.evaluate(()=>window.__dynastyBall),'licensed-glb');
  assert.ok(await page.evaluate(()=>window.__dynastyCrowd)>100);
  assert.ok(['celebrate','cheer','disappointed'].every(key=>models.clips.includes(key)));
@@ -45,7 +45,7 @@ try{
  await click(page.getByRole('button',{name:'Gol tekrarı',exact:true}));
  await click(page.locator('#camera'));assert.equal(await page.evaluate(()=>window.__dynastyCameraMode),'close');await step(3);await page.screenshot({path:'scene-evidence/'+quality+'-close.png'});
  assert.equal(await page.evaluate(()=>!!document.getElementById('scene').getContext('webgl2')),true);
- await click(page.getByRole('button',{name:'Açık',exact:true}));await click(page.getByRole('button',{name:'Bulutlu',exact:true}));await click(page.getByRole('button',{name:'Yağmur',exact:true}));assert.equal(await page.evaluate(()=>window.__dynastyWeather),3);assert.equal(await page.evaluate(()=>window.__dynastyAtmosphere.weather),3);await step(2);await page.screenshot({path:'scene-evidence/'+quality+'-snow.png'});assert.deepEqual(errors,[]);
+ await click(page.getByRole('button',{name:'Açık',exact:true}));await click(page.getByRole('button',{name:'Bulutlu',exact:true}));await click(page.getByRole('button',{name:'Yağmur',exact:true}));assert.equal(await page.evaluate(()=>window.__dynastyWeather),3);assert.equal(await page.evaluate(()=>window.__dynastyAtmosphere.weather),3);await click(page.getByRole('button',{name:'Gündüz',exact:true}));assert.equal(await page.evaluate(()=>window.__dynastyLighting.night),true);assert.equal(await page.evaluate(()=>window.__dynastyLighting.weather),3);await click(page.getByRole('button',{name:'Gece',exact:true}));await step(2);await page.screenshot({path:'scene-evidence/'+quality+'-snow.png'});assert.deepEqual(errors,[]);
  assert.equal(await page.evaluate(()=>window.__messages.filter(x=>x.type==='error').length),0);
  await page.evaluate(()=>{const f=[0,.2,0,...Array.from({length:22},(_,i)=>[i<11?-15+i*1.4:15-(i-11)*1.4,(i%5-2)*3]).flat()];const g=f.slice();g[0]=4;window.updateEvents([{phase:'1′',home:0,away:0,text:'Pas',simulation:'continuous',elapsedSeconds:60,frames:[f,g],frameTimes:[0,60],frameCuts:[1]}])});await click(page.getByRole('button',{name:'Başa dön',exact:true}));await step(2);assert.equal(await page.evaluate(()=>window.__dynastyTrace.timed),true);assert.equal(await page.evaluate(()=>window.__dynastyTrace.cut),true);assert.equal(await page.evaluate(()=>window.__dynastyTrace.marker),true);
  await page.close();
