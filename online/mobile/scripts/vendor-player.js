@@ -39,15 +39,15 @@ export async function loadVendorPlayers(people,quality,shadows){
  }
  window.__dynastyVendor={loaded,clips:Object.keys(actions),triangles:Math.round(triangles),source:'soccerviewer MakeHuman/GameplayFootball',height:1.82};
 }
-export function updateVendor(p,dt,frameSpeed,moving,action,actor,actorSide,header,ph,index){const v=p.vendor;if(!v)return;let key=moving&&frameSpeed>.08?(frameSpeed>.8?'sprint':'jog'):'idle';let single=false;
+export function updateVendor(p,dt,frameSpeed,moving,action,actor,actorSide,header,ph,index){const v=p.vendor;if(!v)return;let key=moving&&frameSpeed>.16?(frameSpeed>2.2?'sprint':'jog'):'idle';let single=false;
  if(moving&&ph>.08&&ph<.72){if(actor&&header){key='header';single=true}else if(actor&&['pass','shot','goal','tackle'].includes(action)){key=action==='goal'?'shot':action;single=true}else if(action==='save'&&p.i===0&&p.side!==actorSide){key='save';single=true}}
  if(key!==v.key||(single&&v.lastEvent!==index)){const next=v.mixer.clipAction(v.actions[key]);next.reset();next.setLoop(single?THREE.LoopOnce:THREE.LoopRepeat,single?1:Infinity);next.clampWhenFinished=single;next.enabled=true;next.setEffectiveTimeScale(1);next.setEffectiveWeight(1);next.play();v.current.crossFadeTo(next,.12,false);v.current=next;v.key=key;v.lastEvent=index}
- if(moving)v.mixer.update(dt);else if(v.key==='idle')v.mixer.update(dt);
+ if(v.key==='jog'||v.key==='sprint'){const reference=v.key==='sprint'?3.3:2.2;v.current.setEffectiveTimeScale(Math.max(.45,Math.min(1.7,frameSpeed/reference)))}if(moving)v.mixer.update(dt);else if(v.key==='idle')v.mixer.update(dt);
 }
 
 export function styleIdentity(p,id){
  if(!p.vendor)return;let seed=2166136261;for(const ch of String(id))seed=Math.imul(seed^ch.charCodeAt(0),16777619);seed>>>=0;
- const headScale=[.94+(seed%13)/100,.95+((seed>>>5)%12)/100,.92+((seed>>>10)%17)/100],skin=[0xffffff,0xe4c2a8,0xbc947e,0x8a6954,0xf0d9c3],hair=[0xffffff,0xb4a18a,0x59483c,0x857364];
+ const headScale=[.97+(seed%7)/100,.97+((seed>>>5)%7)/100,.97+((seed>>>10)%7)/100],skin=[0xffffff,0xe4c2a8,0xbc947e,0x8a6954,0xf0d9c3],hair=[0xffffff,0xb4a18a,0x59483c,0x857364];
  p.vendor.model.traverse(o=>{if(o.isBone&&o.name==='neck')o.scale.set(...headScale);if(o.isMesh&&o.material?.name==='skin')o.material.color.set(skin[(seed>>>16)%skin.length]);if(o.isMesh&&o.material?.name==='hair')o.material.color.set(hair[(seed>>>22)%hair.length])});
  p.vendor.identity=String(id);
 }

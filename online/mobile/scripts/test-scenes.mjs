@@ -25,10 +25,11 @@ try{
  assert.equal(await page.evaluate(()=>window.__dynastyEventCount),2);
  await page.locator('#next').click();
  assert.equal(await page.evaluate(()=>window.__dynastyEventIndex),1);
- await page.locator('#camera').click();
  await page.getByRole('button',{name:'Gol tekrarı',exact:true}).click();
  await page.waitForTimeout(700);
- await page.screenshot({path:'scene-evidence/'+quality+'.png'});
+ assert.equal(await page.evaluate(()=>window.__dynastyCameraMode),'wide');
+ await page.screenshot({path:'scene-evidence/'+quality+'-broadcast.png'});
+ await page.locator('#camera').click();assert.equal(await page.evaluate(()=>window.__dynastyCameraMode),'close');await page.waitForTimeout(850);await page.screenshot({path:'scene-evidence/'+quality+'-close.png'});
  assert.equal(await page.evaluate(()=>!!document.getElementById('scene').getContext('webgl2')),true);
  assert.deepEqual(errors,[]);
  assert.equal(await page.evaluate(()=>window.__messages.filter(x=>x.type==='error').length),0);
