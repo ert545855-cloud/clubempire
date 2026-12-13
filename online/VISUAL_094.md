@@ -1,0 +1,2 @@
+# Match rendering 0.9.4
+High graphics uses procedural tapered mesh limbs with two-bone skeletons and blended vertex weights, articulated elbows and knees. Eco/standard retain the previous lighter articulated meshes. Added player-focus camera, previous goal replay, actor caption, and stable incident frame/visibility. These are generated models, not externally scanned or photorealistic athlete GLBs. Physical device profiling and visual QA remain required.

@@ -59,7 +59,7 @@ export function simulateFootball(homeStrength:number,awayStrength:number,homeTac
  if(step%10===0||step===steps)snap();
  }
  const text=goal?'GOL! '+sideLabel+(header?' kafa vuruşuyla':'')+' topu ağlarla buluşturdu.':save?sideLabel+(header?' kafa vuruşu yaptı':' şut çekti')+', kaleci kurtardı.':shot?sideLabel+(header?' kafa vuruşu yaptı':' şut çekti')+', top '+(out?'dışarı çıktı.':'savunma bölgesinde kaldı.'):out?sideLabel+' hücumunda top oyun dışına çıktı.':sideLabel+' paslaşarak pozisyon arıyor.';
- events.push({phase:minute+'′',home,away,text,frames,telemetry:{side,possessionSeconds:round(possession),shots:Number(shot),onTarget:Number(shot&&(goal||save||onTarget)),passes,completedPasses,threat:round(threat),action:goal?'goal':save?'save':shot?'shot':out?'out':'pass',actorSlot},header,dismissed:[...dismissed],...(active?{athlete:active[side][actorSlot],condition:[avgCondition(0),avgCondition(1)] as [number,number]}:{})});
+ events.push({phase:minute+'′',home,away,text,frames,telemetry:{side,possessionSeconds:round(possession),shots:Number(shot),onTarget:Number(shot&&(goal||save||onTarget)),passes,completedPasses,threat:round(threat),action:goal?'goal':save?'save':shot?'shot':out?'out':'pass',actorSlot},header,dismissed:[...dismissed],...(active?{athlete:{...active[side][actorSlot]},condition:[avgCondition(0),avgCondition(1)] as [number,number]}:{})});
  if(active&&bench){
  for(let s=0;s<2;s++){for(let i=0;i<active[s].length;i++)if(isActive(s,i))active[s][i].condition=Math.max(0,active[s][i].condition-(i===0?0.35:0.8+rulesRandom()*.55))}
  const defending=def as 0|1;
@@ -73,7 +73,7 @@ export function simulateFootball(homeStrength:number,awayStrength:number,homeTac
  if(subs[s]>=5||!bench[s].length)continue;
  const eligible=active[s].map((a,i)=>({a,i})).filter(v=>v.i>0&&isActive(s,v.i)).sort((a,b)=>a.a.condition-b.a.condition);
  const target=injuredSlot!==undefined?eligible.find(v=>v.i===injuredSlot):minute>=60&&minute%6===0?eligible[0]:undefined;
- if(target&&(injuredSlot!==undefined||target.a.condition<75)){let next=bench[s].findIndex(a=>a.position===target.a.position);if(next<0)next=bench[s].findIndex(a=>a.position!=='GK');if(next>=0){const incoming=bench[s].splice(next,1)[0],outgoing={...target.a};active[s][target.i]=incoming;subs[s]++;record(minute,{kind:'substitution',side:s,slot:target.i,athlete:outgoing,replacement:{...incoming}},outgoing.name+' çıktı · '+incoming.name+' oyunda')}}
+ if(target&&(injuredSlot!==undefined||target.a.condition<75)){let next=bench[s].findIndex(a=>a.position===target.a.position);if(next<0)next=bench[s].findIndex(a=>a.position!=='GK');if(next>=0){const incoming=bench[s].splice(next,1)[0],outgoing={...target.a};active[s][target.i]=incoming;booked.delete(s*11+target.i);subs[s]++;record(minute,{kind:'substitution',side:s,slot:target.i,athlete:outgoing,replacement:{...incoming}},outgoing.name+' çıktı · '+incoming.name+' oyunda')}}
  }
  }
  if(minute===45)events.push({phase:'45′',home,away,text:'DEVRE ARASI · Takımlar soyunma odasına gidiyor.'});
