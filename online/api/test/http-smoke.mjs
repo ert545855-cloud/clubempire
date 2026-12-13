@@ -484,3 +484,17 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   console.log('Transfer talks HTTP smoke: AI counter-offer, personal terms, insult cooldown, AI bid with counter, money and contracts');
  }finally{await db.end()}
 }
+
+{
+ const owners=[];for(const n of ['boarda','boardb','boardc','boardd']){const t=await register(n);await call('/sports/football/found',{name:'Yonetim '+n+' '+suffix},t,201);await call('/leagues/football/join',{},t);owners.push(t)}
+ const boss=owners[0];
+ const first=await call('/board/football',undefined,boss);
+ assert.equal(first.goal.status,'proposed');assert.ok(first.options.length>=2);assert.ok(first.options.some(o=>o.board));
+ assert.ok(first.satisfaction>=0&&first.satisfaction<=100);assert.equal(typeof first.mood,'string');
+ const pick=first.options.at(-1),cash=BigInt((await call('/me',undefined,boss)).finances.cash);
+ const agreed=await call('/board/football/goal',{target:pick.target},boss);assert.equal(agreed.grant,pick.grant);
+ assert.ok(BigInt((await call('/me',undefined,boss)).finances.cash)>=cash+BigInt(pick.grant)-100000n,'grant paid');
+ await call('/board/football/goal',{target:pick.target},boss,409);
+ const after=await call('/board/football',undefined,boss);assert.equal(after.goal.status,'agreed');assert.equal(after.goal.target,pick.target);assert.equal(after.options,null);
+ console.log('Board HTTP smoke: board expectation, negotiated goal, grant, locked goal');
+}
