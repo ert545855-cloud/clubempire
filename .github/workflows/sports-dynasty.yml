@@ -1,5 +1,6 @@
 name: SPORTS DYNASTY checks
 on:
+  workflow_call:
   push:
     paths: ['online/**', 'render.yaml', '.github/workflows/sports-dynasty.yml']
   pull_request:

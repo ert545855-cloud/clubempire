@@ -350,3 +350,44 @@ await call(govBranch+'/remove',{},buyer);
 await call(govBranch+'/tactic',{tactic:'attack'},managerToken,403);
 assert.equal((await call('/governance',undefined,managerToken)).jobs.length,0);
 console.log('Governance HTTP smoke: real worker profile, scoped invitation, forbidden access, tactics, transfer approval, election, inspection, revocation');
+
+const packOwner=await register('packowner');await call('/sports/football/found',{name:'Packs '+suffix},packOwner,201);
+let bought;
+for(const [rarity,min,max] of [['standard',55,69],['epic',75,84],['mythic',85,94],['legendary',95,99]]){
+ const key={requestId:randomUUID(),sport:'football'};
+ const [p1,p2]=await Promise.all([call('/card-market/packs/'+rarity,key,packOwner),call('/card-market/packs/'+rarity,key,packOwner)]);
+ assert.equal(p1.card.id,p2.card.id);assert.equal(p1.card.card_rarity,rarity);assert.ok(p1.card.rating>=min&&p1.card.rating<=max);if(rarity==='standard')bought=p1.card;
+}
+assert.equal((await call('/sports/football',undefined,packOwner)).athletes.length,15);
+assert.equal((await call('/me',undefined,packOwner)).ledger.filter(x=>x.kind==='card_pack').length,4);
+await call('/card-market/packs/standard',{requestId:randomUUID(),sport:'basketball'},packOwner,404);
+assert.ok((await call('/card-market',undefined,packOwner)).cards.some(x=>x.id===bought.id));
+const trainBase='/training-centre/football';
+let training=await call(trainBase,undefined,packOwner);assert.equal(training.durationMinutes,240);
+const target=training.athletes.find(x=>x.id===bought.id),focus='passing';
+let job=await call(trainBase+'/start',{athleteId:target.id,focus},packOwner);
+assert.equal(Math.round((Date.parse(job.completes_at)-Date.parse(job.started_at))/60000),240);
+await call(trainBase+'/start',{athleteId:target.id,focus},packOwner,409);
+await call('/sports/football/train',{athleteId:target.id},packOwner,409);
+await call('/training-centre/jobs/'+job.id+'/action',{action:'claim'},packOwner,409);
+await call('/training-centre/jobs/'+job.id+'/action',{action:'instant'},buyer,404);
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+ const own=await call('/me',undefined,packOwner);await db.query('UPDATE dynasty.company_finances SET gold=500 WHERE company_id=$1',[own.company.id]);
+ const vipKey={requestId:randomUUID()};const [vip1,vip2]=await Promise.all([call('/card-market/vip',vipKey,packOwner),call('/card-market/vip',vipKey,packOwner)]);assert.equal(vip1.expiresAt,vip2.expiresAt);
+ assert.equal((await call(trainBase,undefined,packOwner)).durationMinutes,180);
+ await call('/card-market/daily',{},packOwner);await call('/card-market/daily',{},packOwner,409);
+ const speedKey={requestId:randomUUID()};await call('/card-market/goods/speed30',speedKey,packOwner);await call('/card-market/goods/speed30',speedKey,packOwner);
+ assert.equal((await call('/card-market',undefined,packOwner)).inventory.find(x=>x.sku==='speed30').quantity,1);
+ const sped=await call('/training-centre/jobs/'+job.id+'/action',{action:'speed30'},packOwner);
+ assert.equal(Date.parse(job.completes_at)-Date.parse(sped.completes_at),30*60000);
+ const action='/training-centre/jobs/'+job.id+'/action';await call(action,{action:'gold-instant'},packOwner);await call(action,{action:'claim'},packOwner);
+ const updated=(await call(trainBase,undefined,packOwner)).athletes.find(x=>x.id===target.id);assert.ok(updated.rating>target.rating);assert.ok(updated.attributes.passing>=target.attributes.passing);
+ const vipTarget=(await call(trainBase,undefined,packOwner)).athletes.find(x=>x.id!==target.id&&x.rating<x.potential);
+ const vjob=await call(trainBase+'/start',{athleteId:vipTarget.id,focus},packOwner);
+ assert.equal(Math.round((Date.parse(vjob.completes_at)-Date.parse(vjob.started_at))/60000),180);
+ assert.equal(Number((await call('/card-market',undefined,packOwner)).gold),320);
+ }finally{await db.end()}
+}
+console.log('Market HTTP smoke: all four guaranteed card packs, concurrent idempotency, roster entries, timed training, VIP, speed-up inventory and completion');

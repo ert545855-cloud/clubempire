@@ -10,7 +10,10 @@ concurrency:
   group: dynasty-apk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  checks:
+    uses: ./.github/workflows/sports-dynasty.yml
   apk:
+    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     defaults:
