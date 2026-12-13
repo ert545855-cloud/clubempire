@@ -3,6 +3,7 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import {ActivityIndicator,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import Svg,{Circle,G,Line,Rect,Text as SvgText} from 'react-native-svg';
+import {CrestView,defaultCrest,defaultKit,matchColors,type Crest,type Kit} from './club-identity';
 
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
 type Athlete={id:string|null;name:string;position:string;condition:number;rating:number};
@@ -10,7 +11,7 @@ type Squad={formation:string;tactic:string;starters:Athlete[];bench:Athlete[]};
 type Incident={kind:'yellow'|'red'|'injury'|'substitution';side:0|1;slot:number;athlete:Athlete;replacement?:Athlete;manager?:boolean};
 export type LiveEvent={phase:string;home:number;away:number;text:string;frames?:number[][];lineups?:[Squad,Squad];incident?:Incident;elapsedSeconds?:number;dismissed?:number[];condition?:[number,number];order?:{side:0|1;tactic:string}};
 type Order={clock:number;side:0|1;tactic?:string;subs?:{slot:number;athleteId:string}[]};
-export type LiveMatchData={id:string;kind:'league'|'friendly';status:'scheduled'|'live'|'finished';home_name:string;away_name:string;my_side:0|1;clock:number;live_seconds:number;
+export type LiveMatchData={home_crest?:Crest|null;away_crest?:Crest|null;home_kit?:Kit|null;away_kit?:Kit|null;id:string;kind:'league'|'friendly';status:'scheduled'|'live'|'finished';home_name:string;away_name:string;my_side:0|1;clock:number;live_seconds:number;
  home_score:number|null;away_score:number|null;events:LiveEvent[];can_order:boolean;orders_left:number;pending:Order[];subs_used:number};
 
 export const TACTICS:[string,string][]=[['attack','Hücum'],['balanced','Dengeli'],['defense','Savunma']];
@@ -44,7 +45,7 @@ function timeline(events:LiveEvent[]){
 }
 const lerp=(a:number[],b:number[],t:number)=>a.map((v,i)=>v+((b[i]??v)-v)*t);
 
-export function Pitch2D({frame,width,mySide}:{frame?:number[];width:number;mySide:0|1}){
+export function Pitch2D({frame,width,mySide,colors=[HOME,AWAY]}:{frame?:number[];width:number;mySide:0|1;colors?:[string,string]}){
  const h=Math.round(width*32/50),X=(x:number)=>(x+25)/50*width,Y=(z:number)=>(z+16)/32*h;
  return <Svg width={width} height={h} viewBox={`0 0 ${width} ${h}`} accessibilityLabel="2D saha görünümü">
   <Rect x={0} y={0} width={width} height={h} rx={8} fill="#0f3b33"/>
@@ -59,7 +60,7 @@ export function Pitch2D({frame,width,mySide}:{frame?:number[];width:number;mySid
    <Rect x={width-2-width*0.055} y={h*0.38} width={width*0.055} height={h*0.24}/>
   </G>
   {frame&&Array.from({length:22},(_,i)=>{const side=i<11?0:1,x=frame[3+i*2],z=frame[4+i*2];if(!Number.isFinite(x)||!Number.isFinite(z))return null;const mine=side===mySide;
-   return <G key={i}><Circle cx={X(x)} cy={Y(z)} r={mine?6.5:5.5} fill={side===0?HOME:AWAY} stroke={mine?'#ffffff':'#0b1a24'} strokeWidth={mine?1.5:1}/>
+   return <G key={i}><Circle cx={X(x)} cy={Y(z)} r={mine?6.5:5.5} fill={colors[side]} stroke={mine?'#ffffff':'#0b1a24'} strokeWidth={mine?1.5:1}/>
    {i%11===0&&<SvgText x={X(x)} y={Y(z)+3} fontSize={7} fontWeight="900" fill="#0b1a24" textAnchor="middle">K</SvgText>}</G>})}
   {frame&&<Circle cx={X(frame[0])} cy={Y(frame[2])} r={3.2+Math.min(3,Math.max(0,frame[1])*0.8)} fill="#ffffff" stroke="#111" strokeWidth={0.8}/>}
  </Svg>;
@@ -85,6 +86,7 @@ export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friend
  const shownUpTo=data.status==='finished'&&cursor>=frames.length-1?data.events.length-1:here?here.event:data.events.length-1;
  const shown=data.events.slice(0,shownUpTo+1),now=shown.at(-1);
  const score=data.status==='finished'&&shownUpTo>=data.events.length-1?[data.home_score??now?.home??0,data.away_score??now?.away??0]:[now?.home??0,now?.away??0];
+ const kits=matchColors(data.home_kit??defaultKit(data.home_name),data.away_kit??defaultKit(data.away_name));
  const mine=sideState(data.events,data.my_side),pendingSubs=data.pending.flatMap(o=>o.subs??[]),pendingIds=new Set(pendingSubs.map(x=>x.athleteId)),pendingSlots=new Set(pendingSubs.map(x=>x.slot));
  const subsLeft=Math.max(0,MAX_SUBS-Math.max(mine?.subs??0,data.subs_used)-queue.length-pendingSubs.length);
  const minuteAt=Math.ceil((data.clock+30)/60);
@@ -92,8 +94,8 @@ export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friend
  const nameOf=(id:string)=>mine?.bench.find(a=>a.id===id)?.name??'';
  return <Modal visible animationType="slide" onRequestClose={onClose}><View style={s.screen}><ScrollView contentContainerStyle={{padding:14,gap:12}}>
   <View style={s.head}><Pressable accessibilityRole="button" onPress={onClose} style={s.close}><Text style={s.gold}>‹ Kapat</Text></Pressable><Text style={[s.badge,live&&{color:'#ff8f86'}]}>{live?'● CANLI':data.status==='finished'?'MAÇ SONU · TEKRAR':'BAŞLAMADI'}</Text></View>
-  <View style={s.board}><Text numberOfLines={2} style={[s.team,{color:HOME}]}>{data.home_name}</Text><View style={{alignItems:'center'}}><Text style={s.score}>{score[0]} : {score[1]}</Text><Text style={s.meta}>{now?.phase??'0′'}</Text></View><Text numberOfLines={2} style={[s.team,{color:AWAY}]}>{data.away_name}</Text></View>
-  {frames.length?<Pitch2D frame={frame} width={pitchWidth} mySide={data.my_side}/>:<View style={[s.panel,{alignItems:'center'}]}><Text style={s.meta}>Bu maç için saha görüntüsü yok; anlatım aşağıda.</Text></View>}
+  <View style={s.board}><View style={{flex:1,alignItems:'center',gap:4}}><CrestView crest={data.home_crest??defaultCrest(data.home_name)} size={40}/><Text numberOfLines={2} style={[s.team,{color:'#fff'}]}>{data.home_name}</Text></View><View style={{alignItems:'center'}}><Text style={s.score}>{score[0]} : {score[1]}</Text><Text style={s.meta}>{now?.phase??'0′'}</Text></View><View style={{flex:1,alignItems:'center',gap:4}}><CrestView crest={data.away_crest??defaultCrest(data.away_name)} size={40}/><Text numberOfLines={2} style={[s.team,{color:'#fff'}]}>{data.away_name}</Text></View></View>
+  {frames.length?<Pitch2D frame={frame} width={pitchWidth} mySide={data.my_side} colors={[kits.home.primary,kits.away.primary]}/>:<View style={[s.panel,{alignItems:'center'}]}><Text style={s.meta}>Bu maç için saha görüntüsü yok; anlatım aşağıda.</Text></View>}
   <Text style={s.body}>{(now?.text??'Takımlar sahada.').replaceAll('Ev sahibi',data.home_name).replaceAll('Deplasman',data.away_name)}</Text>
   {data.status==='finished'&&<View style={s.row}>{[1,2,4].map(v=><Pressable key={v} accessibilityRole="button" onPress={()=>{setSpeed(v);setPlaying(true)}} style={[s.chip,speed===v&&playing&&s.chipOn]}><Text style={s.gold}>{v}x</Text></Pressable>)}<Pressable accessibilityRole="button" onPress={()=>setPlaying(p=>!p)} style={s.chip}><Text style={s.gold}>{playing?'Duraklat':'Oynat'}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setCursor(frames.length-1)} style={s.chip}><Text style={s.gold}>Sonuca atla</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{setCursor(0);setPlaying(true)}} style={s.chip}><Text style={s.gold}>Baştan</Text></Pressable></View>}
   {live&&mine&&<View style={s.panel}>
