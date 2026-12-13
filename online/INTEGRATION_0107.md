@@ -1,0 +1,1 @@
+Claude PR #7 already merged on main; transfer talks integrated onto live 0.10.6 branch. Existing production migration 030 belongs to academy, so Claude's unpublished transfer migration is registered as 031. No previously applied migration modified.
