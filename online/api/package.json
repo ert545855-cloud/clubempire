@@ -10,7 +10,8 @@
     "start": "tsx src/server.ts",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "migrate": "tsx src/migrate.ts"
+    "migrate": "tsx src/migrate.ts",
+    "portraits:worker": "tsx src/portrait-worker.ts"
   },
   "dependencies": {
     "express": "5.1.0",

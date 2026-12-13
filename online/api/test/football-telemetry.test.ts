@@ -1,0 +1,4 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {simulateFootball} from '../src/football-physics.js';
+test('telemetry is deterministic, bounded and tied to physical outcomes',()=>{for(let seed=1;seed<=8;seed++){const a=simulateFootball(70,65,'balanced','attack',seed);assert.deepEqual(a,simulateFootball(70,65,'balanced','attack',seed));const events=a.events.flatMap(e=>e.telemetry?[e.telemetry]:[]);assert.equal(events.length,30);for(const e of events){assert.ok(e.possessionSeconds>=0&&e.possessionSeconds<=4.6);assert.ok(e.onTarget<=e.shots);assert.ok(e.completedPasses<=e.passes);assert.ok(e.threat>=0&&e.threat<=.45)}assert.equal(events.filter(e=>e.action==='goal'&&e.side===0).length,a.home);assert.equal(events.filter(e=>e.action==='goal'&&e.side===1).length,a.away)}});
