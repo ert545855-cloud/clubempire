@@ -43,20 +43,29 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 2>&1 | tee /tmp/dynasty-gradle.log; then
+              exit 0
+            fi
+            if ! grep -Eq 'status code 429|Too Many Requests|status code 503' /tmp/dynasty-gradle.log || [ "$attempt" = 3 ]; then
+              exit 1
+            fi
+            sleep $((attempt * 45))
+          done
       - name: Verify APK signature and collect output
         run: |
           set -euo pipefail
           mkdir -p dist-apk
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
-          cp "$APK" dist-apk/SPORTS-DYNASTY-0.9.4-online.apk
+          cp "$APK" dist-apk/SPORTS-DYNASTY-0.9.5-online.apk
           TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
-          "$TOOLS/apksigner" verify --verbose --print-certs dist-apk/SPORTS-DYNASTY-0.9.4-online.apk
-          "$TOOLS/aapt" dump badging dist-apk/SPORTS-DYNASTY-0.9.4-online.apk > dist-apk/badging.txt
+          "$TOOLS/apksigner" verify --verbose --print-certs dist-apk/SPORTS-DYNASTY-0.9.5-online.apk
+          "$TOOLS/aapt" dump badging dist-apk/SPORTS-DYNASTY-0.9.5-online.apk > dist-apk/badging.txt
           head -15 dist-apk/badging.txt
           cd dist-apk
-          sha256sum SPORTS-DYNASTY-0.9.4-online.apk > SHA256SUMS.txt
+          sha256sum SPORTS-DYNASTY-0.9.5-online.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: SPORTS-DYNASTY-Android-APK
@@ -68,4 +77,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "dynasty-online-${GITHUB_RUN_NUMBER}" SPORTS-DYNASTY-0.9.4-online.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "SPORTS DYNASTY Online 0.9.4 (${GITHUB_RUN_NUMBER})" --notes "Supabase API preconfigured. Android preview signed with test key. Not a production Play Store release." --prerelease
+          gh release create "dynasty-online-${GITHUB_RUN_NUMBER}" SPORTS-DYNASTY-0.9.5-online.apk SHA256SUMS.txt --target "$GITHUB_SHA" --title "SPORTS DYNASTY Online 0.9.5 (${GITHUB_RUN_NUMBER})" --notes "Supabase API preconfigured. Android preview signed with test key. Not a production Play Store release." --prerelease

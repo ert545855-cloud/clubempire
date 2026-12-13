@@ -2,7 +2,7 @@
   "expo": {
     "name": "SPORTS DYNASTY",
     "slug": "sports-dynasty",
-    "version": "0.9.4",
+    "version": "0.9.5",
     "orientation": "default",
     "userInterfaceStyle": "dark",
     "ios": {
@@ -11,7 +11,7 @@
     },
     "android": {
       "package": "com.sportsdynasty.clubempire",
-      "versionCode": 94
+      "versionCode": 95
     },
     "plugins": [
       "expo-secure-store",
