@@ -257,3 +257,62 @@ assert.equal((await call('/sports/football',undefined,buyer)).athletes.length,ol
 await call('/sports/football/list',{athleteId:loanAthlete.id,price:loanAthlete.value},buyer,409);
 if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});try{await db.query("UPDATE dynasty.player_loans SET ends_at=clock_timestamp()-interval '1 second' WHERE id=$1",[loan.id]);let returned=false;for(let i=0;i<20;i++){if((await call('/sports/football',undefined,seller)).athletes.some(x=>x.id===loanAthlete.id)){returned=true;break}await new Promise(r=>setTimeout(r,2000))}assert.ok(returned,'loan returns');}finally{await db.end()}}
 console.log('Bank idempotency, exchange, federation succession and player loan return verified');
+
+const managerAccount=await call('/auth/register',{email:'manager'+suffix+'@example.test',password:creds.password},undefined,201),chairAccount=await call('/auth/register',{email:'chair'+suffix+'@example.test',password:creds.password},undefined,201);
+const managerToken=managerAccount.token,chairToken=chairAccount.token;
+await call('/governance/profile',{username:'manager_'+suffix,name:'Branch Manager',country:'TR'},managerToken);
+await call('/governance/profile',{username:'chair_'+suffix,name:'League President',country:'TR'},chairToken);
+assert.equal((await call('/me',undefined,managerToken)).company,null);
+assert.equal((await call('/governance',undefined,managerToken)).profile.username,'manager_'+suffix);
+const govSeller=(await call('/sports/football',undefined,seller)).club.id,govBuyer=(await call('/sports/football',undefined,buyer)).club.id;
+const govBranch='/governance/branches/'+govBuyer;
+await call(govBranch,undefined,managerToken,403);
+await call(govBranch+'/invite',{username:'manager_'+suffix},seller,403);
+const govInvite=await call(govBranch+'/invite',{username:'manager_'+suffix},buyer);
+await call('/governance/invites/'+govInvite.id+'/respond',{accept:true},chairToken,404);
+await call('/governance/invites/'+govInvite.id+'/respond',{accept:true},managerToken);
+assert.ok((await call('/governance',undefined,managerToken)).jobs.some(c=>c.id===govBuyer));
+await call(govBranch+'/tactic',{tactic:'defense'},managerToken);
+assert.equal((await call('/management/football',undefined,buyer)).tactic,'defense');
+await call('/governance/branches/'+govSeller+'/tactic',{tactic:'attack'},managerToken,403);
+await call(govBranch+'/invite',{username:'chair_'+suffix},buyer,409);
+const managerClub=await call(govBranch,undefined,managerToken);
+const availableManagerPlayers=managerClub.athletes.filter(a=>!a.suspension_matches&&(!a.injured_until||Date.parse(a.injured_until)<=Date.now())&&Date.parse(a.expires_at)>Date.now());
+if(availableManagerPlayers.length>=11){
+ const picks=availableManagerPlayers.slice(0,11).map((a,slot)=>({athleteId:a.id,slot,instruction:'balanced'}));
+ await call(govBranch+'/lineup',{formation:'4-3-3',players:picks},managerToken);
+ assert.equal((await call(govBranch,undefined,managerToken)).lineup.players.length,11);
+ await call(govBranch+'/lineup',{formation:'4-3-3',players:picks.map((a,i)=>i===0?{...a,athleteId:randomUUID()}:a)},managerToken,409);
+}
+const govAvailable=(await call('/sports/football',undefined,seller)).athletes.find(a=>!a.listing_id&&a.id!==loanAthlete.id);
+assert.ok(govAvailable);
+const govListing=await call('/sports/football/list',{athleteId:govAvailable.id,price:govAvailable.value},seller,201);
+const govReq=await call(govBranch+'/request-transfer',{listingId:govListing.id},managerToken);
+await call('/governance/transfer/'+govReq.id+'/respond',{approve:true},managerToken,404);
+assert.equal((await call('/governance/transfer/'+govReq.id+'/respond',{approve:true},buyer)).status,'approved');
+assert.ok((await call('/sports/football',undefined,buyer)).athletes.some(a=>a.id===govAvailable.id));
+await call('/governance/transfer/'+govReq.id+'/respond',{approve:true},buyer,409);
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+ const {rows:[season]}=await db.query("SELECT id FROM dynasty.seasons WHERE sport='football' AND starts_at<=now() AND ends_at>now() ORDER BY starts_at DESC LIMIT 1");
+ assert.ok(season);
+ await db.query("INSERT INTO dynasty.competition_entries(season_id,club_id,division) VALUES($1,$2,5),($1,$3,5) ON CONFLICT(season_id,club_id) DO UPDATE SET division=5",[season.id,govSeller,govBuyer]);
+ const leagueKey={seasonId:season.id,division:5};
+ await call('/governance/leagues/stand',leagueKey,managerToken,403);
+ await call('/governance/leagues/stand',leagueKey,buyer,403);
+ await call('/governance/leagues/stand',leagueKey,chairToken);
+ const gd=await call('/governance/leagues/'+season.id+'/5',undefined,buyer),candidate=gd.candidates.find(x=>x.username==='chair_'+suffix);
+ assert.ok(candidate);await call('/governance/leagues/vote',{...leagueKey,candidateId:candidate.user_id},managerToken,403);
+ assert.equal((await call('/governance/leagues/vote',{...leagueKey,candidateId:candidate.user_id},buyer)).elected,false);
+ assert.equal((await call('/governance/leagues/vote',{...leagueKey,candidateId:candidate.user_id},seller)).elected,true);
+ const inspect={...leagueKey,clubId:govBuyer,outcome:'warning',note:'Test inspection warning'};
+ await call('/governance/leagues/inspect',inspect,buyer,403);
+ await call('/governance/leagues/inspect',inspect,chairToken);
+ assert.ok((await call('/governance/leagues/'+season.id+'/5',undefined,chairToken)).inspections.some(i=>i.note===inspect.note));
+ }finally{await db.end()}
+}
+await call(govBranch+'/remove',{},buyer);
+await call(govBranch+'/tactic',{tactic:'attack'},managerToken,403);
+assert.equal((await call('/governance',undefined,managerToken)).jobs.length,0);
+console.log('Governance HTTP smoke: real worker profile, scoped invitation, forbidden access, tactics, transfer approval, election, inspection, revocation');
