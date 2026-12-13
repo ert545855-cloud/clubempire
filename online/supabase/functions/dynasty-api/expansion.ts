@@ -1,3 +1,4 @@
+import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.ts';
 import {footballSquads} from './match-squad.ts';
 import {Router} from 'npm:express@5.1.0';
 import {z} from 'npm:zod@4.1.12';
@@ -21,11 +22,11 @@ export const FORMATIONS:Record<Sport,Record<string,string[]>>={
 };
 router.get('/career/:sport',async(req,res)=>{const sport=sportParam.parse(req.params.sport);res.json(await tx(async c=>{const {cl}=await ctx(c,res.locals.user.id,sport);
  const {rows:[lineup]}=await c.query('SELECT formation,players FROM dynasty.lineups WHERE club_id=$1',[cl.id]);
- const {rows:athletes}=await c.query("SELECT a.id,a.name,a.position,a.rating,a.condition,a.injured_until,ac.wage_per_min,ac.expires_at FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE a.club_id=$1 ORDER BY a.rating DESC,a.id",[cl.id]);return {lineup:lineup??null,formations:FORMATIONS[sport],athletes}}))});
+ const {rows:athletes}=await c.query("SELECT a.id,a.name,a.position,a.rating,a.condition,a.injured_until,a.suspension_matches,a.yellow_cards,ac.wage_per_min,ac.expires_at FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE a.club_id=$1 ORDER BY a.rating DESC,a.id",[cl.id]);return {lineup:lineup??null,formations:FORMATIONS[sport],athletes}}))});
 router.post('/career/:sport/lineup',async(req,res)=>{
  const sport=sportParam.parse(req.params.sport),v=z.object({formation:z.string().max(20),players:z.array(z.object({athleteId:uuid,slot:z.number().int().min(0).max(10),instruction:z.enum(['balanced','attack','defense','press','conserve'])}).strict()).max(11)}).strict().parse(req.body),slots=FORMATIONS[sport][v.formation];
  if(!slots||v.players.length!==slots.length||new Set(v.players.map(x=>x.athleteId)).size!==slots.length||new Set(v.players.map(x=>x.slot)).size!==slots.length||v.players.some(x=>x.slot>=slots.length))return fail('Geçersiz diziliş',400);
- await tx(async c=>{const {cl}=await ctx(c,res.locals.user.id,sport);const q=await c.query("SELECT a.id FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL AND ac.expires_at>clock_timestamp() WHERE a.club_id=$1 AND a.id=ANY($2::uuid[]) AND (a.injured_until IS NULL OR a.injured_until<=clock_timestamp())",[cl.id,v.players.map(x=>x.athleteId)]);if(q.rowCount!==slots.length)return fail('Uygun olmayan sporcu');
+ await tx(async c=>{const {cl}=await ctx(c,res.locals.user.id,sport);const q=await c.query("SELECT a.id FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL AND ac.expires_at>clock_timestamp() WHERE a.club_id=$1 AND a.id=ANY($2::uuid[]) AND (a.injured_until IS NULL OR a.injured_until<=clock_timestamp()) AND a.suspension_matches=0",[cl.id,v.players.map(x=>x.athleteId)]);if(q.rowCount!==slots.length)return fail('Uygun olmayan sporcu');
  await c.query('INSERT INTO dynasty.lineups(club_id,formation,players) VALUES($1,$2,$3) ON CONFLICT(club_id) DO UPDATE SET formation=excluded.formation,players=excluded.players,updated_at=clock_timestamp()',[cl.id,v.formation,JSON.stringify(v.players)])});res.json({ok:true});
 });
 router.post('/career/:sport/renew',async(req,res)=>{
@@ -39,8 +40,8 @@ router.post('/career/:sport/renew',async(req,res)=>{
  await cashMove(c,id,'contract_renewal',-cost,'renew:'+randomUUID());await c.query('UPDATE dynasty.athlete_contracts SET ended_at=clock_timestamp() WHERE id=$1',[old.id]);
  const {rows:[next]}=await c.query("INSERT INTO dynasty.athlete_contracts(athlete_id,club_id,wage_per_min,expires_at) VALUES($1,$2,$3,greatest(clock_timestamp(),$4::timestamptz)+$5::int*interval '1 day') RETURNING expires_at,wage_per_min",[a.id,cl.id,wage.toString(),old.expires_at,v.days]);await rates(c,id);return next}));
 });
-export async function selectedStrength(c:pg.PoolClient,id:string,sport:Sport,tactic:string){
- const {rows}=await c.query("SELECT a.id,a.rating,a.form,a.morale,a.condition,a.attributes,a.position FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL AND ac.expires_at>clock_timestamp() WHERE a.club_id=$1 AND (a.injured_until IS NULL OR a.injured_until<=clock_timestamp())",[id]);
+export async function selectedStrength(c:pg.PoolClient,id:string,sport:Sport,tactic:string,competitive=false){
+ const {rows}=await c.query("SELECT a.id,a.rating,a.form,a.morale,a.condition,a.attributes,a.position FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL AND ac.expires_at>clock_timestamp() WHERE a.club_id=$1 AND (a.injured_until IS NULL OR a.injured_until<=clock_timestamp()) AND (NOT $2::boolean OR a.suspension_matches=0)",[id,competitive]);
  const {rows:[coach]}=await c.query("SELECT skill FROM dynasty.employees WHERE club_id=$1 AND role='coach'",[id]);
  const {rows:[lineup]}=await c.query('SELECT formation,players FROM dynasty.lineups WHERE club_id=$1',[id]);if(!lineup)return teamStrength(sport,rows,coach?.skill??0,tactic);
  const slots=FORMATIONS[sport][lineup.formation];if(!slots)return teamStrength(sport,rows,coach?.skill??0,tactic);
@@ -90,8 +91,10 @@ export async function processCups(){
  const {rows}=await pool.query("SELECT id,cup_id FROM dynasty.cup_games WHERE finished_at IS NULL AND scheduled_at<=now() ORDER BY scheduled_at LIMIT 10");
  for(const hint of rows)await tx(async c=>{await c.query('SELECT id FROM dynasty.cups WHERE id=$1 FOR UPDATE',[hint.cup_id]);const {rows:[g]}=await c.query('SELECT * FROM dynasty.cup_games WHERE id=$1 AND finished_at IS NULL FOR UPDATE',[hint.id]);if(!g)return;
  const {rows:clubs}=await c.query('SELECT * FROM dynasty.clubs WHERE id=ANY($1::uuid[])',[[g.home_id,g.away_id]]);const h=clubs.find(x=>x.id===g.home_id),a=clubs.find(x=>x.id===g.away_id);for(const id of [h.company_id,a.company_id].sort())await settle(c,id);
- const hStrength=await selectedStrength(c,h.id,h.sport,h.tactic),aStrength=await selectedStrength(c,a.id,a.sport,a.tactic);const result=simulateLeague(h.sport,hStrength,aStrength,h.tactic,a.tactic,await footballSquads(c,h.sport,h.id,a.id,h.tactic,a.tactic,hStrength,aStrength));
- const winner=result.home===result.away?(await selectedStrength(c,h.id,h.sport,h.tactic)>=await selectedStrength(c,a.id,a.sport,a.tactic)?h:a):result.home>result.away?h:a;
+ if((await c.query("SELECT 1 FROM dynasty.matches WHERE status='live' AND (home_id=ANY($1::uuid[]) OR away_id=ANY($1::uuid[])) UNION ALL SELECT 1 FROM dynasty.friendly_matches WHERE status='live' AND (home_id=ANY($1::uuid[]) OR away_id=ANY($1::uuid[])) LIMIT 1",[[h.id,a.id]])).rowCount)return;
+ const hStrength=await selectedStrength(c,h.id,h.sport,h.tactic,true),aStrength=await selectedStrength(c,a.id,a.sport,a.tactic,true);const result=simulateLeague(h.sport,hStrength,aStrength,h.tactic,a.tactic,await footballSquads(c,h.sport,h.id,a.id,h.tactic,a.tactic,hStrength,aStrength,true));
+ const winner=result.home===result.away?(hStrength>=aStrength?h:a):result.home>result.away?h:a;
+ await consumeMatchBans(c,h.sport,[h.id,a.id]);await settleMatchDiscipline(c,'cup:'+g.id,h.sport,result.events,true);
  await c.query('UPDATE dynasty.cup_games SET winner_id=$2,home_score=$3,away_score=$4,events=$5,finished_at=now() WHERE id=$1',[g.id,winner.id,result.home,result.away,JSON.stringify(result.events)]);
  await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'cup',$2,$3,$4) ON CONFLICT DO NOTHING",['cup:'+g.id,h.sport,h.name+' '+result.home+' : '+result.away+' '+a.name,'Kupa sonucu · Kazanan '+winner.name]);
  if(g.round===2){await cashMove(c,winner.company_id,'cup_reward',2500000n,'cup:'+g.cup_id);await c.query("UPDATE dynasty.cups SET status='finished',champion_id=$2 WHERE id=$1",[g.cup_id,winner.id])}else{const {rows:w}=await c.query('SELECT winner_id FROM dynasty.cup_games WHERE cup_id=$1 AND round=1 AND finished_at IS NOT NULL ORDER BY slot',[g.cup_id]);if(w.length===2)await c.query("INSERT INTO dynasty.cup_games(cup_id,round,slot,home_id,away_id,scheduled_at) VALUES($1,2,1,$2,$3,now()+interval '1 hour') ON CONFLICT DO NOTHING",[g.cup_id,w[0].winner_id,w[1].winner_id])}

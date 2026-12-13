@@ -1,3 +1,4 @@
+import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.js';
 import {footballSquads} from './match-squad.js';
 import {Router} from 'express';
 import {z} from 'zod';
@@ -63,16 +64,18 @@ export async function processMatches(){
  const {rows:[a]}=await c.query('SELECT cl.*,co.owner_id FROM dynasty.clubs cl JOIN dynasty.companies co ON co.id=cl.company_id WHERE cl.id=$1',[m.away_id]);
  if(m.status==='scheduled'){
  if((await c.query("SELECT 1 FROM dynasty.matches WHERE status='live' AND (home_id=ANY($1::uuid[]) OR away_id=ANY($1::uuid[])) UNION ALL SELECT 1 FROM dynasty.friendly_matches WHERE status='live' AND (home_id=ANY($1::uuid[]) OR away_id=ANY($1::uuid[])) LIMIT 1",[[h.id,a.id]])).rowCount)return;
- const hs=await selectedStrength(c,h.id,h.sport,h.tactic),as=await selectedStrength(c,a.id,a.sport,a.tactic);
- const result=simulateLeague(h.sport,hs||h.ai_strength||0,as||a.ai_strength||0,h.tactic,a.tactic,await footballSquads(c,h.sport,h.id,a.id,h.tactic,a.tactic,hs||h.ai_strength||0,as||a.ai_strength||0));
+ const hs=await selectedStrength(c,h.id,h.sport,h.tactic,true),as=await selectedStrength(c,a.id,a.sport,a.tactic,true);
+ const result=simulateLeague(h.sport,hs||h.ai_strength||0,as||a.ai_strength||0,h.tactic,a.tactic,await footballSquads(c,h.sport,h.id,a.id,h.tactic,a.tactic,hs||h.ai_strength||0,as||a.ai_strength||0,true));
+ await consumeMatchBans(c,h.sport,[h.id,a.id]);
  await c.query("UPDATE dynasty.matches SET status='live',started_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);return;
  }
  const result={home:m.home_score as number,away:m.away_score as number,events:m.events};
+ await settleMatchDiscipline(c,'league:'+m.id,h.sport,result.events,true);
  await c.query("UPDATE dynasty.matches SET status='finished',finished_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);
  for(const [cl,score,opponent] of [[h,result.home,result.away],[a,result.away,result.home]] as const){
  const win=score>opponent,draw=score===opponent;
  await c.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+$2)),form=greatest(0,least(100,form+$3)),condition=greatest(0,condition-8) WHERE club_id=$1',[cl.id,win?4:draw?1:-3,win?3:draw?0:-2]);
- if(randomInt(100)<10)await c.query("UPDATE dynasty.athletes SET injured_until=clock_timestamp()+interval '6 hours' WHERE id=(SELECT id FROM dynasty.athletes WHERE club_id=$1 AND (injured_until IS NULL OR injured_until<=clock_timestamp()) ORDER BY random() LIMIT 1)",[cl.id]);
+ if(h.sport!=='football'&&randomInt(100)<10)await c.query("UPDATE dynasty.athletes SET injured_until=clock_timestamp()+interval '6 hours' WHERE id=(SELECT id FROM dynasty.athletes WHERE club_id=$1 AND (injured_until IS NULL OR injured_until<=clock_timestamp()) ORDER BY random() LIMIT 1)",[cl.id]);
  await cashMove(c,cl.company_id,'league_income',win?500000n:draw?250000n:100000n,'match:'+m.id);
  await c.query('UPDATE dynasty.companies SET reputation=reputation+$2,fans=fans+$3 WHERE id=$1',[cl.company_id,win?5:2,win?100:30]);
  if(cl.ai_strength===null)await c.query("INSERT INTO dynasty.notifications(user_id,kind,body) VALUES($1,'match',$2)",[cl.owner_id,cl.name+' · '+score+' : '+opponent]);

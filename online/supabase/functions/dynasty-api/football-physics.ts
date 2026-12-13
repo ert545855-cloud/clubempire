@@ -3,7 +3,7 @@
 // Each 3-minute game interval contains a 4.6-second simulated action (not 90 minutes of tracking).
 export type PhysicsFrame=number[];
 export type FootballTelemetry={side:0|1;possessionSeconds:number;shots:number;onTarget:number;passes:number;completedPasses:number;threat:number;action:'goal'|'save'|'shot'|'pass'|'out';actorSlot:number};
-export type MatchAthlete={id:string|null;name:string;position:string;condition:number;rating:number};
+export type MatchAthlete={id:string|null;name:string;position:string;condition:number;rating:number;unavailable?:boolean};
 export type MatchSquad={formation:string;tactic:string;starters:MatchAthlete[];bench:MatchAthlete[]};
 export type MatchIncident={kind:'yellow'|'red'|'injury'|'substitution';side:0|1;slot:number;athlete:MatchAthlete;replacement?:MatchAthlete};
 export type FootballEvent={phase:string;home:number;away:number;text:string;frames?:PhysicsFrame[];telemetry?:FootballTelemetry;lineups?:[MatchSquad,MatchSquad];athlete?:MatchAthlete;incident?:MatchIncident;header?:boolean;dismissed?:number[];condition?:[number,number]};
@@ -13,8 +13,9 @@ function rng(seed:number){let s=seed>>>0;return()=>{s=(Math.imul(s,1664525)+1013
 const lineup=[[-23.4,0],[-14,-10],[-14,-3.3],[-14,3.3],[-14,10],[-4,-8],[-4,0],[-4,8],[7,-10],[9,0],[7,10]];
 export function simulateFootball(homeStrength:number,awayStrength:number,homeTactic:string,awayTactic:string,seed:number,squads?:[MatchSquad,MatchSquad]){
  const random=rng(seed),strength=[clamp(homeStrength,0,100),clamp(awayStrength,0,100)],tactics=[homeTactic,awayTactic];let home=0,away=0;
- const events:FootballEvent[]=[{phase:'0′',home,away,text:'Hakemin düdüğüyle maç başladı.',...(squads?{lineups:squads}:{})}];
+ const events:FootballEvent[]=[{phase:'0′',home,away,text:'Hakemin düdüğüyle maç başladı.',...(squads?{lineups:squads,dismissed:squads.flatMap((s,i)=>s.starters.flatMap((a,j)=>a.unavailable?[i*11+j]:[]))}:{})}];
  const rulesRandom=rng(seed^0x5d0c1a2b),active=squads?.map(s=>s.starters.map(a=>({...a}))),bench=squads?.map(s=>s.bench.map(a=>({...a}))),dismissed=new Set<number>(),booked=new Set<number>(),subs=[0,0];
+ for(const s of [0,1])for(let i=0;i<11;i++)if(active?.[s]?.[i]?.unavailable)dismissed.add(s*11+i);
  const isActive=(s:number,i:number)=>!dismissed.has(s*11+i);
  const avgCondition=(s:number)=>{const a=active?.[s]?.filter((_,i)=>isActive(s,i));return a?.length?round(a.reduce((n,p)=>n+p.condition,0)/a.length):0};
  const record=(minute:number,incident:MatchIncident,text:string)=>events.push({phase:minute+'′',home,away,text,incident,dismissed:[...dismissed],...(active?{condition:[avgCondition(0),avgCondition(1)] as [number,number]}:{})});

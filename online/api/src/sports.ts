@@ -1,3 +1,4 @@
+import {settleMatchDiscipline} from './match-discipline.js';
 import {footballSquads} from './match-squad.js';
 import {randomInt} from 'node:crypto';
 import {Router} from 'express';
@@ -118,6 +119,7 @@ router.post('/sports/:sport/practice',async(req,res)=>{
  const sport=sportParam.parse(req.params.sport),v=z.object({opponentId:uuid.optional()}).strict().parse(req.body);
  const result=await tx(async c=>{
   const id=await company(c,res.locals.user.id);await settle(c,id);const cl=await club(c,id,sport);
+  if((await c.query("SELECT 1 FROM dynasty.matches WHERE status='live' AND (home_id=$1 OR away_id=$1) UNION ALL SELECT 1 FROM dynasty.friendly_matches WHERE status='live' AND (home_id=$1 OR away_id=$1) LIMIT 1",[cl.id])).rowCount)return bad('Kulübün canlı maçı var');
   if((await c.query("SELECT 1 FROM dynasty.practice_matches WHERE club_id=$1 AND created_at>clock_timestamp()-interval '4 hours'",[cl.id])).rowCount)return bad('Yeni hazırlık maçı için 4 saat bekle');
   const roster=async(clubId:string)=>(await c.query("SELECT a.rating,a.form,a.morale,a.condition,a.attributes,a.position FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL AND ac.expires_at>clock_timestamp() WHERE a.club_id=$1 AND (a.injured_until IS NULL OR a.injured_until<=clock_timestamp())",[clubId])).rows;
   const coach=async(clubId:string)=>(await c.query("SELECT skill FROM dynasty.employees WHERE club_id=$1 AND role='coach'",[clubId])).rows[0]?.skill??0;
@@ -130,6 +132,7 @@ router.post('/sports/:sport/practice',async(req,res)=>{
   }
   const result=simulateLeague(sport,strength,opponentStrength,cl.tactic,opponentTactic,await footballSquads(c,sport,cl.id,v.opponentId??null,cl.tactic,opponentTactic,strength,opponentStrength));
   const {rows:[match]}=await c.query('INSERT INTO dynasty.practice_matches(club_id,own_score,opponent_score,opponent_name,events) VALUES($1,$2,$3,$4,$5) RETURNING *',[cl.id,result.home,result.away,opponentName,JSON.stringify(result.events)]);
+  await settleMatchDiscipline(c,'practice:'+match.id,sport,result.events,false);
   await c.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+$2)),form=greatest(0,least(100,form+$3)) WHERE club_id=$1',[cl.id,result.home>result.away?3:result.home<result.away?-2:0,result.home>result.away?2:result.home<result.away?-1:0]);
   await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'match',$2,$3,$4) ON CONFLICT DO NOTHING",['practice:'+match.id,sport,cl.name+' '+result.home+' : '+result.away+' '+opponentName,'Dostluk karşılaşması tamamlandı. Lig puanını etkilemez.']);
   return match;

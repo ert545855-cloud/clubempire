@@ -1,3 +1,4 @@
+import {settleMatchDiscipline} from './match-discipline.ts';
 import {footballSquads} from './match-squad.ts';
 import {Router} from 'npm:express@5.1.0';
 import {z} from 'npm:zod@4.1.12';
@@ -56,6 +57,7 @@ export async function processFriendlies(){
   const h=await selectedStrength(c,m.home_id,p.sport,p.tactic),a=await selectedStrength(c,m.away_id,p.sport,p.away_tactic),result=simulateLeague(p.sport,h,a,p.tactic,p.away_tactic,await footballSquads(c,p.sport,m.home_id,m.away_id,p.tactic,p.away_tactic,h,a));
   await c.query("UPDATE dynasty.friendly_matches SET status='live',started_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);return;
  }
+ await settleMatchDiscipline(c,'friendly:'+m.id,p.sport,m.events,false);
  await c.query("UPDATE dynasty.friendly_matches SET status='finished',finished_at=clock_timestamp() WHERE id=$1",[m.id]);
  for(const [cl,score,opp,owner] of [[m.home_id,m.home_score,m.away_score,p.home_owner],[m.away_id,m.away_score,m.home_score,p.away_owner]] as const){
   await c.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+$2)),form=greatest(0,least(100,form+$3)) WHERE club_id=$1',[cl,score>opp?3:score<opp?-2:0,score>opp?2:score<opp?-1:0]);

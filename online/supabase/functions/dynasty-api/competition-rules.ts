@@ -23,6 +23,7 @@ export function simulateLeague(sport:Sport,home:number,away:number,ht:string,at:
  const edge=(home-away+2)/120;
  const homeChance=clamp(.5+edge+attack(ht)-def(at),.1,.9),awayChance=clamp(.5-edge+attack(at)-def(ht),.1,.9);
  if(sport==='football'){
+ if(squads){const available=squads.map(s=>s.starters.filter(a=>!a.unavailable).length);if(available.some(n=>n<7)){h=available[0]>=7?3:0;a=available[1]>=7?3:0;events.push({phase:'0′',home:0,away:0,text:'Kadro kontrolü',lineups:squads});add('Hükmen','En az 7 uygun sporcu şartı karşılanmadı.');return {home:h,away:a,events}}}
  const f=simulateFootball(home,away,ht,at,randomInt(0x7fffffff),squads);h=f.home;a=f.away;events.push(...f.events);
  }else if(sport==='basketball'){
   for(let q=1;q<=4;q++){const bh=h,ba=a;
