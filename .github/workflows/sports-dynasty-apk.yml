@@ -73,6 +73,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Enable hardware acceleration
         run: |
           test -c /dev/kvm

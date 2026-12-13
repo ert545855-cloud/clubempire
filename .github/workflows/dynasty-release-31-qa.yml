@@ -21,6 +21,8 @@ jobs:
           cd release-qa
           sha256sum -c SHA256SUMS.txt
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Enable hardware acceleration
         run: |
           test -c /dev/kvm
