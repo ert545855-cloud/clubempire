@@ -1,0 +1,60 @@
+name: SPORTS DYNASTY deploy
+# Every merge to main that touches the online API puts it live on Supabase:
+# 1) database migrations (same runner the API uses, idempotent, advisory-locked)
+# 2) the dynasty-api edge function (JWT gateway check off: the API authenticates itself)
+# 3) a health check that confirms the expected schema version is in place.
+# Needs repository secrets SUPABASE_ACCESS_TOKEN and SUPABASE_DB_URL (session pooler URI).
+on:
+  push:
+    branches: [main]
+    paths: ['online/api/**','online/supabase/**','.github/workflows/sports-dynasty-deploy.yml']
+  workflow_dispatch:
+concurrency:
+  group: sports-dynasty-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_REF: qeprqyhtxumrmemnwmct
+      HAS_SECRETS: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' && secrets.SUPABASE_DB_URL != '' }}
+    steps:
+      - name: Secrets check
+        if: env.HAS_SECRETS != 'true'
+        run: echo "::warning::SUPABASE_ACCESS_TOKEN or SUPABASE_DB_URL is missing; nothing was deployed. Add them under Settings > Secrets and variables > Actions."
+      - uses: actions/checkout@v4
+        if: env.HAS_SECRETS == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_SECRETS == 'true'
+        with:
+          node-version: 22
+      - name: Install API dependencies
+        if: env.HAS_SECRETS == 'true'
+        working-directory: online/api
+        run: npm install --no-audit --no-fund
+      - name: Apply database migrations
+        if: env.HAS_SECRETS == 'true'
+        working-directory: online/api
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: npx tsx -e "import('./src/migrate.ts').then(async m=>{await m.migrate();const {pool}=await import('./src/db.ts');const {rows}=await pool.query('SELECT max(version) AS v FROM dynasty.migrations');console.log('schema version',rows[0].v);process.exit(0)}).catch(e=>{console.error(e);process.exit(1)})"
+      - uses: supabase/setup-cli@v1
+        if: env.HAS_SECRETS == 'true'
+        with:
+          version: latest
+      - name: Deploy edge function
+        if: env.HAS_SECRETS == 'true'
+        working-directory: online
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy dynasty-api --project-ref "$PROJECT_REF" --no-verify-jwt
+      - name: Health check
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          for i in $(seq 1 12); do
+            body=$(curl -fsS "https://$PROJECT_REF.supabase.co/functions/v1/dynasty-api/health" || true)
+            echo "$body"
+            if echo "$body" | grep -q '"ok":true'; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Health check failed after deploy"; exit 1
