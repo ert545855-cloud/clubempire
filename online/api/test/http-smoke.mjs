@@ -505,3 +505,16 @@ await call('/academy/football/'+academy.prospects[1].id+'/action',{action:'relea
 const listed=await call('/academy/football/'+academy.prospects[2].id+'/action',{action:'list'},buyer);assert.ok(listed.listingId);
 assert.equal((await call('/academy/football',undefined,buyer)).prospects.length,academy.prospects.length-3);
 console.log('Youth academy: season intake, idempotency, scoped promotion, release and existing transfer listing');
+
+const privateLeague=await call('/friend-leagues',{name:'Dostluk '+suffix,capacity:5},seller);
+assert.equal(privateLeague.teams.length,1);assert.equal(privateLeague.owner,true);
+await call('/friend-leagues/'+privateLeague.id,undefined,buyer,404);
+const privateJoin=await call('/friend-leagues/join',{code:privateLeague.inviteCode},buyer);assert.equal(privateJoin.teams.length,2);
+await call('/friend-leagues/'+privateLeague.id+'/start',{},buyer,403);
+await call('/friend-leagues/'+privateLeague.id+'/remove',{teamId:privateJoin.teams.find(t=>t.club_id===friendlyOpponent).id},seller);
+await call('/friend-leagues/'+privateLeague.id,undefined,buyer,404);
+await call('/friend-leagues/join',{code:privateLeague.inviteCode},buyer);
+const privateStart=await call('/friend-leagues/'+privateLeague.id+'/start',{},seller);assert.equal(privateStart.teams.length,5);assert.equal(privateStart.fixtures.length,10);assert.equal(privateStart.teams.filter(t=>t.ai_strength!==null).length,3);
+assert.equal((await call('/friend-leagues/'+privateLeague.id+'/start',{},seller)).fixtures.length,10);
+assert.ok(privateStart.standings.every(t=>t.points===0));
+console.log('Friend league smoke: invite, ownership, removal, odd capacity, AI fill, fixtures and idempotent start');
