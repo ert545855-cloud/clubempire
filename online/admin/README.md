@@ -1,0 +1,4 @@
+# SPORTS DYNASTY web yönetim merkezi
+Canonical deployment: https://yigitoperasyon.store/ (root, not a subdomain), authorized by the owner. The www origin is supported as well. The static site replaces the old web project only after Hostinger account access and target verification. No DNS, nameserver, email, or website deletion was performed in this commit.
+
+Deploy only the files from online/admin to the root website document directory. Keep SSL active. Use the existing game admin account; server-side ops_admins grants and authenticated endpoints are required. No database secrets in the frontend. Character creation can target the free-agent market or a real club, with salary and audit record. Existing portrait generation worker needs explicit budget and configuration; no automatic paid image generation or new 3D rigs. Build package workflow produces a ZIP with index.html at its root.
