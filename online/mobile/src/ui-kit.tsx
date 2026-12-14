@@ -99,7 +99,7 @@ export function QuickAction({icon,label,onPress}:{icon:IconName;label:string;onP
 
 export function GoldButton({title,icon,onPress,disabled=false}:{title:string;icon?:IconName;onPress:()=>void;disabled?:boolean}){
  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({pressed})=>[k.goldBtn,disabled&&{opacity:.5},pressed&&{transform:[{scale:.98}]}]}>
-  <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none" viewBox="0 0 100 100"><Defs><LinearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#ffe08f"/><Stop offset=".5" stopColor="#f2c14e"/><Stop offset="1" stopColor="#c38f25"/></LinearGradient></Defs><Rect width="100" height="100" fill="url(#gb)"/></Svg>
+  <View style={k.goldShine}/>
   {icon&&<Icon name={icon} size={20} color="#2a1a02" width={2.2}/>}<Text style={k.goldBtnText}>{title}</Text></Pressable>;
 }
 
@@ -138,8 +138,8 @@ const k=StyleSheet.create({
  bar:{borderRadius:6,backgroundColor:'#20314f',overflow:'hidden'},
  quick:{flex:1,aspectRatio:.95,alignItems:'center',justifyContent:'center',gap:7,borderRadius:13,borderWidth:1,borderColor:T.line,backgroundColor:'#0f2142'},
  quickText:{color:T.text,fontSize:11.5,fontWeight:'800'},
- goldBtn:{minHeight:52,borderRadius:14,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,overflow:'hidden',borderWidth:1,borderColor:'#ffe7a6'},
- goldBtnText:{color:'#2a1a02',fontSize:17,fontWeight:'900'},
+ goldBtn:{backgroundColor:'#e9b440',minHeight:52,borderRadius:14,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,overflow:'hidden',borderWidth:1,borderColor:'#ffe7a6'},
+ goldShine:{position:'absolute',left:0,right:0,top:0,height:'50%',backgroundColor:'rgba(255,240,190,.35)'},goldBtnText:{color:'#2a1a02',fontSize:17,fontWeight:'900'},
  pill:{flexDirection:'row',alignItems:'center',gap:4,paddingLeft:5,paddingRight:7,height:32,borderRadius:16,borderWidth:1,borderColor:T.line,backgroundColor:'#0a1730',flexShrink:1},
  pillText:{color:T.text,fontWeight:'800',fontSize:13,flexShrink:1},
 });
