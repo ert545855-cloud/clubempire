@@ -7,8 +7,10 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api",
-        "EXPO_PUBLIC_PORTRAIT_CDN": "https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits"
-      }
+        "EXPO_PUBLIC_PORTRAIT_CDN": "https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits",
+        "EXPO_UPDATES_CHANNEL": "preview"
+      },
+      "channel": "preview"
     },
     "production": {
       "android": {
@@ -16,10 +18,12 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api",
-        "EXPO_PUBLIC_PORTRAIT_CDN": "https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits"
+        "EXPO_PUBLIC_PORTRAIT_CDN": "https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits",
+        "EXPO_UPDATES_CHANNEL": "production"
       },
       "ios": {},
-      "distribution": "store"
+      "distribution": "store",
+      "channel": "production"
     },
     "ios-simulator": {
       "distribution": "internal",
@@ -28,8 +32,10 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api",
-        "EXPO_PUBLIC_PORTRAIT_CDN": "https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits"
-      }
+        "EXPO_PUBLIC_PORTRAIT_CDN": "https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits",
+        "EXPO_UPDATES_CHANNEL": "preview"
+      },
+      "channel": "preview"
     }
   },
   "submit": {

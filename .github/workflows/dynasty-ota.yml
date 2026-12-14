@@ -1,0 +1,108 @@
+name: SPORTS DYNASTY OTA
+run-name: OTA ${{ inputs.operation }}
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [preview, promote, rollback]
+        required: true
+      source_run:
+        description: 'Successful preview/promote run ID (required for promotion/rollback)'
+        type: string
+        required: false
+      note:
+        description: 'Update notes / reason'
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: dynasty-ota-publish
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'preview'
+    uses: ./.github/workflows/sports-dynasty.yml
+  publish:
+    needs: checks
+    if: always() && github.ref == 'refs/heads/main' && ((inputs.operation == 'preview' && needs.checks.result == 'success') || (inputs.operation != 'preview' && needs.checks.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: online/mobile
+    env:
+      EXPO_PROJECT_ID: ${{ vars.EXPO_PROJECT_ID }}
+      EXPO_OWNER: ${{ vars.EXPO_OWNER }}
+      EXPO_UPDATES_CHANNEL: preview
+      EXPO_PUBLIC_API_URL: https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api
+      EXPO_PUBLIC_PORTRAIT_CDN: ${{ vars.DYNASTY_PORTRAIT_CDN || 'https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits' }}
+      OPERATION: ${{ inputs.operation }}
+      SOURCE_RUN: ${{ inputs.source_run }}
+      NOTE: ${{ inputs.note }}
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate configuration
+        env:
+          HAS_EXPO_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPO_PROJECT_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] || { echo "::error::Set a real EXPO_PROJECT_ID repository variable."; exit 1; }
+          test "$HAS_EXPO_TOKEN" = true || { echo "::error::EXPO_TOKEN secret missing."; exit 1; }
+          [[ "${#NOTE}" -ge 5 && "${#NOTE}" -le 200 ]]
+          case "$OPERATION" in
+            preview) test -z "$SOURCE_RUN" ;;
+            promote|rollback) [[ "$SOURCE_RUN" =~ ^[1-9][0-9]{0,19}$ ]] ;;
+            *) exit 1 ;;
+          esac
+      - name: Install and prepare assets
+        run: |
+          npm install --no-audit --no-fund
+          npm run generate:stadiums
+      - name: Validate referenced release
+        if: inputs.operation != 'preview'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          expected=preview
+          if [ "$OPERATION" = rollback ]; then expected=promote; fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" > "$RUNNER_TEMP/ota-source-run.json"
+          jq -e --arg expected "OTA $expected" '.head_branch=="main" and .event=="workflow_dispatch" and (.path|split("@")[0])==".github/workflows/dynasty-ota.yml" and .display_title==$expected and .status=="completed" and .conclusion=="success"' "$RUNNER_TEMP/ota-source-run.json" >/dev/null
+          mkdir -p "$RUNNER_TEMP/ota-source"
+          gh run download "$SOURCE_RUN" -R "$GITHUB_REPOSITORY" -n ota-receipt -D "$RUNNER_TEMP/ota-source"
+          group=$(jq -er --arg op "$expected" --arg run "$SOURCE_RUN" --arg project "$EXPO_PROJECT_ID" 'select(.operation==$op and .runId==$run and .projectId==$project)|.group' "$RUNNER_TEMP/ota-source/receipt.json")
+          [[ "$group" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]
+          printf 'SOURCE_GROUP=%s\n' "$group" >> "$GITHUB_ENV"
+      - name: Execute OTA publication
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ota-receipt"
+          case "$OPERATION" in
+            preview)
+              npx --yes eas-cli@latest update --channel preview --platform android --message "$NOTE" --json --non-interactive > "$RUNNER_TEMP/ota-receipt/result.json" ;;
+            promote)
+              npx --yes eas-cli@latest update:republish --group "$SOURCE_GROUP" --destination-channel production --platform android --message "$NOTE" --json --non-interactive > "$RUNNER_TEMP/ota-receipt/result.json" ;;
+            rollback)
+              npx --yes eas-cli@latest update:rollback "$SOURCE_GROUP" --platform android --message "$NOTE" --json --non-interactive > "$RUNNER_TEMP/ota-receipt/result.json" ;;
+          esac
+          group=''
+          if [ "$OPERATION" != rollback ]; then
+            group=$(jq -er '[..|objects|(.group // .groupId // empty)|strings]|unique|if length==1 then .[0] else error("Cannot identify a unique published update group") end' "$RUNNER_TEMP/ota-receipt/result.json")
+            [[ "$group" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]
+          fi
+          jq -n --arg op "$OPERATION" --arg group "$group" --arg run "$GITHUB_RUN_ID" --arg project "$EXPO_PROJECT_ID" --arg sha "$GITHUB_SHA" --arg source "$SOURCE_RUN" '{operation:$op,group:$group,runId:$run,projectId:$project,sha:$sha,sourceRun:$source}' > "$RUNNER_TEMP/ota-receipt/receipt.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ota-receipt
+          path: ${{ runner.temp }}/ota-receipt/
+          if-no-files-found: error
+          retention-days: 90

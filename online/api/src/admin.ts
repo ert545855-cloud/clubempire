@@ -28,6 +28,39 @@ router.get('/operations/admin/me',async(_req,res)=>{
  res.json({userId:res.locals.user.id,username:p?.username??null,role,roleLabel:ROLE_LABELS[role],permissions:permissionsOf(role)});
 });
 
+
+ // OTA release controls: server-held GitHub credential only; browser cannot specify a repo, ref, workflow or URL.
+const OTA_ROOT='https://api.github.com/repos/ert545855-cloud/clubempire';
+const OTA_WORKFLOW='dynasty-ota.yml';
+const OTA_INPUT=z.object({operation:z.enum(['preview','promote','rollback']),reason,confirm:z.literal(true),runId:z.string().regex(/^[1-9][0-9]{0,19}$/).optional()}).strict();
+const otaToken=()=>process.env.DYNASTY_GITHUB_OTA_TOKEN?.trim()||'';
+async function otaGithub(path:string,body?:object){
+ const token=otaToken();if(!token)return fail('OTA GitHub bağlantısı henüz yapılandırılmadı.',503);
+ let response:globalThis.Response;try{response=await fetch(OTA_ROOT+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(12000)});}catch{return fail('GitHub yayın servisine ulaşılamadı.',502)}
+ if(!response.ok)return fail('GitHub yayın işlemi başarısız ('+response.status+').',502);
+ return response.status===204?null:await response.json();
+}
+type OtaRun={id:number;display_title:string;status:string;conclusion:string|null;created_at:string;head_sha:string;head_branch:string;event:string;path?:string};
+const otaOperation=(run:OtaRun)=>/^OTA (preview|promote|rollback)$/.exec(run.display_title||'')?.[1]||'';
+async function otaRuns():Promise<OtaRun[]>{const d=await otaGithub('/actions/workflows/'+OTA_WORKFLOW+'/runs?per_page=30&branch=main');return (d?.workflow_runs||[]).filter((r:OtaRun)=>r.head_branch==='main'&&r.event==='workflow_dispatch'&&otaOperation(r))}
+router.get('/operations/admin/updates',need('team.manage'),async(_req,res)=>{
+ if(!otaToken())return res.json({configured:false,runs:[]});
+ const runs=await otaRuns();return res.json({configured:true,runs:runs.map(r=>({id:r.id,operation:otaOperation(r),status:r.status,conclusion:r.conclusion,createdAt:r.created_at,sha:r.head_sha,url:'https://github.com/ert545855-cloud/clubempire/actions/runs/'+r.id}))});
+});
+router.post('/operations/admin/updates',need('team.manage'),async(req,res)=>{
+ const v=OTA_INPUT.parse(req.body);if((v.operation==='preview')!==(!v.runId))return fail('Geçersiz referans yayın işi.');
+ const runs=await otaRuns();if(runs.some(r=>r.status!=='completed'))return fail('Başka bir OTA yayını devam ediyor.',409);
+ if(v.runId){
+  const run:OtaRun=await otaGithub('/actions/runs/'+v.runId);
+  const expected=v.operation==='promote'?'preview':'promote';
+  if(run.head_branch!=='main'||run.event!=='workflow_dispatch'||run.path?.split('@')[0]!=='.github/workflows/'+OTA_WORKFLOW||run.status!=='completed'||run.conclusion!=='success'||otaOperation(run)!==expected)return fail('Başarılı ve uygun OTA işi seçilmeli.');
+ }
+ const uid=res.locals.user.id;
+ await tx(c=>audit(c,uid,'ota_request','ota:'+v.operation,v.reason,{runId:v.runId??null}));
+ await otaGithub('/actions/workflows/'+OTA_WORKFLOW+'/dispatches',{ref:'main',inputs:{operation:v.operation,source_run:v.runId??'',note:v.reason}});
+ return res.status(202).json({accepted:true,operation:v.operation});
+});
+
 // ---------- Dashboard ----------
 const range=z.object({from:z.string().date().optional(),to:z.string().date().optional()}).strict();
 function window(q:unknown){const v=range.parse(q),to=v.to?new Date(v.to+'T23:59:59.999Z'):new Date(),from=v.from?new Date(v.from+'T00:00:00Z'):new Date(to.getTime()-29*864e5);if(from>to||to.getTime()-from.getTime()>366*864e5)fail('Tarih aralığı en fazla bir yıl olabilir');return {from,to}}

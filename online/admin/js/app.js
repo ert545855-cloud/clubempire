@@ -9,6 +9,7 @@ import studio from './pages/studio.js';
 import team from './pages/team.js';
 import audit from './pages/audit.js';
 import roadmap from './pages/roadmap.js';
+import updates from './pages/updates.js';
 
 const PAGES=[
  {id:'dashboard',label:'Kontrol merkezi',icon:'grid',group:'Operasyon',render:dashboard},
@@ -18,6 +19,7 @@ const PAGES=[
  {id:'team',label:'Ekip ve yetkiler',icon:'shield',group:'Sistem',render:team},
  {id:'audit',label:'İşlem kayıtları',icon:'log',group:'Sistem',render:audit},
  {id:'roadmap',label:'Geliştirme takibi',icon:'map',group:'Sistem',render:roadmap},
+ {id:'updates',label:'Oyun güncellemeleri (OTA)',icon:'upload',group:'Sistem',render:updates,perm:'team.manage'},
 ];
 const ctx={me:null,can:p=>!!ctx.me?.permissions.includes(p),go,refreshBadges};
 
