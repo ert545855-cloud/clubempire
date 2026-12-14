@@ -629,3 +629,239 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
  await call('/community/profiles/'+randomUUID()+'/museum',undefined,host,404);
  console.log('Trophy museum HTTP smoke: honours, cups, records and badges for a visible profile; unknown profiles are 404');
 }
+
+
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const adminToken=second.token;
+  const studio=await call('/operations/admin/character-studio',undefined,adminToken);
+  assert.ok(studio.rules.football.positions.includes('ST'));
+  const draft={requestId:randomUUID(),sport:'football',clubId:null,name:'Studio '+suffix,age:21,position:'ST',rating:72,potential:85,attributes:Object.fromEntries(studio.rules.football.stats.map(k=>[k,72])),reason:'Character studio integration test'};
+  await call('/operations/admin/character-studio',draft,managerToken,403);
+  await call('/operations/admin/character-studio',{...draft,potential:20},adminToken,400);
+  const created=await call('/operations/admin/character-studio',draft,adminToken,201);
+  assert.equal(created.athlete.id,draft.requestId);assert.equal(created.destination,'free_agents');
+  await call('/operations/admin/character-studio',draft,adminToken,409);
+  const {rows:[row]}=await db.query('SELECT a.free_agent_sport,a.club_id,j.status FROM dynasty.athletes a JOIN dynasty.portrait_jobs j ON j.athlete_id=a.id WHERE a.id=$1',[draft.requestId]);
+  assert.equal(row.free_agent_sport,'football');assert.equal(row.club_id,null);assert.equal(row.status,'pending');
+  const {rows:[auditRow]}=await db.query("SELECT count(*)::int AS n FROM dynasty.admin_audit WHERE action='character_create' AND target=$1",[draft.requestId]);assert.equal(auditRow.n,1);
+  await call('/operations/admin/character-studio/'+draft.requestId+'/portrait-retry',{reason:'Pending must not restart'},adminToken,409);
+  await db.query("UPDATE dynasty.portrait_jobs SET status='failed',attempts=3 WHERE athlete_id=$1",[draft.requestId]);
+  await call('/operations/admin/character-studio/'+draft.requestId+'/portrait-retry',{reason:'Retry failed job'},adminToken);
+  const {rows:[job]}=await db.query('SELECT status,attempts FROM dynasty.portrait_jobs WHERE athlete_id=$1',[draft.requestId]);assert.equal(job.status,'pending');assert.equal(job.attempts,0);
+  console.log('Character Studio HTTP smoke: admin-only, valid game athlete, no duplicate, audit and portrait queue');
+ }finally{await db.end()}
+}
+
+// ---------- Live operations centre ----------
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const tag=randomUUID().slice(0,6);
+  const reg=async n=>{const t=await register(n+tag);const {rows:[u]}=await db.query('SELECT user_id FROM dynasty.user_profiles WHERE username=$1',[n+tag+'_'+suffix]);return {t,id:u.user_id,username:n+tag+'_'+suffix}};
+  const founder=await reg('fo'),player=await reg('pl'),mod=await reg('mo'),viewer=await reg('vi');
+  await db.query("INSERT INTO dynasty.admin_roles(user_id,role) VALUES($1,'founder')",[founder.id]);
+  // Normal players never reach the panel.
+  await call('/operations/admin/me',undefined,player.t,403);await call('/operations/admin/dashboard',undefined,player.t,403);
+  assert.equal((await call('/operations/admin/access',undefined,player.t)).allowed,false);
+  const me=await call('/operations/admin/me',undefined,founder.t);assert.equal(me.role,'founder');assert.ok(me.permissions.includes('team.manage'));
+  await call('/operations/admin/updates',undefined,player.t,403);
+  const ota=await call('/operations/admin/updates',undefined,founder.t);assert.equal(ota.configured,false);assert.deepEqual(ota.candidates,[]);
+  const invalid={operation:'preview',runtimeVersion:'dynasty-'+'a'.repeat(40),candidateId:randomUUID(),reason:'Test candidate',confirm:false};
+  await call('/operations/admin/updates',invalid,founder.t,400);
+  await call('/operations/admin/updates',{...invalid,confirm:true},player.t,403);
+  await call('/operations/admin/updates',{...invalid,confirm:true},founder.t,503);
+  const proto={'expo-protocol-version':'1','expo-platform':'android','expo-runtime-version':'dynasty-'+'a'.repeat(40),Accept:'multipart/mixed'};
+  const updateRoot=host.replace('/api/v1','')+'/ota/';
+  const noUpdate=await fetch(updateRoot+'preview',{headers:proto});assert.equal(noUpdate.status,204);assert.equal(noUpdate.headers.get('expo-protocol-version'),'1');
+  assert.equal((await fetch(updateRoot+'production',{headers:{...proto,'expo-platform':'ios'}})).status,404);
+  assert.equal((await fetch(updateRoot+'unknown',{headers:proto})).status,404);
+  assert.equal((await fetch(updateRoot+'preview',{headers:{...proto,'expo-protocol-version':'0'}})).status,406);
+
+  const dash=await call('/operations/admin/dashboard',undefined,founder.t);
+  for(const k of ['users_total','online','dau','wau','mau','clubs_active','athletes','matches_live','transfers','cash_total','gold_total','reports_pending','portrait_queue'])assert.ok(k in dash.metrics,k);
+  assert.ok(dash.metrics.dau>=1,'activity is tracked on authenticated requests');assert.equal(dash.daily.length,30);
+  await call('/operations/admin/dashboard?from=2020-01-01&to=2026-01-01',undefined,founder.t,400);
+  const csv=await fetch(host+'/operations/admin/dashboard.csv',{headers:{Authorization:'Bearer '+founder.t}});assert.equal(csv.status,200);assert.match(csv.headers.get('content-type'),/text\/csv/);assert.match(await csv.text(),/users_total/);
+  const found=await call('/operations/admin/search?q='+encodeURIComponent(player.username),undefined,founder.t);assert.ok(found.users.some(u=>u.id===player.id));
+  assert.ok((await call('/operations/admin/users?q='+encodeURIComponent(player.username),undefined,founder.t)).users.some(u=>u.id===player.id));
+  const detail=await call('/operations/admin/users/'+player.id,undefined,founder.t);assert.equal(detail.user.username,player.username);assert.ok(Array.isArray(detail.ledger));
+  // Rewards: limited, once per request id, logged and visible to the player.
+  const gift={requestId:randomUUID(),gold:120,cash:'500000',reason:'Turnuva telafisi testi'};
+  const before=await call('/me',undefined,player.t);
+  const paid=await call('/operations/admin/users/'+player.id+'/reward',gift,founder.t);assert.equal(BigInt(paid.balance.gold),BigInt(before.finances.gold)+120n);
+  await call('/operations/admin/users/'+player.id+'/reward',gift,founder.t,409);
+  await call('/operations/admin/users/'+player.id+'/reward',{...gift,requestId:randomUUID(),gold:5001},founder.t,400);
+  await call('/operations/admin/users/'+founder.id+'/reward',{...gift,requestId:randomUUID()},founder.t,403);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM dynasty.notifications WHERE user_id=$1 AND kind='reward' AND body LIKE '%120 altın%'",[player.id])).rows[0].n,1);
+  // Team: founder grants roles; a moderator can suspend but not pay out or touch admins.
+  await call('/operations/admin/team',{username:mod.username,role:'moderator',reason:'Moderatör ekleme testi'},founder.t);
+  await call('/operations/admin/team',{username:viewer.username,role:'read_only',reason:'Salt okunur ekleme testi'},founder.t);
+  await call('/operations/admin/team',{username:founder.username,role:'analyst',reason:'Kendi yetkisini değiştirme'},founder.t,403);
+  const modT=(await call('/auth/login',{email:'mo'+tag+suffix+'@example.test',password:creds.password})).token;// role change closed the old session
+  await call('/operations/admin/me',undefined,mod.t,401);
+  assert.equal((await call('/operations/admin/me',undefined,modT)).role,'moderator');
+  await call('/operations/admin/users/'+player.id+'/reward',{...gift,requestId:randomUUID()},modT,403);
+  await call('/operations/admin/team',{username:player.username,role:'founder',reason:'Yetkisiz yetki verme'},modT,403);
+  await call('/operations/admin/users/'+founder.id+'/suspend',{days:1,reason:'Yöneticiyi uzaklaştırma denemesi'},modT,403);
+  await call('/operations/admin/users/'+player.id+'/suspend',{days:7,reason:'Hile şüphesiyle geçici uzaklaştırma'},modT);
+  await call('/me',undefined,player.t,401);
+  const {rows:[s]}=await db.query('SELECT suspended,suspended_until>now()+interval \'6 days\' AS week FROM dynasty.users WHERE id=$1',[player.id]);assert.equal(s.suspended,true);assert.equal(s.week,true);
+  await call('/operations/admin/users/'+player.id+'/unsuspend',{reason:'İtiraz kabul edildi'},modT);
+  await call('/operations/admin/users/'+player.id+'/flag',{flagged:true,note:'Çoklu hesap şüphesi',reason:'Rapor üzerine işaretlendi'},modT);
+  assert.ok((await call('/operations/admin/users?status=flagged',undefined,founder.t)).users.some(u=>u.id===player.id));
+  await call('/operations/admin/users/'+player.id+'/notify',{body:'Hesabın incelendi '+tag,reason:'İnceleme sonucu bildirimi'},modT,201);
+  await call('/operations/admin/users/'+player.id+'/notify',{body:'Hesabın incelendi '+tag,reason:'İnceleme sonucu bildirimi'},modT,409);
+  // Timed suspensions lift themselves.
+  await db.query("UPDATE dynasty.users SET suspended=true,suspended_until=now()-interval '1 minute' WHERE id=$1",[player.id]);
+  for(let i=0;i<40;i++){const {rows:[l]}=await db.query('SELECT suspended FROM dynasty.users WHERE id=$1',[player.id]);if(!l.suspended)break;assert.ok(i<39,'worker lifts expired suspension');await new Promise(r=>setTimeout(r,1000))}
+  // Athletes: read-only cannot write; bulk generate, edit, archive with audit.
+  const viewT=(await call('/auth/login',{email:'vi'+tag+suffix+'@example.test',password:creds.password})).token;
+  const bulk={requestId:randomUUID(),reason:'Toplu üretim testi',mode:'generate',generate:{sport:'basketball',count:3,minRating:50,maxRating:60,minAge:18,maxAge:24}};
+  await call('/operations/admin/athletes/bulk',bulk,viewT,403);
+  const made=await call('/operations/admin/athletes/bulk',bulk,founder.t,201);assert.equal(made.created,3);
+  await call('/operations/admin/athletes/bulk',bulk,founder.t,409);
+  const imported=await call('/operations/admin/athletes/bulk',{requestId:randomUUID(),reason:'CSV içe aktarma testi',mode:'import',rows:[{sport:'boxing',name:'Import '+tag,age:24,position:'BOXER',rating:66,potential:70,attributes:{power:70,speed:60,technique:66,stamina:64,defense:62,reflex:65,experience:58}}]},founder.t,201);
+  await call('/operations/admin/athletes/bulk',{requestId:randomUUID(),reason:'Hatalı CSV testi',mode:'import',rows:[{sport:'boxing',name:'Bad '+tag,age:24,position:'ST',rating:66,potential:70,attributes:{power:70}}]},founder.t,400);
+  const one=(await call('/operations/admin/athletes/'+made.ids[0],undefined,founder.t)).athlete;assert.equal(one.sport,'basketball');assert.equal(one.club_id,null);
+  await call('/operations/admin/athletes/'+one.id,{name:one.name,age:25,position:one.position,rating:80,potential:84,attributes:one.attributes,reason:'Sporcu düzenleme testi'},founder.t);
+  const {rows:[ed]}=await db.query('SELECT rating,card_rarity FROM dynasty.athletes WHERE id=$1',[one.id]);assert.equal(ed.rating,80);assert.equal(ed.card_rarity,'epic');
+  await call('/operations/admin/athletes/'+imported.ids[0]+'/archive',{reason:'Arşivleme testi'},founder.t);
+  await call('/operations/admin/athletes/'+imported.ids[0],{name:'X '+tag,age:24,position:'BOXER',rating:66,potential:70,attributes:{power:70,speed:60,technique:66,stamina:64,defense:62,reflex:65,experience:58},reason:'Arşivli sporcu düzenleme'},founder.t,400);
+  // A player's own squad is never moved from the panel.
+  const own=(await call('/sports/football',undefined,seller)).athletes[1];
+  await call('/operations/admin/athletes/'+own.id+'/move',{clubId:null,reason:'Oyuncu kadrosu taşıma denemesi'},founder.t,409);
+  const log=await call('/operations/admin/audit?q='+player.id,undefined,founder.t);
+  for(const a of ['user_reward','user_suspend','user_unsuspend','user_flag','user_notify'])assert.ok(log.rows.some(r=>r.action===a),a);
+  assert.equal((await call('/operations/admin/roadmap',undefined,viewT)).phases.length,12);
+  console.log('Live operations HTTP smoke: roles, dashboard, CSV, search, rewards, suspensions, flags, notifications, athletes and audit');
+ }finally{await db.end()}
+}
+
+// ---------- Live settings ----------
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const tag=randomUUID().slice(0,6),adminT=await register('lc'+tag),playerT=await register('lp'+tag);
+  await db.query("INSERT INTO dynasty.admin_roles(user_id,role) SELECT user_id,'founder' FROM dynasty.user_profiles WHERE username=$1",['lc'+tag+'_'+suffix]);
+  const base=(await call('/operations/admin/live-config',undefined,adminT)).defaults;
+  await call('/operations/admin/live-config/draft',{config:base,note:'test'},playerT,403);
+  const pub=await call('/config',undefined,playerT);assert.equal(pub.maintenance.enabled,false);assert.equal(pub.testing,false);
+  // Draft → testing: admins see the test version, players still the live one.
+  const closed={...base,transfers:{open:false},features:{newBoard:{enabled:true,audience:'admins',percent:100,note:''}}};
+  await call('/operations/admin/live-config/draft',{config:closed,note:'Transfer dönemi kapanışı'},adminT);
+  await call('/operations/admin/live-config/publish',{reason:'Testsiz yayın denemesi'},adminT,409);
+  await call('/operations/admin/live-config/test',{reason:'Yöneticilerle deneme'},adminT);
+  assert.equal((await call('/config',undefined,adminT)).transfers.open,false);assert.equal((await call('/config',undefined,adminT)).features.newBoard,true);
+  assert.equal((await call('/config',undefined,playerT)).transfers.open,true);assert.equal((await call('/config',undefined,playerT)).features.newBoard,undefined);
+  await call('/operations/admin/live-config/publish',{reason:'Transfer dönemi kapandı'},adminT);
+  const listing=(await call('/market',undefined,playerT)).listings.find(l=>!l.own);
+  if(listing){const r=await fetch(host+'/market/'+listing.id+'/buy',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+playerT},body:'{}'});assert.equal(r.status,403);assert.equal((await r.json()).code,'transfers_closed')}
+  await call('/market',undefined,playerT);// reading stays open
+  // Emergency maintenance: players get 503, admins and sign-in keep working.
+  await call('/operations/admin/live-config/maintenance',{enabled:true,message:'Sunucu bakımı '+tag,reason:'Acil veritabanı bakımı'},adminT);
+  const m=await fetch(host+'/me',{headers:{Authorization:'Bearer '+playerT}});assert.equal(m.status,503);const mb=await m.json();assert.equal(mb.code,'maintenance');assert.match(mb.error,new RegExp(tag));
+  await call('/me',undefined,adminT);assert.equal((await call('/config',undefined,playerT)).maintenance.enabled,true);
+  await call('/operations/admin/live-config/maintenance',{enabled:false,reason:'Bakım bitti'},adminT);
+  await call('/me',undefined,playerT);
+  // Forced update applies to builds that report an older version; old builds without the header pass.
+  await call('/operations/admin/live-config/draft',{config:{...base,app:{...base.app,minVersion:'9.0.0',latestVersion:'9.0.0',forceUpdate:true}},note:'Zorunlu güncelleme'},adminT);
+  await call('/operations/admin/live-config/test',{reason:'Deneme'},adminT);await call('/operations/admin/live-config/publish',{reason:'Zorunlu sürüm'},adminT);
+  const old=await fetch(host+'/me',{headers:{Authorization:'Bearer '+playerT,'X-App-Version':'0.10.14'}});assert.equal(old.status,426);assert.equal((await old.json()).code,'update_required');
+  await call('/me',undefined,playerT);
+  // Closed registrations, then roll back to the first version so later runs start open.
+  await call('/operations/admin/live-config/draft',{config:{...base,registrations:{open:false}},note:'Kayıt kapama'},adminT);
+  await call('/operations/admin/live-config/test',{reason:'Deneme'},adminT);await call('/operations/admin/live-config/publish',{reason:'Kayıtlar kapalı'},adminT);
+  const reg=await fetch(host+'/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'closed'+tag+'@example.test',password:'test-password-123456'})});assert.equal(reg.status,403);
+  const state=await call('/operations/admin/live-config',undefined,adminT);const first=state.history.at(-1);
+  await call('/operations/admin/live-config/draft',{config:base,note:'Tam açık'},adminT);await call('/operations/admin/live-config/test',{reason:'Deneme'},adminT);await call('/operations/admin/live-config/publish',{reason:'Her şey açık'},adminT);
+  await call('/operations/admin/live-config/rollback',{versionId:first.id,reason:'Geri alma denemesi'},adminT);
+  assert.equal((await call('/config',undefined,playerT)).transfers.open,false,'rollback republished the first version (transfers closed)');
+  await call('/operations/admin/live-config/draft',{config:base,note:'Temizlik'},adminT);await call('/operations/admin/live-config/test',{reason:'Temizlik'},adminT);await call('/operations/admin/live-config/publish',{reason:'Temizlik'},adminT);
+  assert.equal((await call('/config',undefined,playerT)).transfers.open,true);
+  const log=await call('/operations/admin/audit?q=live-config',undefined,adminT);for(const a of ['config_draft','config_test','config_publish','maintenance_on','maintenance_off','config_rollback'])assert.ok(log.rows.some(r=>r.action===a),a);
+  console.log('Live settings HTTP smoke: draft, admin-only test, publish, closed market, maintenance, forced update, closed sign-ups, rollback');
+ }finally{await db.end()}
+}
+
+// ---------- Support ----------
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const tag=randomUUID().slice(0,6),playerT=await register('sp'+tag),otherT=await register('so'+tag),agentT=await register('sa'+tag),analystT=await register('sn'+tag);
+  const role=(n,r)=>db.query('INSERT INTO dynasty.admin_roles(user_id,role) SELECT user_id,$2 FROM dynasty.user_profiles WHERE username=$1',[n+tag+'_'+suffix,r]);
+  await role('sa','support');await role('sn','analyst');
+  const faq=await call('/support/faq',undefined,playerT);assert.ok(faq.faq.length>=5&&faq.categories.payment);
+  await call('/support/tickets',{category:'payment',subject:'Altın gelmedi',body:'kısa'},playerT,400);
+  const t1=(await call('/support/tickets',{category:'payment',subject:'Altın gelmedi '+tag,body:'Dün 500 altınlık paket aldım ama hesabıma gelmedi.',context:{appVersion:'0.10.14',platform:'android'}},playerT,201)).id;
+  await call('/support/tickets',{category:'bug',subject:'Ekran donuyor',body:'Transfer ekranında uygulama donuyor.'},playerT,201);
+  await call('/support/tickets',{category:'suggestion',subject:'Yeni lig önerisi',body:'Kadın futbol ligi eklenmesini öneriyorum.'},playerT,201);
+  await call('/support/tickets',{category:'other',subject:'Dördüncü talep',body:'Bu talep açılmamalı çünkü sınır üç.'},playerT,409);
+  await call('/support/tickets/'+t1,undefined,otherT,404);
+  // Staff queue: payment tickets come in high priority; analysts can read but not answer.
+  const q=await call('/operations/admin/support?q='+tag,undefined,agentT);const row=q.tickets.find(t=>t.id===t1);assert.equal(row.priority,'high');assert.equal(row.status,'open');
+  await call('/support/tickets',undefined,agentT);// staff are players too
+  await call('/operations/admin/support/'+t1+'/reply',{body:'Bakıyorum'},analystT,403);
+  await call('/operations/admin/support/'+t1+'/reply',{body:'Ödeme sağlayıcısında kaydı var, iade süreci başlatılacak.',internal:true},agentT,201);
+  await call('/operations/admin/support/'+t1+'/reply',{body:'Merhaba, kaydını gördüm. Makbuz numaranı paylaşır mısın?'},agentT,201);
+  const seen=await call('/support/tickets/'+t1,undefined,playerT);assert.equal(seen.ticket.status,'waiting_player');assert.equal(seen.messages.length,2,'internal note is hidden');assert.equal(seen.messages[1].author,'Destek ekibi');
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM dynasty.notifications n JOIN dynasty.user_profiles p ON p.user_id=n.user_id WHERE p.username=$1 AND n.kind='support'",['sp'+tag+'_'+suffix])).rows[0].n,1);
+  await call('/support/tickets/'+t1+'/rate',{rating:5},playerT,409);
+  await call('/support/tickets/'+t1+'/messages',{body:'Makbuz: GPA.1234-5678'},playerT,201);
+  const detail=await call('/operations/admin/support/'+t1,undefined,agentT);assert.equal(detail.ticket.status,'open');assert.equal(detail.messages.length,4);assert.ok(detail.messages.some(m=>m.internal));
+  assert.ok(detail.ticket.first_response_at,'first response time is recorded');
+  await call('/operations/admin/support/'+t1+'/update',{priority:'urgent',assignee:'me',reason:'Ödeme sorunu öne alındı'},agentT);
+  await call('/operations/admin/support/'+t1+'/reply',{body:'Altınların hesabına tanımlandı.',status:'resolved'},agentT,201);
+  await call('/support/tickets/'+t1+'/rate',{rating:5},playerT);
+  const stats=(await call('/operations/admin/support?status=all&q='+tag,undefined,agentT)).stats;assert.ok(Number(stats.rating)>=1);
+  await call('/support/tickets/'+t1+'/close',{},playerT);await call('/support/tickets/'+t1+'/messages',{body:'tekrar'},playerT,409);
+  assert.ok((await call('/operations/admin/audit?q='+t1,undefined,agentT)).rows.some(r=>r.action==='support_update'));
+  console.log('Support HTTP smoke: help articles, limits, privacy, staff queue, internal notes, notifications, reopen, resolve, rating');
+ }finally{await db.end()}
+}
+
+// ---------- Pack studio ----------
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const tag=randomUUID().slice(0,6),key='smoke_'+tag.replace(/-/g,''),adminT=await register('pa'+tag),analystT=await register('pn'+tag),playerT=await register('pp'+tag);
+  const role=(n,r)=>db.query('INSERT INTO dynasty.admin_roles(user_id,role) SELECT user_id,$2 FROM dynasty.user_profiles WHERE username=$1',[n+tag+'_'+suffix,r]);
+  await role('pa','game_admin');await role('pn','analyst');
+  const pack={name:'Smoke Paketi',tier:'epic',minRating:80,maxRating:82,cost:'1000000',salePct:0,saleEndsAt:null,startsAt:null,endsAt:null,dailyLimit:2,active:true,featured:true,sortOrder:0,description:'Test paketi'};
+  await call('/operations/admin/store/packs',{key,reason:'Smoke testi paketi',...pack},analystT,403);
+  await call('/operations/admin/store/packs',{key,reason:'Smoke testi paketi',...pack,minRating:90},adminT,400);
+  await call('/operations/admin/store/packs',{key,reason:'Smoke testi paketi',...pack,salePct:20},adminT,400);
+  await call('/operations/admin/store/packs',{key,reason:'Smoke testi paketi',...pack},adminT,201);
+  await call('/operations/admin/store/packs',{key,reason:'Smoke testi paketi',...pack},adminT,409);
+  await call('/sports/football/found',{name:'Studio '+suffix+tag},playerT,201);
+  let market=await call('/card-market',undefined,playerT),offer=market.packs.find(x=>x.key===key);
+  assert.ok(offer&&offer.featured&&offer.tier==='epic'&&offer.stars===3&&offer.odds.each===33.33&&offer.cost==='1000000');
+  assert.equal(market.packs[0].key,key,'featured packs are listed first');
+  assert.ok(market.packs.some(x=>x.key==='standard'&&x.cost==='500000'),'seeded launch packs keep their prices');
+  await call('/operations/admin/store/packs/'+key+'/sale',{pct:50,reason:'Hafta sonu indirimi'},adminT,400);
+  await call('/operations/admin/store/packs/'+key+'/sale',{pct:50,hours:2,reason:'Hafta sonu indirimi'},adminT);
+  offer=(await call('/card-market',undefined,playerT)).packs.find(x=>x.key===key);
+  assert.equal(offer.cost,'500000');assert.equal(offer.listCost,'1000000');assert.equal(offer.salePct,50);assert.ok(Date.parse(offer.saleEndsAt)>Date.now());
+  const buy=()=>call('/card-market/packs/'+key,{requestId:randomUUID(),sport:'football'},playerT);
+  const first=await buy();assert.ok(first.card.rating>=80&&first.card.rating<=82);assert.equal(first.card.card_rarity,'epic');assert.equal(first.cost,'500000');
+  assert.ok((await call('/me',undefined,playerT)).ledger.some(x=>x.kind==='card_pack'&&x.amount==='-500000'),'the sale price is what gets charged');
+  await buy();
+  await call('/card-market/packs/'+key,{requestId:randomUUID(),sport:'football'},playerT,429);
+  assert.equal((await call('/card-market',undefined,playerT)).packs.find(x=>x.key===key).boughtToday,2);
+  const studio=await call('/operations/admin/store',undefined,analystT),row=studio.offers.find(x=>x.key===key);
+  assert.equal(row.stats.week,2);assert.equal(row.stats.revenue,'1000000');assert.equal(row.distribution.reduce((a,b)=>a+b.n,0),2);assert.equal(row.status,'live');
+  await call('/operations/admin/store/packs/'+key,{...pack,active:false,reason:'Satışı durdur'},analystT,403);
+  await call('/operations/admin/store/packs/'+key,{...pack,salePct:50,saleEndsAt:row.sale_ends_at,reason:'Değişiklik yok'},adminT,409);
+  await call('/operations/admin/store/packs/'+key,{...pack,active:false,reason:'Satışı durdur'},adminT);
+  assert.ok(!(await call('/card-market',undefined,playerT)).packs.some(x=>x.key===key),'inactive packs are hidden');
+  await call('/card-market/packs/'+key,{requestId:randomUUID(),sport:'football'},playerT,410);
+  await call('/operations/admin/store/packs/'+key,{...pack,dailyLimit:null,startsAt:new Date(Date.now()+3600e3).toISOString(),reason:'Yarın satışa çıkacak'},adminT);
+  await call('/card-market/packs/'+key,{requestId:randomUUID(),sport:'football'},playerT,409);
+  assert.equal((await call('/operations/admin/store',undefined,adminT)).offers.find(x=>x.key===key).status,'scheduled');
+  await call('/card-market/packs/nope_'+tag.replace(/-/g,''),{requestId:randomUUID(),sport:'football'},playerT,404);
+  const actions=(await call('/operations/admin/audit?q=pack:'+key,undefined,adminT)).rows.map(r=>r.action);
+  for(const a of ['pack_create','pack_sale_start','pack_update'])assert.ok(actions.includes(a),a+' audited');
+  console.log('Pack studio HTTP smoke: create, validation, permissions, featured order, timed sale price, odds, daily limit, stats, deactivate, schedule, audit');
+ }finally{await db.end()}
+}

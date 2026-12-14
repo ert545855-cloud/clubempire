@@ -1,0 +1,14 @@
+{
+  "name": "sports-dynasty-admin",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node server.js",
+    "test": "node check.mjs && node build.mjs"
+  },
+  "type": "commonjs"
+}

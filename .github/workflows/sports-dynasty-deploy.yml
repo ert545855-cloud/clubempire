@@ -3,7 +3,8 @@ name: SPORTS DYNASTY deploy
 # 1) database migrations (same runner the API uses, idempotent, advisory-locked)
 # 2) the dynasty-api edge function (JWT gateway check off: the API authenticates itself)
 # 3) a health check that confirms the expected schema version is in place.
-# Needs repository secrets SUPABASE_ACCESS_TOKEN and SUPABASE_DB_URL (session pooler URI).
+# Needs repository secret SUPABASE_ACCESS_TOKEN (personal access token, sbp_...). SUPABASE_DB_URL
+# (Session pooler URI) is optional: without a working one, migrations run through the Management API.
 on:
   push:
     branches: [main]
@@ -17,12 +18,12 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PROJECT_REF: qeprqyhtxumrmemnwmct
-      HAS_SECRETS: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' && secrets.SUPABASE_DB_URL != '' }}
+      HAS_SECRETS: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
     steps:
       - name: Secrets check
         if: env.HAS_SECRETS != 'true'
         run: |
-          echo "::error::SUPABASE_ACCESS_TOKEN or SUPABASE_DB_URL missing; no deployment performed."
+          echo "::error::SUPABASE_ACCESS_TOKEN missing; no deployment performed."
           exit 1
       - uses: actions/checkout@v4
         if: env.HAS_SECRETS == 'true'
@@ -45,19 +46,28 @@ jobs:
         if: env.HAS_SECRETS == 'true'
         with:
           version: latest
+      - name: Provision OTA signing identity (once)
+        if: env.HAS_SECRETS == 'true'
+        working-directory: online/mobile
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/ota-bootstrap.mjs --provision
       - name: Deploy edge function
         if: env.HAS_SECRETS == 'true'
         working-directory: online
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: supabase functions deploy dynasty-api --project-ref "$PROJECT_REF" --no-verify-jwt
+        run: supabase functions deploy dynasty-api --project-ref "$PROJECT_REF" --no-verify-jwt --yes
       - name: Health check
         if: env.HAS_SECRETS == 'true'
         run: |
           for i in $(seq 1 12); do
             body=$(curl -fsS "https://$PROJECT_REF.supabase.co/functions/v1/dynasty-api/health" || true)
             echo "$body"
-            if printf '%s' "$body" | jq -e '.ok == true and .game == "SPORTS DYNASTY" and .schema >= 37' >/dev/null; then exit 0; fi
+            if printf '%s' "$body" | jq -e '.ok == true and .game == "SPORTS DYNASTY" and .schema >= 42' >/dev/null; then
+              code=$(curl -sS -o /dev/null -w '%{http_code}' -H 'expo-protocol-version: 1' -H 'expo-platform: android' -H 'expo-runtime-version: dynasty-00000000000000000000000000000000' -H 'Accept: multipart/mixed' "https://$PROJECT_REF.supabase.co/functions/v1/dynasty-api/ota/preview" || true)
+              if [ "$code" = 204 ]; then exit 0; fi
+            fi
             sleep 10
           done
           echo "::error::Health check failed after deploy"; exit 1

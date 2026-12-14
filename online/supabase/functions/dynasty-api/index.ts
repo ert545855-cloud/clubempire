@@ -40,6 +40,11 @@ import liveMatchRouter from './live-match.ts';
 import identityRouter from './identity.ts';
 import cosmeticsRouter from './cosmetics.ts';
 import museumRouter from './museum.ts';
+import adminRouter,{liftSuspensions} from './admin.ts';
+import liveConfigRouter,{liveGate,publicConfig} from './live-config.ts';
+import otaRouter,{manifest as otaManifest} from './ota.ts';
+import supportRouter from './support.ts';
+import packStudioRouter from './pack-studio.ts';
 if(!Deno.env.get('SUPABASE_DB_URL'))throw new Error('Database unavailable');
 const app=express();
 app.set('trust proxy',1);
@@ -52,10 +57,19 @@ async function worker(){
  const queues=[processFriendlies,processMatches,processCups];
  const first=Math.floor(Date.now()/60000)%queues.length;
  for(let i=0;i<queues.length;i++)await queues[(first+i)%queues.length](budget);
- await processStaffContracts();await processTimedTraining();await recoverCondition();await topUpSquads(5);await processAcademies();await expireTalks();await checkAchievementBatch(3);await aiTransferBids(3);await processFriendLeagues();await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_completed_at=now() WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at]);return true}
+ await processStaffContracts();await processTimedTraining();await recoverCondition();await topUpSquads(5);await processAcademies();await expireTalks();await checkAchievementBatch(3);await aiTransferBids(3);await processFriendLeagues();await liftSuspensions();await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_completed_at=now() WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at]);return true}
  catch(e){await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_error=$2 WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at,e instanceof Error?e.name:'unknown']);throw e}
 }
 app.disable('x-powered-by');
+// The browser control panel may use only the existing auth and privileged operations API.
+// Authentication and authorization still run on every non-preflight request.
+app.use((req,res,next)=>{
+ const origin=req.get('Origin');
+ const panelOrigin=origin==='https://yigitoperasyon.store'||origin==='https://admin.yigitoperasyon.store'||origin==='https://www.yigitoperasyon.store'||origin==='https://sports-dynasty-admin.onrender.com';
+ const path=req.path,allowed=path==='/health'||path==='/api/v1/auth/login'||path==='/api/v1/auth/logout'||path.startsWith('/api/v1/operations/admin/');
+ if(panelOrigin&&allowed){res.set('Access-Control-Allow-Origin',origin!);res.set('Vary','Origin');res.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.set('Access-Control-Allow-Headers','Content-Type, Authorization');res.set('Access-Control-Max-Age','300');if(req.method==='OPTIONS'){res.sendStatus(204);return}}
+ next();
+});
 app.use(helmet(),express.json({limit:'16kb'}),rateLimit({windowMs:60000,limit:process.env.NODE_ENV==='test'&&process.env.TEST_DATABASE_URL===process.env.DATABASE_URL?1000:120,handler:(_req,res)=>res.status(429).json({error:'Çok fazla istek, daha sonra dene'})}));
 app.use((_req,res,next)=>{res.set('Cache-Control','no-store');next()});
 const authLimit=rateLimit({windowMs:15*60000,limit:20});
@@ -64,9 +78,13 @@ const password=z.string().min(12).max(128);
 const credentials=z.object({email,password}).strict();
 const profile=z.object({username:z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/),ceoName:z.string().trim().min(2).max(40),country:z.string().regex(/^[A-Z]{2}$/),companyName:z.string().trim().min(3).max(48),avatar:z.enum(['classic','executive','sport']),logo:z.enum(['crown','shield','star'])}).strict();
 const dummy=await hashPassword('unusable-dummy-password');
-app.get('/health',async(_q,res)=>{const result=await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=37');if(!result.rowCount){res.status(503).json({ok:false});return}const {rows:[clock]}=await pool.query('SELECT now() AS server_time,last_completed_at FROM dynasty.worker_state WHERE id=1');res.json({ok:true,game:'SPORTS DYNASTY',runtime:'supabase-edge',schema:37,serverTime:clock.server_time,lastWorkerRun:clock.last_completed_at,features:{websocket:true,voiceConfigured:await voiceConfigured(),recoveryEmailConfigured:mailConfigured()}})});
+app.get('/health',async(_q,res)=>{const result=await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=42');if(!result.rowCount){res.status(503).json({ok:false});return}const {rows:[clock]}=await pool.query('SELECT now() AS server_time,last_completed_at FROM dynasty.worker_state WHERE id=1');res.json({ok:true,game:'SPORTS DYNASTY',runtime:'supabase-edge',schema:42,serverTime:clock.server_time,lastWorkerRun:clock.last_completed_at,features:{websocket:true,voiceConfigured:await voiceConfigured(),recoveryEmailConfigured:mailConfigured()}})});
 app.post('/worker',async(req,res)=>{const key=req.get('x-dynasty-worker');if(!key||!/^[a-f0-9]{64}$/.test(key)){res.sendStatus(401);return}const auth=await pool.query("SELECT 1 FROM vault.decrypted_secrets WHERE name='sports_dynasty_worker' AND decrypted_secret=$1",[key]);if(!auth.rowCount){res.sendStatus(401);return}const processed=await worker();if(processed&&await voiceConfigured()){try{await reconcileVoice()}catch{console.error('voice reconciliation failed')}}res.json({ok:true,processed})});
 app.get('/',(_q,res)=>res.json({game:'SPORTS DYNASTY',api:'/api/v1',health:'/health'}));
+// Live settings (maintenance, closed markets, forced update) are enforced before every route.
+app.get('/ota/:channel',otaManifest);
+app.use('/api/v1',liveGate);
+app.get('/api/v1/config',publicConfig);
 app.post('/api/v1/auth/register',authLimit,async(req,res)=>{
  const v=credentials.parse(req.body);const hash=await hashPassword(v.password);
  const result=await tx(async c=>{const {rows:[u]}=await c.query('INSERT INTO dynasty.users(email,password_hash) VALUES($1,$2) RETURNING id',[v.email,hash]);return {token:await newSession(c,u.id)}});
@@ -126,7 +144,7 @@ app.get('/api/v1/world',async(_req,res)=>{
  const {rows}=await pool.query("SELECT c.id,c.name,c.logo,c.level,p.country,p.username,dynasty.projected_cash(f,now())::text AS net_cash FROM dynasty.companies c JOIN dynasty.user_profiles p ON p.user_id=c.owner_id JOIN dynasty.company_finances f ON f.company_id=c.id JOIN dynasty.users u ON u.id=c.owner_id WHERE NOT u.suspended ORDER BY dynasty.projected_cash(f,now()) DESC,c.id LIMIT 100");
  res.json({companies:rows});
 });
-app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,liveMatchRouter,academyRouter,transferTalksRouter,friendLeaguesRouter,boardRouter,achievementsRouter,onboardingRouter,identityRouter,cosmeticsRouter,museumRouter);
+app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,liveMatchRouter,academyRouter,transferTalksRouter,friendLeaguesRouter,boardRouter,achievementsRouter,onboardingRouter,identityRouter,cosmeticsRouter,museumRouter,adminRouter,liveConfigRouter,supportRouter,packStudioRouter,otaRouter);
 app.use((_req,res)=>res.status(404).json({error:'Özellik bulunamadı'}));
 app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
  if(err instanceof GameError){res.status(err.status).json({error:err.message});return}

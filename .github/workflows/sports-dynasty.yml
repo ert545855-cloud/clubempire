@@ -42,6 +42,18 @@ jobs:
           done
           cat /tmp/dynasty-api.log
           exit 1
+  admin:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: online/admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
   mobile:
     runs-on: ubuntu-24.04
     defaults:
@@ -57,6 +69,16 @@ jobs:
       - run: node scripts/test-ui-selectors.mjs
       - run: npx expo export --platform android
       - run: npx expo export --platform ios
+      - name: Keep the JS bundle small enough for OTA
+        run: |
+          # 3D models and the scene engine must stay separate assets. A bundle that embeds them
+          # (it reached 59 MB) cannot be uploaded as an OTA update and makes every update huge.
+          for f in dist/_expo/static/js/*/*.hbc dist/_expo/static/js/*/*.js; do
+            [ -e "$f" ] || continue
+            size=$(stat -c %s "$f"); echo "$f $size bytes"
+            if [ "$size" -gt 15000000 ]; then echo "::error file=$f::JS bundle is $size bytes (limit 15 MB). Ship large data as assets."; exit 1; fi
+          done
+          node -e "const fs=require('fs'),meta=require('./dist/metadata.json').fileMetadata;for(const [platform,m] of Object.entries(meta)){for(const a of m.assets){const s=fs.statSync('dist/'+a.path).size;if(s>45e6){console.error('::error::Asset '+a.path+' is '+s+' bytes; OTA storage limit is 50 MB');process.exit(1)}}console.log(platform+': '+m.assets.length+' assets within OTA limits')}"
 
   scene-qa:
     runs-on: ubuntu-24.04
@@ -74,6 +96,7 @@ jobs:
         run: |
           sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*microsoft*' -delete
           npx playwright install --with-deps chromium
+      - run: node scripts/test-scene-assets.mjs
       - run: node scripts/test-scenes.mjs
       - run: node scripts/test-facilities.mjs
       - uses: actions/upload-artifact@v4

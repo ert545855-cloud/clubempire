@@ -1,0 +1,44 @@
+name: SPORTS DYNASTY self-hosted OTA candidate
+on:
+  push:
+    branches: [main]
+    paths: ['online/mobile/**','.github/workflows/dynasty-self-hosted-ota.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dynasty-ota-candidate
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/sports-dynasty.yml
+  candidate:
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: online/mobile
+    env:
+      CI: 'true'
+      DYNASTY_OTA_CHANNEL: production
+      EXPO_PUBLIC_API_URL: https://qeprqyhtxumrmemnwmct.supabase.co/functions/v1/dynasty-api
+      EXPO_PUBLIC_PORTRAIT_CDN: ${{ vars.DYNASTY_PORTRAIT_CDN || 'https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Prepare signing identity and native fingerprint
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/ota-bootstrap.mjs --runtime
+      - run: npx expo export --platform android --output-dir ota-dist
+      - name: Upload immutable assets and register tested candidate
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/ota-stage.mjs
