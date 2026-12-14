@@ -1,6 +1,7 @@
 import React,{useRef,useState} from 'react';
 import {ActivityIndicator,Alert,Pressable,StyleSheet,Text,View} from 'react-native';
 import * as Updates from 'expo-updates';
+import {APP_VERSION} from './live-config';
 export function UpdateCenter(){
  const state=Updates.useUpdates(),[busy,setBusy]=useState(false),[pending,setPending]=useState(false),[note,setNote]=useState('');
  const lock=useRef(false);const enabled=Updates.isEnabled,ready=pending||state.isUpdatePending;
@@ -18,7 +19,7 @@ export function UpdateCenter(){
   finally{lock.current=false;setBusy(false)}
  };
  const reload=()=>Alert.alert('Güncellemeyi uygula','Açık maç ve işlemlerini tamamladığından emin ol. Oyun yeniden başlayacak.',[{text:'Sonra',style:'cancel'},{text:'Yeniden başlat',onPress:()=>{void Updates.reloadAsync().catch(()=>setNote('Yeniden başlatılamadı. Oyunu kapatıp tekrar aç.'))}}]);
- return <View style={s.card}><Text style={s.title}>GÜNCELLEME MERKEZİ</Text><Text style={s.note}>Temel uygulama: 0.10.15 · {Updates.isEmbeddedLaunch?'Kurulu paket':'OTA güncellemesi'}</Text>
+ return <View style={s.card}><Text style={s.title}>GÜNCELLEME MERKEZİ</Text><Text style={s.note}>Temel uygulama: {APP_VERSION} · {Updates.isEmbeddedLaunch?'Kurulu paket':'OTA güncellemesi'}</Text>
  <Text style={s.note}>Servis: {Updates.isEnabled?'Özel OTA sunucusu':'Bağlı değil'}{Updates.createdAt?' · '+Updates.createdAt.toLocaleString('tr-TR'):''}</Text>
  {Updates.runtimeVersion&&<Text selectable style={s.note}>Uyumlu altyapı: {Updates.runtimeVersion.slice(0,20)}</Text>}
  {Updates.updateId&&<Text selectable style={s.note}>Güncelleme kimliği: {Updates.updateId.slice(0,12)}</Text>}

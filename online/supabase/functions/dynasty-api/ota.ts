@@ -53,7 +53,7 @@ router.post('/operations/admin/updates',allowed,async(req,res)=>{
   if(Date.parse(cert.validTo)<=Date.now()||!createPublicKey(createPrivateKey(key)).export({type:'spki',format:'der'}).equals(cert.publicKey.export({type:'spki',format:'der'})))return fail('İmzalama kimliği uyuşmuyor.',503);
   const id=randomUUID(),createdAt=new Date(Math.max(Date.now(),current?new Date(current.created_at).getTime()+1:0)).toISOString();
   const kind=p?'manifest':'directive';
-  const body=JSON.stringify(p?{id,createdAt,runtimeVersion:v.runtimeVersion,launchAsset:p.launchAsset,assets:p.assets,metadata:{},extra:{expoClient:{name:'SPORTS DYNASTY',slug:'sports-dynasty',version:'0.10.15'}}}:{type:'rollBackToEmbedded',parameters:{commitTime:createdAt}});
+  const body=JSON.stringify(p?{id,createdAt,runtimeVersion:v.runtimeVersion,launchAsset:p.launchAsset,assets:p.assets,metadata:{},extra:{expoClient:{name:'SPORTS DYNASTY',slug:'sports-dynasty',version:'0.10.16'}}}:{type:'rollBackToEmbedded',parameters:{commitTime:createdAt}});
   const signature=signBody(body,key);
   await c.query('INSERT INTO dynasty.ota_releases(id,candidate_id,channel,runtime_version,platform,operation,kind,body,signature,note,published_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',[id,v.candidateId,channel,v.runtimeVersion,'android',v.operation,kind,body,signature,v.reason,uid,createdAt]);
   await audit(c,uid,'ota_'+v.operation,'ota:'+channel,v.reason,{id,candidateId:v.candidateId,runtimeVersion:v.runtimeVersion});
