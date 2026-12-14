@@ -32,7 +32,7 @@ export function DayPanel({data,busy,save}:{data:DayData;busy:boolean;save:(v:Pol
    <View style={{flex:1,gap:5}}><Text style={s.small}>Beklenen doluluk</Text><Text style={[s.title,{color:mint}]}>%{load}</Text><Text style={s.txt}>{g.crowd} / {g.capacity}</Text><Text style={s.small}>VIP · {g.vip} kişi</Text></View>
   </View>
   <View style={s.line}><Text style={s.txt}>Taraftar desteği</Text><Text style={s.tag}>{g.support} / 100</Text></View>
-  <View style={{height:6,borderRadius:4,backgroundColor:'#344b62'}}><View style={{backgroundColor:gold,height:6,borderRadius:4,width:(g.support+'%') as `${number}%`}}/></View>
+  <View style={{height:6,borderRadius:4,backgroundColor:'#2b4668'}}><View style={{backgroundColor:gold,height:6,borderRadius:4,width:(g.support+'%') as `${number}%`}}/></View>
   <Text style={s.tag}>KAYITLI TARİFEYLE TAHMİN</Text>
   {(['tickets','boxes','shop','expenses','net'] as const).map((k,i)=><View style={s.line} key={k}><Text style={s.small}>{['Biletler','VIP localar','Mağaza','Masraflar','Net maç geliri'][i]}</Text><Text style={[s.txt,{color:i===4?mint:i===3?'#ffad96':'#eaf1ff'}]}>{cash((i===3?-1:1)*g[k])}</Text></View>)}
   <Text style={s.txt}>Bilet fiyatı</Text>
@@ -58,10 +58,10 @@ export function AgentPanel({options,choose,busy}:{options:Terms[];choose:(o:Term
  </View>
 }
 const s=StyleSheet.create({
- card:{backgroundColor:'#0f2035',borderRadius:18,padding:14,borderWidth:1,borderColor:'#314760',gap:11},
+ card:{backgroundColor:'#0d1d34',borderRadius:18,padding:14,borderWidth:1,borderColor:'#2b4668',gap:11},
  tag:{fontSize:11,fontWeight:'900',color:gold,letterSpacing:1.1},
  title:{fontSize:21,fontWeight:'900',color:'#f0f5ff'},line:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:7,flexWrap:'wrap'},
  small:{fontSize:12,lineHeight:17,color:'#b5c9dc'},txt:{fontSize:13,fontWeight:'800',color:'#eff6ff'},
- tabs:{flexDirection:'row',gap:5,flexWrap:'wrap'},pill:{borderRadius:9,paddingVertical:10,paddingHorizontal:8,alignItems:'center',borderWidth:1,borderColor:'#37536e',backgroundColor:'#1b314a'},
+ tabs:{flexDirection:'row',gap:5,flexWrap:'wrap'},pill:{borderRadius:9,paddingVertical:10,paddingHorizontal:8,alignItems:'center',borderWidth:1,borderColor:'#37536e',backgroundColor:'#142942'},
  save:{backgroundColor:gold,borderRadius:10,alignItems:'center',paddingVertical:13}
 });
