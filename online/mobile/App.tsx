@@ -20,7 +20,7 @@ import {RewardsScreen,AdminScreen} from './src/expansion-screens';
 import {DailyRewardCard} from './src/achievements-screen';
 import {GuideProvider,GuideBar,GuideSpot,GuideRestart} from './src/guide';
 import {HomeDashboard} from './src/home-dashboard';
-import {BalancePill,ChipTabs,Icon,Panel,QuickAction,SectionHead,StatTile,T,shortMoney} from './src/ui-kit';
+import {BalancePill,ChipTabs,Icon,LinkButton,Panel,QuickAction,SectionHead,StatTile,T,shortMoney} from './src/ui-kit';
 import {ArenaNav} from './src/arena-art';
 import {apiOrigin,loadApiOrigin,saveApiOrigin,isEdgeApi} from './src/api-config';
 import {CrestView,defaultCrest,type Crest} from './src/club-identity';
@@ -106,7 +106,7 @@ function Game(){
  {page==='Ödüller'&&<RewardsScreen token={token} request={request} onChanged={()=>refresh(token)}/>}
  {page==='Yönetim'&&<><OperationsAdminScreen token={token} request={request}/><AdminScreen token={token} request={request}/></>}{page==='Sistem Yönetimi'&&<OperationsAdminScreen token={token} request={request}/>} {page==='Personel'&&<><Button secondary title="Başkanlık merkezine dön" onPress={()=>setPage('Kulüp Yönetimi')}/><StaffScreen token={token} request={request}/></>}
  {page==='Market'&&<DynastyMarketScreen token={token} request={request} onChanged={()=>refresh(token)}/>}
- {page==='Transfer'&&<><Button title="Market & VIP · Oyuncu paketleri" onPress={()=>setPage('Market')}/><Button title="Kiralık sporcular" onPress={()=>setPage('Kiralık')}/><MarketScreen token={token} request={request} onChanged={()=>refresh(token)}/></>}
+ {page==='Transfer'&&<><MarketScreen token={token} request={request} onChanged={()=>refresh(token)}/><View style={s.row}><LinkButton icon="card" label="Paketler ve VIP" onPress={()=>setPage('Market')}/><LinkButton icon="swap" label="Kiralık sporcular" onPress={()=>setPage('Kiralık')}/></View></>}
  {page==='Kulüp Yönetimi'&&<><Button title="Personel, sözleşmeler ve primler" onPress={()=>setPage('Personel')}/><GovernanceScreen token={token} request={request}/></>}
  {page==='Ligler'&&<><Button title="Lig başkanlığı ve denetim" onPress={()=>setPage('Kulüp Yönetimi')}/><Button title="Federasyonlar" onPress={()=>setPage('Federasyon')}/><LeagueScreen token={token} request={request} onChanged={()=>refresh(token)}/></>}
  {page==='Gayrimenkuller'&&<><Button secondary title="Şirketim" onPress={()=>setPage('Şirketim')}/><EstatesScreen token={token} request={request} onChanged={()=>refresh(token)}/></>}

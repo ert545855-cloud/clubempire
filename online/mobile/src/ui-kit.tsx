@@ -97,6 +97,11 @@ export function QuickAction({icon,label,onPress}:{icon:IconName;label:string;onP
   <Icon name={icon} size={26} color={T.goldSoft}/><Text style={k.quickText} numberOfLines={1} adjustsFontSizeToFit>{label}</Text></Pressable>;
 }
 
+/** Low-emphasis navigation button with an icon. */
+export function LinkButton({icon,label,onPress}:{icon:IconName;label:string;onPress:()=>void}){
+ return <Pressable accessibilityRole="button" onPress={onPress} style={({pressed})=>[k.link,pressed&&{borderColor:T.gold}]}><Icon name={icon} size={17} color={T.goldSoft}/><Text style={k.linkText} numberOfLines={1}>{label}</Text><Icon name="chevron" size={14} color={T.muted} width={2.2}/></Pressable>;
+}
+
 export function GoldButton({title,icon,onPress,disabled=false}:{title:string;icon?:IconName;onPress:()=>void;disabled?:boolean}){
  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({pressed})=>[k.goldBtn,disabled&&{opacity:.5},pressed&&{transform:[{scale:.98}]}]}>
   <View style={k.goldShine}/>
@@ -138,7 +143,7 @@ const k=StyleSheet.create({
  bar:{borderRadius:6,backgroundColor:'#20314f',overflow:'hidden'},
  quick:{flex:1,aspectRatio:.95,alignItems:'center',justifyContent:'center',gap:7,borderRadius:13,borderWidth:1,borderColor:T.line,backgroundColor:'#0f2142'},
  quickText:{color:T.text,fontSize:11.5,fontWeight:'800'},
- goldBtn:{backgroundColor:'#e9b440',minHeight:52,borderRadius:14,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,overflow:'hidden',borderWidth:1,borderColor:'#ffe7a6'},
+ link:{flex:1,flexDirection:'row',alignItems:'center',gap:7,minHeight:44,paddingHorizontal:12,borderRadius:12,borderWidth:1,borderColor:T.line,backgroundColor:'#0c1a31'},linkText:{flex:1,color:T.text,fontSize:13,fontWeight:'800'},goldBtn:{backgroundColor:'#e9b440',minHeight:52,borderRadius:14,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,overflow:'hidden',borderWidth:1,borderColor:'#ffe7a6'},
  goldShine:{position:'absolute',left:0,right:0,top:0,height:'50%',backgroundColor:'rgba(255,240,190,.35)'},goldBtnText:{color:'#2a1a02',fontSize:17,fontWeight:'900'},
  pill:{flexDirection:'row',alignItems:'center',gap:4,paddingLeft:5,paddingRight:7,height:32,borderRadius:16,borderWidth:1,borderColor:T.line,backgroundColor:'#0a1730',flexShrink:1},
  pillText:{color:T.text,fontWeight:'800',fontSize:13,flexShrink:1},
