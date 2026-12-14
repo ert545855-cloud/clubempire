@@ -32,7 +32,7 @@ export function FiscalPanel({f,bank,busy,send}:{f:Fiscal;bank:string;busy:boolea
  const parts=[{n:Number(f.base),c:blue},{n:Number(f.inflation),c:gold},{n:Number(f.tax),c:red},{n:Math.max(0,Number(net)),c:green}];
  const total=parts.reduce((a,b)=>a+b.n,0)||1;
  return <Animated.View style={[s.card,{opacity:rise,transform:[{translateY:rise.interpolate({inputRange:[0,1],outputRange:[8,0]})}]}]}>
-  <View style={{height:106,overflow:'hidden',borderRadius:14,backgroundColor:'#142b41'}}>
+  <View style={{height:106,overflow:'hidden',borderRadius:14,backgroundColor:'#142942'}}>
    <View style={StyleSheet.absoluteFill}>
     <Svg width="100%" height="100%" viewBox="0 0 320 106" preserveAspectRatio="xMaxYMid slice">
      <Defs><LinearGradient id="shieldLight"><Stop offset="0" stopColor={mode.color} stopOpacity="0"/><Stop offset="1" stopColor={mode.color} stopOpacity=".24"/></LinearGradient></Defs>
@@ -79,11 +79,11 @@ export function FiscalPanel({f,bank,busy,send}:{f:Fiscal;bank:string;busy:boolea
  </Animated.View>
 }
 const s=StyleSheet.create({
- card:{gap:12,padding:14,borderRadius:18,borderColor:'#304862',borderWidth:1,backgroundColor:'#101e31'},
- box:{gap:10,padding:12,borderRadius:14,backgroundColor:'#1a3048'},
+ card:{gap:12,padding:14,borderRadius:18,borderColor:'#2b4668',borderWidth:1,backgroundColor:'#0d1d34'},
+ box:{gap:10,padding:12,borderRadius:14,backgroundColor:'#142942'},
  row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:6,flexWrap:'wrap'},
  tag:{fontSize:10,fontWeight:'900',letterSpacing:1.6,color:gold},
- title:{fontSize:24,fontWeight:'900'},bold:{fontSize:14,color:'#edf4ff',fontWeight:'800'},
- note:{fontSize:12,color:'#bdcde0',lineHeight:18},rule:{height:1,backgroundColor:'#304862'},
+ title:{fontSize:24,fontWeight:'900'},bold:{fontSize:14,color:'#f5f8ff',fontWeight:'800'},
+ note:{fontSize:12,color:'#a6bbd3',lineHeight:18},rule:{height:1,backgroundColor:'#2b4668'},
  button:{backgroundColor:gold,padding:13,borderRadius:10,alignItems:'center'},buttonText:{color:'#0c1d30',fontWeight:'900'}
 });

@@ -105,8 +105,8 @@ export function InvestmentView({data,busy,order}:{data:Portfolio;busy:boolean;or
  </>
 }
 const s=StyleSheet.create({
- summary:{padding:16,borderRadius:17,gap:10,backgroundColor:'#101f34',borderWidth:1,borderColor:'#293c55'},
- card:{width:'48.6%',backgroundColor:'#101f34',borderRadius:15,borderWidth:1.5,overflow:'hidden'},
+ summary:{padding:16,borderRadius:17,gap:10,backgroundColor:'#0d1d34',borderWidth:1,borderColor:'#293c55'},
+ card:{width:'48.6%',backgroundColor:'#0d1d34',borderRadius:15,borderWidth:1.5,overflow:'hidden'},
  heading:{fontSize:21,fontWeight:'900',color:'#f4f7ff'},tag:{color:'#ebc97c',fontSize:11,fontWeight:'800',letterSpacing:1.5},
  name:{fontWeight:'800',color:'#f5f7fe',fontSize:15},small:{fontSize:12,lineHeight:17,color:'#acbfd6'},
  profit:{fontSize:22,color:'#63e3bc',fontWeight:'900'},buy:{padding:14,borderRadius:12,alignItems:'center'}
