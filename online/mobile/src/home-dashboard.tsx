@@ -4,7 +4,6 @@ import React,{useCallback,useEffect,useState} from 'react';
 import {ImageBackground,Pressable,StyleSheet,Text,View} from 'react-native';
 import {ART} from './visuals';
 import {CrestView,defaultCrest,type Crest} from './club-identity';
-import {useGuide} from './guide';
 import {Icon,Panel,QuickAction,SectionHead,StatTile,T,shortCount,shortMoney} from './ui-kit';
 
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
@@ -17,15 +16,15 @@ const SPORT:Record<string,string>={football:'Futbol',basketball:'Basketbol',espo
 const when=(d:string)=>{const t=new Date(d),now=new Date(),days=Math.round((new Date(t.toDateString()).getTime()-new Date(now.toDateString()).getTime())/864e5);
  const h=t.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});return (days===0?'Bugün':days===1?'Yarın':t.toLocaleDateString('tr-TR',{weekday:'long'}))+', '+h};
 
-export function HomeDashboard({token,request,branches,cash,fans,navigate,revision}:{token:string;request:Request;branches:Branch[];cash:string;fans:string|number;navigate:(page:string)=>void;revision?:number}){
- const owned=branches.filter(b=>b.club_name),guide=useGuide();
+export function HomeDashboard({token,request,branches,cash,fans,navigate,revision,onClubTab}:{token:string;request:Request;branches:Branch[];cash:string;fans:string|number;navigate:(page:string)=>void;revision?:number;onClubTab:(sport:string,tab:string)=>void}){
+ const owned=branches.filter(b=>b.club_name);
  const [sport,setSport]=useState(owned.find(b=>b.sport==='football')?.sport??owned[0]?.sport??'football');
  const [club,setClub]=useState<Club|null>(null),[league,setLeague]=useState<League|null>(null),[loading,setLoading]=useState(true),[warning,setWarning]=useState('');
  useEffect(()=>{if(owned.length&&!owned.some(b=>b.sport===sport))setSport(owned[0].sport)},[branches,sport]);
  useEffect(()=>{if(!owned.some(b=>b.sport===sport)){setClub(null);setLeague(null);setLoading(false);return}let alive=true;setLoading(true);setClub(null);setLeague(null);setWarning('');
  const load=async()=>{const [c,l]=await Promise.allSettled([request<Club>('/sports/'+sport,token),request<League>('/leagues/'+sport,token)]);if(!alive)return;if(c.status==='fulfilled')setClub(c.value);if(l.status==='fulfilled')setLeague(l.value);setWarning(c.status==='rejected'||l.status==='rejected'?'Bazı bilgiler alınamadı. Son doğrulanmış bilgiler korunuyor.':'');setLoading(false)};
  void load();const timer=setInterval(()=>void load(),30000);return()=>{alive=false;clearInterval(timer)}},[request,token,sport,revision,owned.map(b=>b.sport).join(',')]);
- const open=(tab:string)=>guide.openClub('Branş:'+sport,tab);
+ const open=(tab:string)=>onClubTab(sport,tab);
 
  if(!owned.length)return <Panel gold pad={0}>
   <ImageBackground source={ART.football} resizeMode="cover" style={s.hero}><View style={s.heroShade}/>
