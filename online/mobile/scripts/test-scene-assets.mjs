@@ -6,6 +6,8 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {createRequire} from 'node:module';
+const {TYPES}=createRequire(import.meta.url)('./generate-stadiums.cjs');
 const dir=await mkdtemp(join(tmpdir(),'scene-assets-'));
 try{
  const stubs=join(dir,'stubs.mjs');
@@ -17,6 +19,9 @@ export async function readAsStringAsync(uri,{encoding}){calls.read++;if(calls.fa
 export const useEffect=()=>{},useState=()=>[{key:null},()=>{}];`);
  const plugin={name:'stubs',setup(b){
   b.onResolve({filter:/^(react|react-native|expo-asset|expo-file-system\/legacy)$/},()=>({path:pathToFileURL(stubs).href,external:true}));
+  // Generated maps are built in memory so this test does not depend on the generators having run.
+  b.onResolve({filter:/\/generated\/(stadium-models|scene-runtime)$/},a=>({path:a.path.split('/').pop(),namespace:'generated'}));
+  b.onLoad({filter:/.*/,namespace:'generated'},a=>({loader:'js',resolveDir:dir,contents:a.path==='scene-runtime'?"export const SCENE_ENGINE=require('x/scene-engine.txt');":'export const FACILITY_MODELS={'+TYPES.map(k=>JSON.stringify(k)+':['+Array.from({length:10},(_,i)=>"require('x/"+k+'-'+(i+1)+".glb')").join(',')+']').join(',')+'};'}));
   b.onResolve({filter:/\.(glb|txt|webp)$/},a=>({path:a.path,namespace:'asset'}));
   b.onLoad({filter:/.*/,namespace:'asset'},a=>({contents:'module.exports='+JSON.stringify(a.path.split('/').pop()),loader:'js'}));
  }};
