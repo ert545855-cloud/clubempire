@@ -1,0 +1,40 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {pool} from '../src/db.js';
+import {migrate} from '../src/migrate.js';
+import {processMatches} from '../src/leagues.js';
+import {rivalsOf} from '../src/rivalries.js';
+
+test('database: a finished league derby builds heat once, swings morale/fans and writes news',{skip:!process.env.TEST_DATABASE_URL},async()=>{
+ assert.equal(process.env.DATABASE_URL,process.env.TEST_DATABASE_URL);
+ await migrate();
+ const tag=Math.random().toString(36).slice(2,8);
+ const mkClub=async(n:string)=>{const {rows:[u]}=await pool.query("INSERT INTO dynasty.users(email,password_hash) VALUES($1,'test') RETURNING id",[n+tag+'@example.test']);
+  const {rows:[co]}=await pool.query("INSERT INTO dynasty.companies(owner_id,name,logo) VALUES($1,$2,'crown') RETURNING id,fans,reputation",[u.id,n+' Holding '+tag]);
+  await pool.query("INSERT INTO dynasty.company_finances(company_id,cash) VALUES($1,100000000)",[co.id]);
+  await pool.query("INSERT INTO dynasty.company_branches(company_id,sport) VALUES($1,'football')",[co.id]);
+  const {rows:[cl]}=await pool.query("INSERT INTO dynasty.clubs(company_id,sport,name) VALUES($1,'football',$2) RETURNING id",[co.id,n+' FK '+tag]);
+  await pool.query("INSERT INTO dynasty.athletes(club_id,name,position,rating,potential,age,attributes,value,morale) SELECT $1,'Oyuncu '||g,'CM',70,75,24,'{}'::jsonb,1000000,60 FROM generate_series(1,3) g",[cl.id]);
+  return {user:u.id,company:co.id,club:cl.id,fans:Number(co.fans),rep:co.reputation}};
+ const home=await mkClub('Kartal'),away=await mkClub('Martı');
+ const {rows:[season]}=await pool.query("INSERT INTO dynasty.seasons(sport,starts_at,ends_at) VALUES('football',now()-interval '400 days',now()-interval '370 days') RETURNING id");
+ const [a,b]=[home.club,away.club].sort();
+ await pool.query("INSERT INTO dynasty.rivalries(club_a,club_b,sport,heat,meetings,a_wins,b_wins,draws,last_met_at) VALUES($1,$2,'football',70,3,1,1,1,now())",[a,b]);
+ const events=[{home:0,away:0,elapsedSeconds:0,text:'Başlama'},{home:1,away:0,elapsedSeconds:300,text:'Gol'},{home:1,away:1,elapsedSeconds:600,text:'Gol'},{home:2,away:1,elapsedSeconds:880,text:'Gol'},{home:2,away:1,elapsedSeconds:900,text:'Bitiş'}];
+ const {rows:[m]}=await pool.query("INSERT INTO dynasty.matches(season_id,home_id,away_id,scheduled_at,status,started_at,live_seconds,home_score,away_score,events) VALUES($1,$2,$3,now()-interval '2 hours','live',now()-interval '1 hour',90,2,1,$4) RETURNING id",[season.id,home.club,away.club,JSON.stringify(events)]);
+ await processMatches();
+ const {rows:[done]}=await pool.query('SELECT status FROM dynasty.matches WHERE id=$1',[m.id]);assert.equal(done.status,'finished');
+ const [rival]=await rivalsOf(pool,home.club);
+ assert.equal(rival.opponent.id,away.club);assert.equal(rival.meetings,4);assert.equal(rival.wins,(a===home.club?1:1)+1,'home side got the win');
+ assert.ok(rival.heat>=70+15-0.1,'close + late decider adds heat: '+rival.heat);assert.equal(rival.derby,true);assert.equal(rival.lastResult.late,true);
+ const morale=async(club:string)=>(await pool.query('SELECT avg(morale)::float AS m FROM dynasty.athletes WHERE club_id=$1',[club])).rows[0].m;
+ assert.equal(await morale(home.club),60+4+3+Math.round(.7*3),'derby winner morale: normal win + derby swing');
+ assert.equal(await morale(away.club),60-3-3-Math.round(.7*2),'derby loser morale drops harder');
+ const {rows:[hc]}=await pool.query('SELECT fans,reputation FROM dynasty.companies WHERE id=$1',[home.company]);
+ assert.equal(Number(hc.fans),home.fans+100+Math.round(150*.7));assert.equal(hc.reputation,home.rep+5+3);
+ const {rows:news}=await pool.query("SELECT title,body FROM dynasty.sports_news WHERE event_key=$1",['derby:'+m.id]);assert.equal(news.length,1);assert.match(news[0].body,/son dakika/);
+ const {rows:notes}=await pool.query("SELECT body FROM dynasty.notifications WHERE user_id=ANY($1) AND kind='match' ORDER BY body",[[home.user,away.user]]);
+ assert.ok(notes.some(n=>n.body.startsWith('DERBİ ZAFERİ'))&&notes.some(n=>n.body.startsWith('Derbi yenilgisi')));
+ // Re-processing never double counts the meeting.
+ await processMatches();assert.equal((await rivalsOf(pool,home.club))[0].meetings,4);
+ await pool.query('DELETE FROM dynasty.matches WHERE season_id=$1',[season.id]);await pool.query('DELETE FROM dynasty.seasons WHERE id=$1',[season.id]);
+});

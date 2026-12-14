@@ -865,3 +865,23 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   console.log('Pack studio HTTP smoke: create, validation, permissions, featured order, timed sale price, odds, daily limit, stats, deactivate, schedule, audit');
  }finally{await db.end()}
 }
+
+// ---------- Rivalries ----------
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const tag=randomUUID().slice(0,6),meT=await register('rv'+tag),themT=await register('ro'+tag);
+  await call('/sports/football/found',{name:'Rival Home '+suffix+tag},meT,201);await call('/sports/football/found',{name:'Rival Away '+suffix+tag},themT,201);
+  const empty=await call('/rivalries/football',undefined,meT);assert.deepEqual(empty.rivals,[]);assert.equal(empty.derbyHeat,60);
+  const mine=(await call('/sports/football',undefined,meT)).club.id,theirs=(await call('/sports/football',undefined,themT)).club.id;
+  const [a,b]=[mine,theirs].sort(),meA=a===mine;
+  await db.query("INSERT INTO dynasty.rivalries(club_a,club_b,sport,heat,meetings,a_wins,b_wins,draws,a_goals,b_goals,last_result,last_met_at) VALUES($1,$2,'football',72,5,3,1,1,9,5,'{}'::jsonb,now())",[a,b]);
+  const r=(await call('/rivalries/football',undefined,meT)).rivals[0];
+  assert.equal(r.opponent.id,theirs);assert.equal(r.derby,true);assert.equal(r.label,'Derbi');assert.equal(r.wins,meA?3:1);assert.equal(r.losses,meA?1:3);assert.equal(r.goalsFor,meA?9:5);
+  const other=(await call('/rivalries/football',undefined,themT)).rivals[0];assert.equal(other.wins,r.losses,'the other side sees the mirror record');
+  const h2h=await call('/rivalries/football/'+theirs,undefined,meT);assert.equal(h2h.rival.meetings,5);assert.ok(Array.isArray(h2h.history));
+  assert.equal((await call('/rivalries/football/'+randomUUID(),undefined,meT)).rival,null);
+  const league=await call('/leagues/football',undefined,meT);assert.equal(league.rivals[theirs]?.derby,true,'league view carries derby badges per opponent');
+  console.log('Rivalries HTTP smoke: empty state, derby label, mirrored records, head-to-head, league badges');
+ }finally{await db.end()}
+}

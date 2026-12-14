@@ -5,6 +5,7 @@ import {nextClubFixture} from './ui-selectors';
 import {ImageBackground,Pressable,StyleSheet,Text,View,ScrollView} from 'react-native';
 import {ART} from './visuals';
 import {CrestView,defaultCrest,type Crest} from './club-identity';
+import {RivalryStrip,type RivalSummary} from './rivals';
 import {useGuide} from './guide';
 import {Icon,Panel,QuickAction,SectionHead,StatTile,T,shortCount,shortMoney} from './ui-kit';
 
@@ -13,7 +14,7 @@ type Branch={sport:string;club_name?:string;crest?:Crest|null};
 type Club={club:null}|{club:{id:string;name:string;division:number;crest:Crest|null};athletes:{rating:number;morale:number}[]};
 type Row={id:string;name:string;crest:Crest|null;division:number;played:number;won:number;drawn:number;lost:number;gf:number;ga:number;points:number};
 type Fixture={id:string;home_id:string;away_id:string;home_name:string;away_name:string;scheduled_at:string;status:string};
-type League={season:{starts_at:string;ends_at:string};standings:Row[];fixtures:Fixture[];joined:boolean};
+type League={season:{starts_at:string;ends_at:string};standings:Row[];fixtures:Fixture[];joined:boolean;rivals?:Record<string,RivalSummary>};
 const SPORT:Record<string,string>={football:'Futbol',basketball:'Basketbol',esports:'E-spor',boxing:'Boks'};
 const when=(d:string)=>{const t=new Date(d),now=new Date(),days=Math.round((new Date(t.toDateString()).getTime()-new Date(now.toDateString()).getTime())/864e5);
  const h=t.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});return (days===0?'Bugün':days===1?'Yarın':t.toLocaleDateString('tr-TR',{weekday:'long'}))+', '+h};
@@ -81,6 +82,9 @@ export function HomeDashboard({token,request,branches,cash,fans,navigate,revisio
      <View style={{alignItems:'center',gap:4}}>{next.status==='live'?<Text style={s.live}>● CANLI</Text>:<Text style={s.vs}>VS</Text>}</View>
      <View style={[s.side,{flexDirection:'row-reverse'}]}><CrestView crest={crest(next.away_id,next.away_name)} size={46}/><Text style={[s.team,{textAlign:'right'}]} numberOfLines={2}>{next.away_name}</Text></View>
     </Pressable>
+    :null}
+   {next&&<RivalryStrip rival={league?.rivals?.[next.home_id===me?.id?next.away_id:next.home_id]}/>}
+   {next?null
     :<Text style={s.muted}>{loading?'Maç takvimi yükleniyor…':failure&&!league?'Maç takvimi alınamadı.':league?.joined?'Bu sezon için planlı maç kalmadı.':'Kulübün henüz bu sezon ligde değil. Lige katıl, fikstürün burada görünsün.'}</Text>}
    {next?<View style={s.matchFoot}><Icon name="calendar" size={15} color={T.muted}/><Text style={s.footText}>{when(next.scheduled_at)}</Text><Icon name="stadium" size={16} color={T.muted}/><Text style={[s.footText,{flex:1}]} numberOfLines={1}>{next.home_name} · Ev sahibi</Text><Pressable accessibilityRole="button" accessibilityLabel="Maç merkezine git" onPress={()=>navigate('Ligler')} style={s.round}><Icon name="chevron" size={15} color={T.text} width={2.2}/></Pressable></View>
     :league&&!league.joined&&<Pressable accessibilityRole="button" onPress={()=>navigate('Ligler')} style={s.cta}><Text style={s.ctaText}>Lige git</Text><Icon name="chevron" size={16} color="#2a1a02" width={2.4}/></Pressable>}
