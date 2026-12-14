@@ -725,3 +725,49 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   console.log('Live operations HTTP smoke: roles, dashboard, CSV, search, rewards, suspensions, flags, notifications, athletes and audit');
  }finally{await db.end()}
 }
+
+// ---------- Live settings ----------
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const tag=randomUUID().slice(0,6),adminT=await register('lc'+tag),playerT=await register('lp'+tag);
+  await db.query("INSERT INTO dynasty.admin_roles(user_id,role) SELECT user_id,'founder' FROM dynasty.user_profiles WHERE username=$1",['lc'+tag+'_'+suffix]);
+  const base=(await call('/operations/admin/live-config',undefined,adminT)).defaults;
+  await call('/operations/admin/live-config/draft',{config:base,note:'test'},playerT,403);
+  const pub=await call('/config',undefined,playerT);assert.equal(pub.maintenance.enabled,false);assert.equal(pub.testing,false);
+  // Draft → testing: admins see the test version, players still the live one.
+  const closed={...base,transfers:{open:false},features:{newBoard:{enabled:true,audience:'admins',percent:100,note:''}}};
+  await call('/operations/admin/live-config/draft',{config:closed,note:'Transfer dönemi kapanışı'},adminT);
+  await call('/operations/admin/live-config/publish',{reason:'Testsiz yayın denemesi'},adminT,409);
+  await call('/operations/admin/live-config/test',{reason:'Yöneticilerle deneme'},adminT);
+  assert.equal((await call('/config',undefined,adminT)).transfers.open,false);assert.equal((await call('/config',undefined,adminT)).features.newBoard,true);
+  assert.equal((await call('/config',undefined,playerT)).transfers.open,true);assert.equal((await call('/config',undefined,playerT)).features.newBoard,undefined);
+  await call('/operations/admin/live-config/publish',{reason:'Transfer dönemi kapandı'},adminT);
+  const listing=(await call('/market',undefined,playerT)).listings.find(l=>!l.own);
+  if(listing){const r=await fetch(host+'/market/'+listing.id+'/buy',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+playerT},body:'{}'});assert.equal(r.status,403);assert.equal((await r.json()).code,'transfers_closed')}
+  await call('/market',undefined,playerT);// reading stays open
+  // Emergency maintenance: players get 503, admins and sign-in keep working.
+  await call('/operations/admin/live-config/maintenance',{enabled:true,message:'Sunucu bakımı '+tag,reason:'Acil veritabanı bakımı'},adminT);
+  const m=await fetch(host+'/me',{headers:{Authorization:'Bearer '+playerT}});assert.equal(m.status,503);const mb=await m.json();assert.equal(mb.code,'maintenance');assert.match(mb.error,new RegExp(tag));
+  await call('/me',undefined,adminT);assert.equal((await call('/config',undefined,playerT)).maintenance.enabled,true);
+  await call('/operations/admin/live-config/maintenance',{enabled:false,reason:'Bakım bitti'},adminT);
+  await call('/me',undefined,playerT);
+  // Forced update applies to builds that report an older version; old builds without the header pass.
+  await call('/operations/admin/live-config/draft',{config:{...base,app:{...base.app,minVersion:'9.0.0',latestVersion:'9.0.0',forceUpdate:true}},note:'Zorunlu güncelleme'},adminT);
+  await call('/operations/admin/live-config/test',{reason:'Deneme'},adminT);await call('/operations/admin/live-config/publish',{reason:'Zorunlu sürüm'},adminT);
+  const old=await fetch(host+'/me',{headers:{Authorization:'Bearer '+playerT,'X-App-Version':'0.10.14'}});assert.equal(old.status,426);assert.equal((await old.json()).code,'update_required');
+  await call('/me',undefined,playerT);
+  // Closed registrations, then roll back to the first version so later runs start open.
+  await call('/operations/admin/live-config/draft',{config:{...base,registrations:{open:false}},note:'Kayıt kapama'},adminT);
+  await call('/operations/admin/live-config/test',{reason:'Deneme'},adminT);await call('/operations/admin/live-config/publish',{reason:'Kayıtlar kapalı'},adminT);
+  const reg=await fetch(host+'/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'closed'+tag+'@example.test',password:'test-password-123456'})});assert.equal(reg.status,403);
+  const state=await call('/operations/admin/live-config',undefined,adminT);const first=state.history.at(-1);
+  await call('/operations/admin/live-config/draft',{config:base,note:'Tam açık'},adminT);await call('/operations/admin/live-config/test',{reason:'Deneme'},adminT);await call('/operations/admin/live-config/publish',{reason:'Her şey açık'},adminT);
+  await call('/operations/admin/live-config/rollback',{versionId:first.id,reason:'Geri alma denemesi'},adminT);
+  assert.equal((await call('/config',undefined,playerT)).transfers.open,false,'rollback republished the first version (transfers closed)');
+  await call('/operations/admin/live-config/draft',{config:base,note:'Temizlik'},adminT);await call('/operations/admin/live-config/test',{reason:'Temizlik'},adminT);await call('/operations/admin/live-config/publish',{reason:'Temizlik'},adminT);
+  assert.equal((await call('/config',undefined,playerT)).transfers.open,true);
+  const log=await call('/operations/admin/audit?q=live-config',undefined,adminT);for(const a of ['config_draft','config_test','config_publish','maintenance_on','maintenance_off','config_rollback'])assert.ok(log.rows.some(r=>r.action===a),a);
+  console.log('Live settings HTTP smoke: draft, admin-only test, publish, closed market, maintenance, forced update, closed sign-ups, rollback');
+ }finally{await db.end()}
+}

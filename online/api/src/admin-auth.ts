@@ -4,12 +4,12 @@ const configured=(uid:string)=>(process.env.DYNASTY_ADMIN_IDS??'').split(',').ma
 export const ADMIN_ROLES=['founder','super_admin','game_admin','economy_admin','design_admin','moderator','support','analyst','read_only'] as const;
 export type AdminRole=typeof ADMIN_ROLES[number];
 export const ROLE_LABELS:Record<AdminRole,string>={founder:'Kurucu',super_admin:'Süper yönetici',game_admin:'Oyun yöneticisi',economy_admin:'Ekonomi yöneticisi',design_admin:'Grafik tasarım yöneticisi',moderator:'Moderatör',support:'Destek personeli',analyst:'Analist',read_only:'Salt okunur'};
-export const PERMISSIONS=['view','export','users.moderate','users.notify','economy.grant','athletes.write','assets.write','team.manage','sanctions.decide'] as const;
+export const PERMISSIONS=['view','export','users.moderate','users.notify','economy.grant','athletes.write','assets.write','team.manage','sanctions.decide','config.edit','config.publish'] as const;
 export type Permission=typeof PERMISSIONS[number];
 const GRANTS:Record<AdminRole,readonly Permission[]>={
  founder:PERMISSIONS,
  super_admin:PERMISSIONS,
- game_admin:['view','export','users.moderate','users.notify','athletes.write','sanctions.decide'],
+ game_admin:['view','export','users.moderate','users.notify','athletes.write','sanctions.decide','config.edit','config.publish'],
  economy_admin:['view','export','economy.grant'],
  design_admin:['view','export','athletes.write','assets.write'],
  moderator:['view','users.moderate','users.notify'],

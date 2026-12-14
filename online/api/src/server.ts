@@ -43,6 +43,7 @@ import identityRouter from './identity.js';
 import cosmeticsRouter from './cosmetics.js';
 import museumRouter from './museum.js';
 import adminRouter,{liftSuspensions} from './admin.js';
+import liveConfigRouter,{liveGate,publicConfig} from './live-config.js';
 if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required');
 const app=express();
 if(process.env.RENDER==='true')app.set('trust proxy',1);
@@ -66,6 +67,9 @@ const profile=z.object({username:z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/)
 const dummy=await hashPassword('unusable-dummy-password');
 app.get('/health',async(_q,res)=>{await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=26');res.json({ok:true,game:'SPORTS DYNASTY'})});
 app.get('/',(_q,res)=>res.json({game:'SPORTS DYNASTY',api:'/api/v1',health:'/health'}));
+// Live settings (maintenance, closed markets, forced update) are enforced before every route.
+app.use('/api/v1',liveGate);
+app.get('/api/v1/config',publicConfig);
 app.post('/api/v1/auth/register',authLimit,async(req,res)=>{
  const v=credentials.parse(req.body);const hash=await hashPassword(v.password);
  const result=await tx(async c=>{const {rows:[u]}=await c.query('INSERT INTO dynasty.users(email,password_hash) VALUES($1,$2) RETURNING id',[v.email,hash]);return {token:await newSession(c,u.id)}});
@@ -125,7 +129,7 @@ app.get('/api/v1/world',async(_req,res)=>{
  const {rows}=await pool.query("SELECT c.id,c.name,c.logo,c.level,p.country,p.username,dynasty.projected_cash(f,now())::text AS net_cash FROM dynasty.companies c JOIN dynasty.user_profiles p ON p.user_id=c.owner_id JOIN dynasty.company_finances f ON f.company_id=c.id JOIN dynasty.users u ON u.id=c.owner_id WHERE NOT u.suspended ORDER BY dynasty.projected_cash(f,now()) DESC,c.id LIMIT 100");
  res.json({companies:rows});
 });
-app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,liveMatchRouter,academyRouter,transferTalksRouter,friendLeaguesRouter,boardRouter,achievementsRouter,onboardingRouter,identityRouter,cosmeticsRouter,museumRouter,adminRouter);
+app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,liveMatchRouter,academyRouter,transferTalksRouter,friendLeaguesRouter,boardRouter,achievementsRouter,onboardingRouter,identityRouter,cosmeticsRouter,museumRouter,adminRouter,liveConfigRouter);
 app.use((_req,res)=>res.status(404).json({error:'Özellik bulunamadı'}));
 app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
  if(err instanceof GameError){res.status(err.status).json({error:err.message});return}

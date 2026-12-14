@@ -9,12 +9,14 @@ import studio from './pages/studio.js';
 import team from './pages/team.js';
 import audit from './pages/audit.js';
 import roadmap from './pages/roadmap.js';
+import liveConfig from './pages/live-config.js';
 
 const PAGES=[
  {id:'dashboard',label:'Kontrol merkezi',icon:'grid',group:'Operasyon',render:dashboard},
  {id:'users',label:'Kullanıcılar',icon:'users',group:'Operasyon',render:users},
  {id:'athletes',label:'Sporcu arşivi',icon:'card',group:'Oyun içeriği',render:athletes},
  {id:'studio',label:'Sporcu stüdyosu',icon:'plus',group:'Oyun içeriği',render:studio,perm:'athletes.write'},
+ {id:'live',label:'Canlı ayarlar',icon:'bolt',group:'Sistem',render:liveConfig},
  {id:'team',label:'Ekip ve yetkiler',icon:'shield',group:'Sistem',render:team},
  {id:'audit',label:'İşlem kayıtları',icon:'log',group:'Sistem',render:audit},
  {id:'roadmap',label:'Geliştirme takibi',icon:'map',group:'Sistem',render:roadmap},
@@ -93,11 +95,12 @@ async function search(q){
 // ---------- notification centre (pending work) ----------
 async function refreshBadges(){
  if(!ctx.me)return;
- try{const d=await api(ADMIN+'/dashboard');const m=d.metrics;
+ try{const [d,lc]=await Promise.all([api(ADMIN+'/dashboard'),api(ADMIN+'/live-config').catch(()=>null)]);const m=d.metrics;
   const items=[
    {n:m.reports_pending,t:'Bekleyen şikâyet',href:'#/dashboard'},{n:m.sanctions_pending,t:'Onay bekleyen lig yaptırımı',href:'#/dashboard'},
    {n:m.portrait_failed,t:'Başarısız portre üretimi',href:'#/athletes?portrait=failed'},{n:m.flagged,t:'Hile şüphesiyle işaretli hesap',href:'#/users?status=flagged'},
-   {n:m.users_suspended,t:'Askıdaki hesap',href:'#/users?status=suspended'}].filter(i=>i.n>0);
+   {n:m.users_suspended,t:'Askıdaki hesap',href:'#/users?status=suspended'},
+   {n:lc?.live?.config?.maintenance?.enabled?1:0,t:'Bakım modu açık: oyuncular giremiyor',href:'#/live'},{n:lc?.testing?1:0,t:'Testte bekleyen ayar sürümü',href:'#/live'}].filter(i=>i.n>0);
   const total=items.reduce((a,i)=>a+i.n,0);$('#bell-count').textContent=total>99?'99+':String(total);$('#bell-count').hidden=!total;
   $('#notif-list').replaceChildren(...(items.length?items.map(i=>h('a',{href:i.href,class:'notif',onclick:()=>$('#notif').hidden=true},h('strong',{text:num(i.n)}),h('span',{text:i.t}))):[h('p',{class:'muted',text:'Bekleyen iş yok.'})]));
   $('#notif-time').textContent='Güncellendi: '+ago(d.generatedAt);
