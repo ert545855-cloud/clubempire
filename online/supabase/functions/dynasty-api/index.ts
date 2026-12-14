@@ -60,7 +60,7 @@ app.disable('x-powered-by');
 // Authentication and authorization still run on every non-preflight request.
 app.use((req,res,next)=>{
  const origin=req.get('Origin');
- const panelOrigin=origin==='https://yigitoperasyon.store'||origin==='https://admin.yigitoperasyon.store'||origin==='https://www.yigitoperasyon.store';
+ const panelOrigin=origin==='https://yigitoperasyon.store'||origin==='https://admin.yigitoperasyon.store'||origin==='https://www.yigitoperasyon.store'||origin==='https://sports-dynasty-admin.onrender.com';
  const path=req.path,allowed=path==='/api/v1/auth/login'||path==='/api/v1/auth/logout'||path.startsWith('/api/v1/operations/admin/');
  if(panelOrigin&&allowed){res.set('Access-Control-Allow-Origin',origin!);res.set('Vary','Origin');res.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.set('Access-Control-Allow-Headers','Content-Type, Authorization');res.set('Access-Control-Max-Age','300');if(req.method==='OPTIONS'){res.sendStatus(204);return}}
  next();
