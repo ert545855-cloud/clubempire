@@ -85,7 +85,7 @@ export function QuoteChart({history}:{history:number[]}){
  </View>
 }
 const st=StyleSheet.create({
- panel:{padding:16,gap:10,borderRadius:18,borderWidth:1,borderColor:'#273e57',backgroundColor:'#101f34'},
+ panel:{padding:16,gap:10,borderRadius:18,borderWidth:1,borderColor:'#273e57',backgroundColor:'#0d1d34'},
  kicker:{color:gold,fontWeight:'900',fontSize:11,letterSpacing:1.5},sub:{fontSize:12,color:'#acbdd2'},
  sum:{fontWeight:'900',fontSize:27,color:ink},title:{color:ink,fontSize:16,fontWeight:'800'},
  row:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},
