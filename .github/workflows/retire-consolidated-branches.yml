@@ -31,3 +31,15 @@ jobs:
             [ "$count" = 0 ] || continue
             git push --force-with-lease="refs/heads/$branch:$expected" origin ":refs/heads/$branch"
           done < <(jq -r '.[] | [.branch,.sha] | @tsv' archive/legacy/branch-manifest.json)
+          # The transfer branch deliberately is not merged: it holds temporary asset download links.
+          # Delete only after its entire optimized artwork directory matches the tested main commit.
+          branch=asset-import/premium-art-20261214
+          expected=46a7bb2591ef0961150fd19c4038b45aec3313e4
+          actual=$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)
+          if [ "$actual" = "$expected" ]; then
+            git fetch origin "refs/heads/$branch"
+            count=$(gh pr list --state open --limit 100 --json headRefName,baseRefName --jq "map(select(.headRefName == \"$branch\" or .baseRefName == \"$branch\")) | length")
+            if [ "$count" = 0 ] && [ "$(git ls-tree -r "$expected" online/mobile/assets/premium | grep -c '\.webp$')" = 23 ] && git diff --quiet "$expected" HEAD -- 'online/mobile/assets/premium/*.webp'; then
+              git push --force-with-lease="refs/heads/$branch:$expected" origin ":refs/heads/$branch"
+            fi
+          fi
