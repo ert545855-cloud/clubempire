@@ -55,17 +55,17 @@ export function BoardCard({sport,token,request}:{sport:string;token:string;reque
 }
 
 const s=StyleSheet.create({
- card:{gap:8,padding:14,borderRadius:12,borderWidth:1,borderColor:'#806a45',backgroundColor:'#0c1929'},
+ card:{gap:8,padding:14,borderRadius:12,borderWidth:1,borderColor:'#806a45',backgroundColor:'#0d1d34'},
  rowBetween:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},
  label:{color:GOLD,fontWeight:'900',fontSize:12,letterSpacing:.6},
  mood:{fontWeight:'900',fontSize:13},
  track:{height:8,borderRadius:4,backgroundColor:'#ffffff1f',overflow:'hidden'},
- small:{color:'#8fa3ba',fontSize:11,lineHeight:16},
- body:{color:'#e9eff7',fontSize:13,lineHeight:19},
+ small:{color:'#a6bbd3',fontSize:11,lineHeight:16},
+ body:{color:'#f5f8ff',fontSize:13,lineHeight:19},
  strong:{color:'#fff',fontWeight:'900'},
  tag:{color:GOLD,fontSize:9,fontWeight:'900'},
- option:{gap:6,padding:10,borderRadius:10,borderWidth:1,borderColor:'#2c3e55',backgroundColor:'#0a1420'},
- button:{minHeight:44,borderRadius:9,backgroundColor:'#d9b46a',justifyContent:'center',alignItems:'center'},
+ option:{gap:6,padding:10,borderRadius:10,borderWidth:1,borderColor:'#2b4668',backgroundColor:'#061020'},
+ button:{minHeight:44,borderRadius:9,backgroundColor:'#f2c45e',justifyContent:'center',alignItems:'center'},
  buttonText:{color:'#10151c',fontWeight:'900',fontSize:13},
  warn:{color:'#f0b45a',fontSize:12,fontWeight:'700',lineHeight:17},
  ok:{color:'#9de4bd',fontSize:12,fontWeight:'700',lineHeight:17},

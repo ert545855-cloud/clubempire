@@ -45,7 +45,7 @@ function DistrictArt({plot:p,work,progress}:{plot:Plot;work:boolean;progress:num
   {p.district==='marina'&&[0,1,2,3,4].map(i=><Path key={i} d={'M'+(275+i%2*16)+' '+(105+i*11)+'h33'} stroke="#71cbd1" strokeWidth="2" opacity=".57"/>)}
   <Path d="M-10 103L172 180L360 100M-5 143L181 65L360 139" fill="none" stroke="#34465a" strokeWidth="12"/>
   <Path d="M-10 103L172 180L360 100M-5 143L181 65L360 139" fill="none" stroke="#9cacc1" strokeWidth="1" strokeDasharray="7 6"/>
-  <Path d="M61 120L170 75L279 120V126L170 171L61 126Z" fill="#0a1727"/>
+  <Path d="M61 120L170 75L279 120V126L170 171L61 126Z" fill="#061020"/>
   <Path d="M61 120L170 75L279 120L170 165Z" fill={work?'#84634e':'#327460'} stroke={accent} strokeWidth="1.4"/>
   {!type&&<G>
    <Path d="M79 120L170 82L261 120L170 158Z" stroke="#ecf9d7" strokeWidth="2" fill="none" strokeDasharray="5 4"/>
@@ -134,12 +134,12 @@ export function EstateView({data,busy,order,refresh}:{data:Estates;busy:boolean;
  </>
 }
 const s=StyleSheet.create({
- card:{borderRadius:18,borderColor:'#2c4760',borderWidth:1,overflow:'hidden',backgroundColor:'#101f34'},
+ card:{borderRadius:18,borderColor:'#2b4668',borderWidth:1,overflow:'hidden',backgroundColor:'#0d1d34'},
  row:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:5,flexWrap:'wrap'},
- tab:{flex:1,alignItems:'center',padding:10,borderRadius:12,borderColor:'#30435f',backgroundColor:'#112036',borderWidth:1,gap:5},
- option:{padding:12,borderWidth:1,borderRadius:12,borderColor:'#344b64',gap:6},
+ tab:{flex:1,alignItems:'center',padding:10,borderRadius:12,borderColor:'#2b4668',backgroundColor:'#0d1d34',borderWidth:1,gap:5},
+ option:{padding:12,borderWidth:1,borderRadius:12,borderColor:'#2b4668',gap:6},
  active:{backgroundColor:'#163a43',borderColor:mint},title:{fontSize:20,color:white,fontWeight:'900'},
  tag:{fontSize:11,color:gold,fontWeight:'800',letterSpacing:1.2,lineHeight:20},label:{color:white,fontSize:14,fontWeight:'800'},
- value:{fontSize:16,color:mint,fontWeight:'900'},note:{fontSize:12,color:'#b6c6da',lineHeight:17},
+ value:{fontSize:16,color:mint,fontWeight:'900'},note:{fontSize:12,color:'#a6bbd3',lineHeight:17},
  bar:{height:7,borderRadius:6,backgroundColor:'#334960',overflow:'hidden'},cta:{alignItems:'center',paddingVertical:15,borderRadius:12}
 });

@@ -52,7 +52,7 @@ export function CosmeticsShop({token,request,onChanged}:{token:string;request:Re
   <View style={s.previewCard}><Banner sku={eq.banner} height={110}/>
    <View style={{flexDirection:'row',alignItems:'center',gap:10}}><View style={[s.avatarBig,frameStyle(eq.frame)]}><Text style={{color:GOLD,fontSize:24}}>♛</Text></View>
     <View style={{flex:1,gap:3}}><Text style={{color:nameColor(eq.name_color,'#ffffff'),fontWeight:'900',fontSize:16}}>@sen</Text>{eq.title&&(()=>{const t=d.titles.find(x=>x.code===eq.title);return t?<Text style={[s.titleChip,{color:TITLE_TIER[t.tier],borderColor:TITLE_TIER[t.tier]}]}>{t.icon} {t.title}</Text>:null})()}</View></View>
-   <View style={[s.bubble,{alignSelf:'flex-start',backgroundColor:eq.bubble?BUBBLES[eq.bubble]?.bg:'#1a3044'}]}><Text style={{color:eq.bubble?BUBBLES[eq.bubble]?.text:'#f4f7fb',fontSize:13}}>Sohbette mesajların böyle görünür.</Text></View>
+   <View style={[s.bubble,{alignSelf:'flex-start',backgroundColor:eq.bubble?BUBBLES[eq.bubble]?.bg:'#142942'}]}><Text style={{color:eq.bubble?BUBBLES[eq.bubble]?.text:'#f5f8ff',fontSize:13}}>Sohbette mesajların böyle görünür.</Text></View>
   </View>
   <View style={s.tabs}>{[...Object.keys(SLOT_NAMES),'title'].map(k=><Pressable key={k} accessibilityRole="tab" accessibilityState={{selected:slot===k}} onPress={()=>setSlot(k)} style={[s.tab,slot===k&&s.tabOn]}><Text style={[s.small,slot===k&&{color:GOLD,fontWeight:'900'}]}>{k==='title'?'Unvan':SLOT_NAMES[k]}</Text></Pressable>)}</View>
   {slot==='title'?<>
@@ -71,27 +71,27 @@ export function CosmeticsShop({token,request,onChanged}:{token:string;request:Re
 }
 
 const s=StyleSheet.create({
- card:{gap:10,padding:14,borderRadius:12,borderWidth:1,borderColor:'#806a45',backgroundColor:'#0c1929'},
+ card:{gap:10,padding:14,borderRadius:12,borderWidth:1,borderColor:'#806a45',backgroundColor:'#0d1d34'},
  between:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  label:{color:GOLD,fontWeight:'900',fontSize:12,letterSpacing:.6},
  gold:{color:GOLD,fontWeight:'900',fontSize:13},
- small:{color:'#8fa3ba',fontSize:11,lineHeight:16},
+ small:{color:'#a6bbd3',fontSize:11,lineHeight:16},
  name:{color:'#fff',fontWeight:'800',fontSize:13},
  ok:{color:'#9de4bd',fontSize:12,fontWeight:'700'},
  err:{color:'#ff9994',fontSize:12,fontWeight:'700'},
- previewCard:{gap:10,padding:12,borderRadius:12,overflow:'hidden',borderWidth:1,borderColor:'#2c3e55',backgroundColor:'#0a1420',minHeight:110},
- avatar:{width:40,height:40,borderRadius:10,backgroundColor:'#202b3c',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#907341'},
- avatarBig:{width:54,height:54,borderRadius:14,backgroundColor:'#202b3c',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#907341'},
+ previewCard:{gap:10,padding:12,borderRadius:12,overflow:'hidden',borderWidth:1,borderColor:'#2b4668',backgroundColor:'#061020',minHeight:110},
+ avatar:{width:40,height:40,borderRadius:10,backgroundColor:'#142942',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#907341'},
+ avatarBig:{width:54,height:54,borderRadius:14,backgroundColor:'#142942',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#907341'},
  bubble:{borderRadius:12,paddingHorizontal:10,paddingVertical:6},
- bannerBox:{width:64,height:40,borderRadius:8,overflow:'hidden',backgroundColor:'#0a1420'},
+ bannerBox:{width:64,height:40,borderRadius:8,overflow:'hidden',backgroundColor:'#061020'},
  titleChip:{alignSelf:'flex-start',fontSize:11,fontWeight:'900',borderWidth:1,borderRadius:10,paddingHorizontal:8,paddingVertical:2,overflow:'hidden'},
  tabs:{flexDirection:'row',flexWrap:'wrap',gap:6},
- tab:{minHeight:38,paddingHorizontal:10,justifyContent:'center',borderRadius:9,borderWidth:1,borderColor:'#34495f'},
+ tab:{minHeight:38,paddingHorizontal:10,justifyContent:'center',borderRadius:9,borderWidth:1,borderColor:'#2b4668'},
  tabOn:{backgroundColor:'#2a2414',borderColor:GOLD},
- row:{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:6,borderTopWidth:1,borderColor:'#1d2c3e'},
+ row:{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:6,borderTopWidth:1,borderColor:'#2b4668'},
  btn:{minHeight:40,minWidth:64,paddingHorizontal:12,borderRadius:9,borderWidth:1,borderColor:'#6e5c3d',justifyContent:'center',alignItems:'center'},
  btnOn:{backgroundColor:'#493c23',borderColor:'#dfbe78'},
  btnText:{color:GOLD,fontWeight:'800',fontSize:12},
- buy:{minHeight:40,minWidth:64,paddingHorizontal:12,borderRadius:9,backgroundColor:'#d9b46a',justifyContent:'center',alignItems:'center'},
+ buy:{minHeight:40,minWidth:64,paddingHorizontal:12,borderRadius:9,backgroundColor:'#f2c45e',justifyContent:'center',alignItems:'center'},
  buyText:{color:'#10151c',fontWeight:'900',fontSize:12},
 });
