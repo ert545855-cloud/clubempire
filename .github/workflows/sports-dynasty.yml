@@ -66,6 +66,7 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run typecheck
+      - run: node scripts/test-ui-selectors.mjs
       - run: npx expo export --platform android
       - run: npx expo export --platform ios
       - name: Keep the JS bundle small enough for OTA
