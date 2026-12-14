@@ -6,6 +6,7 @@ import {settle} from './economy.js';
 import {company,GameError} from './sports.js';
 import {simulateLeague} from './competition-rules.js';
 import {MAX_SUBS,FOOTBALL_ENGINE_VERSION,type MatchOrder} from './continuous-football.js';
+import {analyzeMatch} from './match-analysis.js';
 import type {MatchSquad} from './football-physics.js';
 import type {Sport} from './game-rules.js';
 
@@ -51,6 +52,20 @@ async function sideOf(c:pg.PoolClient,companyId:string,homeId:string,awayId:stri
 }
 
 const router=Router();
+// Analysis of what has been revealed so far (the whole match once finished), from the caller's side.
+router.get('/live-matches/:kind/:id/analysis',async(req,res)=>{
+ const kind=kindParam.parse(req.params.kind),id=z.string().uuid().parse(req.params.id);
+ res.json(await tx(async c=>{
+  const me=await company(c,res.locals.user.id);
+  const {rows:[m]}=await c.query(`SELECT m.home_id,m.away_id,m.status,h.name AS home_name,a.name AS away_name,
+   CASE WHEN m.status='finished' THEN m.events WHEN m.status='live' THEN dynasty.revealed_events(m.events,m.started_at,m.live_seconds) ELSE '[]'::jsonb END AS events
+   FROM ${TABLE[kind]} m JOIN dynasty.clubs h ON h.id=m.home_id JOIN dynasty.clubs a ON a.id=m.away_id WHERE m.id=$1`,[id]);
+  if(!m)fail('Maç bulunamadı',404);
+  const side=await sideOf(c,me,m.home_id,m.away_id);if(side===null)fail('Maç bulunamadı',404);
+  if(m.status==='scheduled')fail('Maç henüz başlamadı',409);
+  return {kind,status:m.status,my_side:side,...analyzeMatch(m.events??[],[m.home_name,m.away_name],side as 0|1,m.status==='finished')};
+ }));
+});
 router.get('/live-matches/:kind/:id',async(req,res)=>{
  const kind=kindParam.parse(req.params.kind),id=z.string().uuid().parse(req.params.id);
  res.json(await tx(async c=>{

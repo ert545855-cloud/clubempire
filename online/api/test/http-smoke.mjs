@@ -443,6 +443,14 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   await db.query("UPDATE dynasty.friendly_matches SET started_at=clock_timestamp()-interval '280 seconds' WHERE id=$1",[invite.id]);
   let fin;for(let i=0;i<40;i++){fin=await call('/live-matches/friendly/'+invite.id,undefined,home);if(fin.status==='finished')break;await new Promise(r=>setTimeout(r,1000))}
   assert.equal(fin.status,'finished');assert.equal(fin.can_order,false);
+  // Post-match analysis from each side; outsiders cannot read it.
+  const ah=await call('/live-matches/friendly/'+invite.id+'/analysis',undefined,home),aa=await call('/live-matches/friendly/'+invite.id+'/analysis',undefined,away);
+  assert.equal(ah.available,true);assert.equal(ah.partial,false);assert.equal(ah.my_side,0);assert.equal(aa.my_side,1);
+  assert.deepEqual(ah.score,[fin.home_score,fin.away_score]);assert.equal(ah.stats.possession[0]+ah.stats.possession[1],100);
+  assert.ok(ah.players.length>=22&&ah.verdict.reasons.length>=2&&ah.heat.team[0].length===40);
+  if(fin.home_score!==fin.away_score)assert.notEqual(ah.verdict.result,aa.verdict.result,'each side gets its own verdict');
+  await call('/live-matches/friendly/'+invite.id+'/analysis',undefined,outsider,404);
+  console.log('Match analysis HTTP smoke: both sides, verdict per side, ratings, heat map, privacy');
   assert.ok(fin.events.some(e=>e.incident?.manager&&e.incident.replacement?.id===benchId));
   assert.ok(fin.events.some(e=>e.order?.tactic==='attack'));
   console.log('Live match HTTP smoke: live window, manager substitution and tactic, unchanged history, access control');

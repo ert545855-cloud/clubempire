@@ -4,6 +4,7 @@ import React,{useCallback,useEffect,useMemo,useState,useRef} from 'react';
 import {ActivityIndicator,ImageBackground,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {ART} from './visuals';
 import {ChipTabs,Icon,Panel,SectionHead,T} from './ui-kit';
+import {MatchAnalysisView} from './match-analysis-view';
 import Svg,{Circle,G,Line,Rect,Defs,LinearGradient,RadialGradient,Stop,Path,Polyline,Ellipse,Text as SvgText} from 'react-native-svg';
 import {clockedTimeline,sampleTimeline} from './match-trace';
 import {LiveMatchScene} from './scene-screen';
@@ -16,7 +17,7 @@ type Incident={kind:'yellow'|'red'|'injury'|'substitution';side:0|1;slot:number;
 type Telemetry={side:0|1;possessionSeconds:number;shots:number;onTarget:number;passes:number;completedPasses:number;threat:number};
 export type LiveEvent={telemetry?:Telemetry;telemetryBatch?:Telemetry[];phase:string;home:number;away:number;text:string;frames?:number[][];frameTimes?:number[];frameCuts?:number[];simulation?:string;lineups?:[Squad,Squad];incident?:Incident;elapsedSeconds?:number;dismissed?:number[];condition?:[number,number];order?:{side:0|1;tactic:string}};
 type Order={clock:number;side:0|1;tactic?:string;subs?:{slot:number;athleteId:string}[]};
-export type LiveMatchData={home_crest?:Crest|null;away_crest?:Crest|null;home_kit?:Kit|null;away_kit?:Kit|null;id:string;kind:'league'|'friendly';status:'scheduled'|'live'|'finished';home_name:string;away_name:string;my_side:0|1;clock:number;live_seconds:number;
+export type LiveMatchData={sport?:string;home_crest?:Crest|null;away_crest?:Crest|null;home_kit?:Kit|null;away_kit?:Kit|null;id:string;kind:'league'|'friendly';status:'scheduled'|'live'|'finished';home_name:string;away_name:string;my_side:0|1;clock:number;live_seconds:number;
  home_score:number|null;away_score:number|null;events:LiveEvent[];can_order:boolean;orders_left:number;pending:Order[];subs_used:number};
 
 export const TACTICS:[string,string][]=[['attack','Hücum'],['balanced','Dengeli'],['defense','Savunma']];
@@ -65,7 +66,7 @@ export const Pitch2D=React.memo(function Pitch2D({frame,width,mySide,teams,dismi
 
 export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friendly';id:string;token:string;request:Request;onClose:()=>void}){
  const {width}=useWindowDimensions(),pitchWidth=Math.min(width-28,640);
- const [data,setData]=useState<LiveMatchData|null>(null),[error,setError]=useState(''),[speed,setSpeed]=useState(1),[cursor,setCursor]=useState(0),[playing,setPlaying]=useState(true),[view,setView]=useState<'2d'|'3d'>('2d'),[tab,setTab]=useState<'live'|'stats'|'bench'>('live');
+ const [data,setData]=useState<LiveMatchData|null>(null),[error,setError]=useState(''),[speed,setSpeed]=useState(1),[cursor,setCursor]=useState(0),[playing,setPlaying]=useState(true),[view,setView]=useState<'2d'|'3d'>('2d'),[tab,setTab]=useState<'live'|'stats'|'analysis'|'bench'>('live');
  const [out,setOut]=useState<number|null>(null),[queue,setQueue]=useState<{slot:number;athleteId:string}[]>([]),[tactic,setTactic]=useState<string|null>(null),[busy,setBusy]=useState(false),[note,setNote]=useState('');
  const path='/live-matches/'+kind+'/'+id;
  const load=useCallback(async()=>{try{const v=await request<LiveMatchData>(path,token);setData(v);setError('')}catch(e){setError(e instanceof Error?e.message:'Bağlantı hatası')}},[path,request,token]);
@@ -110,7 +111,7 @@ export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friend
     <View style={s.side}><CrestView crest={data.away_crest??defaultCrest(data.away_name)} size={54}/><Text numberOfLines={2} style={s.team}>{data.away_name}</Text></View>
    </View>
   </ImageBackground>
-  <ChipTabs value={tab} onChange={setTab} items={[{value:'live',label:'Canlı',icon:'whistle'},{value:'stats',label:'İstatistik',icon:'chart'},...(live&&mine?[{value:'bench' as const,label:'Kenar',icon:'tactic' as const}]:[])]}/>
+  <ChipTabs value={tab} onChange={setTab} items={[{value:'live',label:'Canlı',icon:'whistle'},{value:'stats',label:'İstatistik',icon:'chart'},...(data.status!=='scheduled'&&(data.sport??'football')==='football'?[{value:'analysis' as const,label:'Analiz',icon:'star' as const}]:[]),...(live&&mine?[{value:'bench' as const,label:'Kenar',icon:'tactic' as const}]:[])]}/>
   {(tab==='live'||(tab==='bench'&&!live))&&<>
    <View style={s.row}><Pressable accessibilityRole="button" onPress={()=>setView('2d')} style={[s.chip,view==='2d'&&s.chipOn]}><Text style={[s.chipText,view==='2d'&&{color:T.gold}]}>Taktik 2D</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setView('3d')} style={[s.chip,view==='3d'&&s.chipOn]}><Text style={[s.chipText,view==='3d'&&{color:T.gold}]}>Stadyum 3D</Text></Pressable></View>
    {view==='3d'?<LiveMatchScene events={data.events} live={live} width={pitchWidth} kits={kits} homeName={data.home_name} awayName={data.away_name}/>:frames.length?<View style={s.pitchWrap}><Pitch2D frame={frame} width={pitchWidth} mySide={data.my_side} teams={teams} dismissed={dismissed} trail={trail} colors={[kits.home.primary,kits.away.primary]}/></View>:<View style={[s.panel,{alignItems:'center'}]}><Text style={s.meta}>Bu maç için saha görüntüsü yok; olaylar aşağıda.</Text></View>}
@@ -123,6 +124,7 @@ export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friend
    </Panel>
    <Panel><SectionHead icon="news" title="Anlatım"/>{(live?data.events:shown).slice(-8).reverse().map((e,k)=><View key={k} style={s.event}><Text style={s.minute}>{e.phase}</Text><Text style={[s.body,{flex:1},e.incident?.manager&&{color:T.gold}]}>{tx(e.text)}</Text></View>)}</Panel>
   </>}
+  {tab==='analysis'&&<MatchAnalysisView path={path} token={token} request={request} status={data.status}/>}
   {tab==='stats'&&<Panel><SectionHead icon="chart" title="Maç istatistikleri"/>
    <View style={s.statHead}><Text style={[s.statTeam,{color:kits.home.primary==='#ffffff'?T.text:T.green}]} numberOfLines={1}>{data.home_name}</Text><Text style={[s.statTeam,{textAlign:'right',color:T.blue}]} numberOfLines={1}>{data.away_name}</Text></View>
    {stat.map(r=>{const tot=Math.max(1,r.a+r.b);return <View key={r.label} style={{gap:4}}><View style={{flexDirection:'row'}}><Text style={s.statVal}>{r.a}</Text><Text style={s.statLabel}>{r.label}</Text><Text style={[s.statVal,{textAlign:'right'}]}>{r.b}</Text></View><View style={s.statBar}><View style={{flex:r.a/tot||0.0001,backgroundColor:T.green,borderRadius:4}}/><View style={{width:4}}/><View style={{flex:r.b/tot||0.0001,backgroundColor:T.blue,borderRadius:4}}/></View></View>})}

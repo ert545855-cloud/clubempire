@@ -54,7 +54,7 @@ export function simulateContinuousFootball(homeStrength:number,awayStrength:numb
  // ---- v3 set pieces (only reachable when v3) ----
  const skill=(q:P,kind:'penalty'|'freeKick'|'corner')=>{const a=q.athlete;return kind==='corner'?(a.passing??a.rating):kind==='freeKick'?((a.shooting??a.rating)+(a.passing??a.rating))/2:(a.shooting??a.rating)};
  const pickTaker=(side:Side,kind:'penalty'|'freeKick'|'corner')=>{const on=people.filter(q=>q.active&&q.side===side&&q.slot!==0),id=squads[side].setPieces?.[kind];return (id?on.find(q=>q.athlete.id===id):undefined)??on.sort((a,b)=>skill(b,kind)-skill(a,kind)||a.slot-b.slot)[0]??null};
- const launch=(p:P,aimZ:number,travel:number,head:boolean,vy:number,forced:'goal'|'save'|'miss'|null)=>{const dir=p.side===0?1:-1,m=metrics[p.side],distance=Math.hypot(dir*25-ball.x,ball.z);header=head;ball.y=head?1.65:.19;ball.vx=(dir*26-ball.x)/travel;ball.vz=(aimZ-ball.z)/travel;ball.vy=vy;m.shots++;m.onTarget+=Number(forced!=='miss'&&Math.abs(aimZ)<=1.69);m.threat+=clamp(.42*Math.exp(-distance/12),.005,.4);state.flight='shot';state.forced=forced;state.release=p;state.owner=null;state.passTarget=null;lastActor=p;lastAction='shot';lastHeader=head;restartAt=clock;capture()};
+ const launch=(p:P,aimZ:number,travel:number,head:boolean,vy:number,forced:'goal'|'save'|'miss'|null,xg?:number)=>{const dir=p.side===0?1:-1,m=metrics[p.side],distance=Math.hypot(dir*25-ball.x,ball.z);header=head;ball.y=head?1.65:.19;ball.vx=(dir*26-ball.x)/travel;ball.vz=(aimZ-ball.z)/travel;ball.vy=vy;m.shots++;m.onTarget+=Number(forced!=='miss'&&Math.abs(aimZ)<=1.69);m.threat+=xg??clamp(.42*Math.exp(-distance/12),.005,.4);state.flight='shot';state.forced=forced;state.release=p;state.owner=null;state.passTarget=null;lastActor=p;lastAction='shot';lastHeader=head;restartAt=clock;capture()};
  const clearBox=(side:Side,keep:P[])=>{const dir=side===0?1:-1;for(const q of people){if(!q.active||keep.includes(q))continue;if(q.x*dir>16.3){q.x=dir*16.3;q.vx=q.vz=0}}};
  const penalty=(side:Side,fouled:P)=>{
   const dir=side===0?1:-1,taker=pickTaker(side,'penalty')??fouled,keeper=people.find(q=>q.active&&q.slot===0&&q.side!==side),spot=dir*19.76;pens[side]++;
@@ -63,7 +63,7 @@ export function simulateContinuousFootball(homeStrength:number,awayStrength:numb
   const conv=clamp(.76+(skill(taker,'penalty')-(keeper?.athlete.rating??60))/300-wet*.02,.55,.9),outcome=random()<conv?'goal':random()<.72?'save':'miss',corner=random()<.5?-1:1;
   const aim=outcome==='goal'?corner*(1.3+random()*.3):outcome==='save'?corner*(.25+random()*.6):corner*(1.95+random()*.9);
   pushIncident({kind:'penalty',side,slot:taker.slot,athlete:{...taker.athlete}},'PENALTI! '+fouled.athlete.name+' ceza sahasında yere indirildi. Topun başında '+taker.athlete.name+'.');
-  lastText=sideName(side)+' penaltı kullanıyor.';launch(taker,aim,.42,false,.5,outcome);state.setPiece='penalty';
+  lastText=sideName(side)+' penaltı kullanıyor.';launch(taker,aim,.42,false,.5,outcome,.76);state.setPiece='penalty';
  };
  const directFreeKick=(side:Side,fouled:P)=>{
   const dir=side===0?1:-1,taker=pickTaker(side,'freeKick')??fouled;freeKicks[side]++;
