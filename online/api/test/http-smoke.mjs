@@ -653,3 +653,75 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   console.log('Character Studio HTTP smoke: admin-only, valid game athlete, no duplicate, audit and portrait queue');
  }finally{await db.end()}
 }
+
+// ---------- Live operations centre ----------
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const tag=randomUUID().slice(0,6);
+  const reg=async n=>{const t=await register(n+tag);const {rows:[u]}=await db.query('SELECT user_id FROM dynasty.user_profiles WHERE username=$1',[n+tag+'_'+suffix]);return {t,id:u.user_id,username:n+tag+'_'+suffix}};
+  const founder=await reg('fo'),player=await reg('pl'),mod=await reg('mo'),viewer=await reg('vi');
+  await db.query("INSERT INTO dynasty.admin_roles(user_id,role) VALUES($1,'founder')",[founder.id]);
+  // Normal players never reach the panel.
+  await call('/operations/admin/me',undefined,player.t,403);await call('/operations/admin/dashboard',undefined,player.t,403);
+  assert.equal((await call('/operations/admin/access',undefined,player.t)).allowed,false);
+  const me=await call('/operations/admin/me',undefined,founder.t);assert.equal(me.role,'founder');assert.ok(me.permissions.includes('team.manage'));
+  const dash=await call('/operations/admin/dashboard',undefined,founder.t);
+  for(const k of ['users_total','online','dau','wau','mau','clubs_active','athletes','matches_live','transfers','cash_total','gold_total','reports_pending','portrait_queue'])assert.ok(k in dash.metrics,k);
+  assert.ok(dash.metrics.dau>=1,'activity is tracked on authenticated requests');assert.equal(dash.daily.length,30);
+  await call('/operations/admin/dashboard?from=2020-01-01&to=2026-01-01',undefined,founder.t,400);
+  const csv=await fetch(host+'/operations/admin/dashboard.csv',{headers:{Authorization:'Bearer '+founder.t}});assert.equal(csv.status,200);assert.match(csv.headers.get('content-type'),/text\/csv/);assert.match(await csv.text(),/users_total/);
+  const found=await call('/operations/admin/search?q='+encodeURIComponent(player.username),undefined,founder.t);assert.ok(found.users.some(u=>u.id===player.id));
+  assert.ok((await call('/operations/admin/users?q='+encodeURIComponent(player.username),undefined,founder.t)).users.some(u=>u.id===player.id));
+  const detail=await call('/operations/admin/users/'+player.id,undefined,founder.t);assert.equal(detail.user.username,player.username);assert.ok(Array.isArray(detail.ledger));
+  // Rewards: limited, once per request id, logged and visible to the player.
+  const gift={requestId:randomUUID(),gold:120,cash:'500000',reason:'Turnuva telafisi testi'};
+  const before=await call('/me',undefined,player.t);
+  const paid=await call('/operations/admin/users/'+player.id+'/reward',gift,founder.t);assert.equal(BigInt(paid.balance.gold),BigInt(before.finances.gold)+120n);
+  await call('/operations/admin/users/'+player.id+'/reward',gift,founder.t,409);
+  await call('/operations/admin/users/'+player.id+'/reward',{...gift,requestId:randomUUID(),gold:5001},founder.t,400);
+  await call('/operations/admin/users/'+founder.id+'/reward',{...gift,requestId:randomUUID()},founder.t,403);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM dynasty.notifications WHERE user_id=$1 AND kind='reward' AND body LIKE '%120 altın%'",[player.id])).rows[0].n,1);
+  // Team: founder grants roles; a moderator can suspend but not pay out or touch admins.
+  await call('/operations/admin/team',{username:mod.username,role:'moderator',reason:'Moderatör ekleme testi'},founder.t);
+  await call('/operations/admin/team',{username:viewer.username,role:'read_only',reason:'Salt okunur ekleme testi'},founder.t);
+  await call('/operations/admin/team',{username:founder.username,role:'analyst',reason:'Kendi yetkisini değiştirme'},founder.t,403);
+  const modT=(await call('/auth/login',{email:'mo'+tag+suffix+'@example.test',password:creds.password})).token;// role change closed the old session
+  await call('/operations/admin/me',undefined,mod.t,401);
+  assert.equal((await call('/operations/admin/me',undefined,modT)).role,'moderator');
+  await call('/operations/admin/users/'+player.id+'/reward',{...gift,requestId:randomUUID()},modT,403);
+  await call('/operations/admin/team',{username:player.username,role:'founder',reason:'Yetkisiz yetki verme'},modT,403);
+  await call('/operations/admin/users/'+founder.id+'/suspend',{days:1,reason:'Yöneticiyi uzaklaştırma denemesi'},modT,403);
+  await call('/operations/admin/users/'+player.id+'/suspend',{days:7,reason:'Hile şüphesiyle geçici uzaklaştırma'},modT);
+  await call('/me',undefined,player.t,401);
+  const {rows:[s]}=await db.query('SELECT suspended,suspended_until>now()+interval \'6 days\' AS week FROM dynasty.users WHERE id=$1',[player.id]);assert.equal(s.suspended,true);assert.equal(s.week,true);
+  await call('/operations/admin/users/'+player.id+'/unsuspend',{reason:'İtiraz kabul edildi'},modT);
+  await call('/operations/admin/users/'+player.id+'/flag',{flagged:true,note:'Çoklu hesap şüphesi',reason:'Rapor üzerine işaretlendi'},modT);
+  assert.ok((await call('/operations/admin/users?status=flagged',undefined,founder.t)).users.some(u=>u.id===player.id));
+  await call('/operations/admin/users/'+player.id+'/notify',{body:'Hesabın incelendi '+tag,reason:'İnceleme sonucu bildirimi'},modT,201);
+  await call('/operations/admin/users/'+player.id+'/notify',{body:'Hesabın incelendi '+tag,reason:'İnceleme sonucu bildirimi'},modT,409);
+  // Timed suspensions lift themselves.
+  await db.query("UPDATE dynasty.users SET suspended=true,suspended_until=now()-interval '1 minute' WHERE id=$1",[player.id]);
+  for(let i=0;i<40;i++){const {rows:[l]}=await db.query('SELECT suspended FROM dynasty.users WHERE id=$1',[player.id]);if(!l.suspended)break;assert.ok(i<39,'worker lifts expired suspension');await new Promise(r=>setTimeout(r,1000))}
+  // Athletes: read-only cannot write; bulk generate, edit, archive with audit.
+  const viewT=(await call('/auth/login',{email:'vi'+tag+suffix+'@example.test',password:creds.password})).token;
+  const bulk={requestId:randomUUID(),reason:'Toplu üretim testi',mode:'generate',generate:{sport:'basketball',count:3,minRating:50,maxRating:60,minAge:18,maxAge:24}};
+  await call('/operations/admin/athletes/bulk',bulk,viewT,403);
+  const made=await call('/operations/admin/athletes/bulk',bulk,founder.t,201);assert.equal(made.created,3);
+  await call('/operations/admin/athletes/bulk',bulk,founder.t,409);
+  const imported=await call('/operations/admin/athletes/bulk',{requestId:randomUUID(),reason:'CSV içe aktarma testi',mode:'import',rows:[{sport:'boxing',name:'Import '+tag,age:24,position:'BOXER',rating:66,potential:70,attributes:{power:70,speed:60,technique:66,stamina:64,defense:62,reflex:65,experience:58}}]},founder.t,201);
+  await call('/operations/admin/athletes/bulk',{requestId:randomUUID(),reason:'Hatalı CSV testi',mode:'import',rows:[{sport:'boxing',name:'Bad '+tag,age:24,position:'ST',rating:66,potential:70,attributes:{power:70}}]},founder.t,400);
+  const one=(await call('/operations/admin/athletes/'+made.ids[0],undefined,founder.t)).athlete;assert.equal(one.sport,'basketball');assert.equal(one.club_id,null);
+  await call('/operations/admin/athletes/'+one.id,{name:one.name,age:25,position:one.position,rating:80,potential:84,attributes:one.attributes,reason:'Sporcu düzenleme testi'},founder.t);
+  const {rows:[ed]}=await db.query('SELECT rating,card_rarity FROM dynasty.athletes WHERE id=$1',[one.id]);assert.equal(ed.rating,80);assert.equal(ed.card_rarity,'epic');
+  await call('/operations/admin/athletes/'+imported.ids[0]+'/archive',{reason:'Arşivleme testi'},founder.t);
+  await call('/operations/admin/athletes/'+imported.ids[0],{name:'X '+tag,age:24,position:'BOXER',rating:66,potential:70,attributes:{power:70,speed:60,technique:66,stamina:64,defense:62,reflex:65,experience:58},reason:'Arşivli sporcu düzenleme'},founder.t,400);
+  // A player's own squad is never moved from the panel.
+  const own=(await call('/sports/football',undefined,seller)).athletes[1];
+  await call('/operations/admin/athletes/'+own.id+'/move',{clubId:null,reason:'Oyuncu kadrosu taşıma denemesi'},founder.t,409);
+  const log=await call('/operations/admin/audit?q='+player.id,undefined,founder.t);
+  for(const a of ['user_reward','user_suspend','user_unsuspend','user_flag','user_notify'])assert.ok(log.rows.some(r=>r.action===a),a);
+  assert.equal((await call('/operations/admin/roadmap',undefined,viewT)).phases.length,12);
+  console.log('Live operations HTTP smoke: roles, dashboard, CSV, search, rewards, suspensions, flags, notifications, athletes and audit');
+ }finally{await db.end()}
+}
