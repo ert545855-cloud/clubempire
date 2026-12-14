@@ -34,7 +34,8 @@ function once(key:string,load:()=>Promise<string>,evict=false){
 }
 
 export function modelIndex(kind:string,level:number,fallback='hq'){const list=FACILITY_MODELS[kind]?kind:fallback;return {kind:list,index:Math.max(0,Math.min(9,Math.round(level)-1))}}
-export const sceneEngine=()=>once('engine',()=>read(SCENE_ENGINE,'utf8'));
+// Escaped once for inline <script> use; doing it per open re-scanned ~9 MB of text every time a 3D view appeared.
+export const sceneEngine=()=>once('engine',async()=>(await read(SCENE_ENGINE,'utf8')).replace(/<\/script/gi,'<\\/script'));
 export const facilityGrass=()=>once('grass',async()=>'data:image/webp;base64,'+await read(GRASS,'base64'));
 export function facilityModel(kind:string,level:number,fallback='hq'){
  const m=modelIndex(kind,level,fallback),module=FACILITY_MODELS[m.kind]?.[m.index];

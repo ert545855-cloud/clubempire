@@ -27,6 +27,12 @@ try{
  assert.ok(['celebrate','cheer','disappointed'].every(key=>models.clips.includes(key)));
  assert.ok(models.clips.includes('shot')&&models.clips.includes('header')&&models.clips.includes('save'));
  console.log('Vendor GLB verified',quality,models);
+ // Performance budget: lite rig for distant players, static geometry merged, bounded draw calls per frame.
+ assert.equal(models.lite,true,'lite player rig loaded');
+ const batch=await page.evaluate(()=>window.__dynastyBatch);assert.ok(batch.merged>=100&&batch.after*3<batch.before,JSON.stringify(batch));
+ await step(2);const budget=await page.evaluate(()=>({calls:window.__dynastyDebug.renderer.info.render.calls,triangles:window.__dynastyDebug.renderer.info.render.triangles,detail:window.__dynastyDetail}));
+ assert.ok(budget.calls<=(quality==='high'?360:220)&&budget.triangles<=(quality==='high'?700000:450000),'frame budget '+JSON.stringify(budget));
+ console.log('Frame budget',quality,budget,batch);
  await step(1);
  await page.evaluate(()=>{const frame=[0,.2,0,...Array.from({length:22},(_,i)=>[i<11?-15+i*1.4:15-(i-11)*1.4,(i%5-2)*3]).flat()];const team=side=>({formation:'4-3-3',starters:Array.from({length:11},(_,i)=>({id:side+'-'+i,name:'Player '+i,position:i?'ST':'GK'}))});window.updateEvents([{phase:'0′',home:0,away:0,text:'Kickoff',frames:[frame,frame],lineups:[team(0),team(1)]},{phase:'1′',home:1,away:0,text:'GOL!',frames:[frame,frame],telemetry:{side:0,actorSlot:9,action:'goal'}}])});
  assert.equal(await page.evaluate(()=>window.__dynastyEventCount),2);const faces=await page.evaluate(()=>window.__dynastyFaces);assert.ok(faces?.morphed===22&&faces.variants>=3,JSON.stringify(faces));
