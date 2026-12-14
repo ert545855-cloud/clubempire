@@ -629,3 +629,27 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
  await call('/community/profiles/'+randomUUID()+'/museum',undefined,host,404);
  console.log('Trophy museum HTTP smoke: honours, cups, records and badges for a visible profile; unknown profiles are 404');
 }
+
+
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const adminToken=second.token;
+  const studio=await call('/operations/admin/character-studio',undefined,adminToken);
+  assert.ok(studio.rules.football.positions.includes('ST'));
+  const draft={requestId:randomUUID(),sport:'football',clubId:null,name:'Studio '+suffix,age:21,position:'ST',rating:72,potential:85,attributes:Object.fromEntries(studio.rules.football.stats.map(k=>[k,72])),reason:'Character studio integration test'};
+  await call('/operations/admin/character-studio',draft,managerToken,403);
+  await call('/operations/admin/character-studio',{...draft,potential:20},adminToken,400);
+  const created=await call('/operations/admin/character-studio',draft,adminToken,201);
+  assert.equal(created.athlete.id,draft.requestId);assert.equal(created.destination,'free_agents');
+  await call('/operations/admin/character-studio',draft,adminToken,409);
+  const {rows:[row]}=await db.query('SELECT a.free_agent_sport,a.club_id,j.status FROM dynasty.athletes a JOIN dynasty.portrait_jobs j ON j.athlete_id=a.id WHERE a.id=$1',[draft.requestId]);
+  assert.equal(row.free_agent_sport,'football');assert.equal(row.club_id,null);assert.equal(row.status,'pending');
+  const {rows:[auditRow]}=await db.query("SELECT count(*)::int AS n FROM dynasty.admin_audit WHERE action='character_create' AND target=$1",[draft.requestId]);assert.equal(auditRow.n,1);
+  await call('/operations/admin/character-studio/'+draft.requestId+'/portrait-retry',{reason:'Pending must not restart'},adminToken,409);
+  await db.query("UPDATE dynasty.portrait_jobs SET status='failed',attempts=3 WHERE athlete_id=$1",[draft.requestId]);
+  await call('/operations/admin/character-studio/'+draft.requestId+'/portrait-retry',{reason:'Retry failed job'},adminToken);
+  const {rows:[job]}=await db.query('SELECT status,attempts FROM dynasty.portrait_jobs WHERE athlete_id=$1',[draft.requestId]);assert.equal(job.status,'pending');assert.equal(job.attempts,0);
+  console.log('Character Studio HTTP smoke: admin-only, valid game athlete, no duplicate, audit and portrait queue');
+ }finally{await db.end()}
+}

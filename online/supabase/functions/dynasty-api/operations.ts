@@ -5,7 +5,8 @@ import {z} from 'npm:zod@4.1.12';
 import type pg from 'npm:pg@8.16.3';
 import {pool,tx} from './db.ts';
 import {settle} from './economy.ts';
-import {cashMove,GameError} from './sports.ts';
+import {cashMove,GameError,rates} from './sports.ts';
+import {SPORTS,RULES} from './game-rules.ts';
 const router=Router(),uuid=z.string().uuid(),amount=z.string().regex(/^(0|[1-9][0-9]{0,8})$/);
 const fail=(m:string,status=409):never=>{throw new GameError(status,m)};
 const audit=(c:pg.PoolClient,uid:string,action:string,target:string,reason:string)=>c.query('INSERT INTO dynasty.admin_audit(admin_id,action,target,reason) VALUES($1,$2,$3,$4)',[uid,action,target,reason.slice(0,200)]);
@@ -49,6 +50,37 @@ router.get('/operations/admin/overview',async(_req,res)=>{const {rows:[stats]}=a
  const {rows:audit}=await pool.query('SELECT id,action,target,reason,created_at FROM dynasty.admin_audit ORDER BY id DESC LIMIT 100');
  const {rows:leaguePresidents}=await pool.query('SELECT lp.season_id,lp.division,s.sport,p.username FROM dynasty.league_presidents lp JOIN dynasty.seasons s ON s.id=lp.season_id JOIN dynasty.user_profiles p ON p.user_id=lp.user_id WHERE s.ends_at>now() ORDER BY s.sport,lp.division');
  res.json({stats,users,clubs,sanctions,contracts,audit,leaguePresidents})});
+
+/** Character Studio: all writes use the existing operations-admin authorization and audit trail. */
+router.get('/operations/admin/character-studio',async(req,res)=>{
+ const v=z.object({clubId:uuid.optional(),sport:z.enum(SPORTS).optional(),q:z.string().trim().max(80).optional()}).strict().parse(req.query);
+ const {rows:clubs}=await pool.query("SELECT cl.id,cl.name,cl.sport,cl.ai_strength IS NOT NULL AS ai,(SELECT count(*)::int FROM dynasty.athletes a WHERE a.club_id=cl.id) AS size FROM dynasty.clubs cl WHERE cl.ai_strength IS NULL ORDER BY cl.name LIMIT 500");
+ const {rows:players}=await pool.query("SELECT a.id,a.name,a.age,a.position,a.rating,a.potential,a.card_rarity,a.attributes,a.club_id,COALESCE(cl.sport,a.free_agent_sport) AS sport,cl.name AS club_name,a.value::text,j.status AS portrait_status FROM dynasty.athletes a LEFT JOIN dynasty.clubs cl ON cl.id=a.club_id LEFT JOIN dynasty.portrait_jobs j ON j.athlete_id=a.id WHERE ($1::uuid IS NULL OR a.club_id=$1) AND ($2::text IS NULL OR COALESCE(cl.sport,a.free_agent_sport)=$2) AND ($3::text IS NULL OR a.name ILIKE '%'||$3||'%') AND (cl.id IS NULL OR cl.ai_strength IS NULL) ORDER BY j.created_at DESC NULLS LAST,a.rating DESC,a.id LIMIT 100",[v.clubId??null,v.sport??null,v.q??null]);
+ res.json({clubs,players,rules:Object.fromEntries(SPORTS.map(s=>[s,{positions:[...new Set(RULES[s].positions)],stats:RULES[s].stats}]))});
+});
+router.post('/operations/admin/character-studio',async(req,res)=>{
+ const uid=res.locals.user.id,v=z.object({requestId:uuid,sport:z.enum(SPORTS),clubId:uuid.nullable(),name:z.string().trim().min(3).max(64),age:z.number().int().min(16).max(50),position:z.string().max(12),rating:z.number().int().min(1).max(100),potential:z.number().int().min(1).max(100),attributes:z.record(z.string(),z.number().int().min(1).max(100)),reason:z.string().trim().min(5).max(200)}).strict().parse(req.body);
+ const rule=RULES[v.sport];if(!(rule.positions as readonly string[]).includes(v.position)||v.potential<v.rating||Object.keys(v.attributes).length!==rule.stats.length||!rule.stats.every(k=>Object.hasOwn(v.attributes,k)))return fail('Mevki, potansiyel veya özellikler branşa uygun değil',400);
+ const result=await tx(async c=>{
+  // Same request UUID cannot create a second athlete. Lock the company before the club, as the pack market does.
+  let companyId:string|null=null;
+  if(v.clubId){const {rows:[cl]}=await c.query('SELECT id,company_id,sport FROM dynasty.clubs WHERE id=$1 AND ai_strength IS NULL',[v.clubId]);if(!cl||cl.sport!==v.sport)return fail('Branşa uygun gerçek kulüp bulunamadı',404);companyId=cl.company_id;await settle(c,cl.company_id);const locked=await c.query('SELECT id FROM dynasty.clubs WHERE id=$1 AND company_id=$2 AND sport=$3 AND ai_strength IS NULL FOR UPDATE',[v.clubId,cl.company_id,v.sport]);if(!locked.rowCount)return fail('Kulüp değişti, yeniden seç',409);const {rows:[count]}=await c.query('SELECT count(*)::int AS n FROM dynasty.athletes WHERE club_id=$1',[v.clubId]);if(count.n>=40)return fail('Kadro kapasitesi dolu');if((await c.query('SELECT 1 FROM dynasty.athletes WHERE club_id=$1 AND lower(name)=lower($2)',[v.clubId,v.name])).rowCount)return fail('Bu isim kadroda mevcut');}
+  const rarity=v.rating>=95?'legendary':v.rating>=85?'mythic':v.rating>=75?'epic':'standard';
+  const {rows:[a]}=await c.query("INSERT INTO dynasty.athletes(id,club_id,free_agent_sport,name,age,position,rating,potential,attributes,value,card_rarity) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT(id) DO NOTHING RETURNING id,name,age,position,rating,potential,attributes,card_rarity,club_id",[v.requestId,v.clubId,v.clubId?null:v.sport,v.name,v.age,v.position,v.rating,v.potential,JSON.stringify(v.attributes),String(v.rating*100000),rarity]);
+  if(!a)return fail('Bu yayın isteği daha önce kaydedildi. Listeyi yenile.',409);
+  if(companyId){await c.query('INSERT INTO dynasty.athlete_contracts(athlete_id,club_id,wage_per_min) VALUES($1,$2,$3)',[a.id,v.clubId,String(Math.ceil(v.rating/5)*5)]);await rates(c,companyId);}
+  await c.query('INSERT INTO dynasty.portrait_jobs(athlete_id,face_seed) VALUES($1::uuid,($1::uuid)::text)',[a.id]);
+  await audit(c,uid,'character_create',a.id,v.reason);
+  return {athlete:a,portrait_status:'pending',destination:v.clubId?'club':'free_agents'};
+ });
+ res.status(201).json(result);
+});
+router.post('/operations/admin/character-studio/:id/portrait-retry',async(req,res)=>{
+ const id=uuid.parse(req.params.id),v=z.object({reason:z.string().trim().min(5).max(200)}).strict().parse(req.body);
+ await tx(async c=>{const r=await c.query("UPDATE dynasty.portrait_jobs SET status='pending',attempts=0,lease_token=NULL,lease_until=NULL,updated_at=now() WHERE athlete_id=$1 AND status='failed'",[id]);if(!r.rowCount)return fail('Yalnız başarısız portre işleri tekrar kuyruğa alınabilir');await audit(c,res.locals.user.id,'portrait_retry',id,v.reason);});
+ res.json({ok:true});
+});
+
 router.post('/operations/admin/users/:id',async(req,res)=>{const id=uuid.parse(req.params.id),uid=res.locals.user.id,v=z.object({action:z.enum(['suspend','restore','verify','unverify']),reason:z.string().trim().min(5).max(200)}).strict().parse(req.body);if(id===uid||await hasAdminRole(id))return fail('Yönetici hesabı değiştirilemez',403);await tx(async c=>{if(v.action==='verify'||v.action==='unverify'){if(!(await c.query('UPDATE dynasty.companies SET verified=$2 WHERE owner_id=$1',[id,v.action==='verify'])).rowCount)return fail('Şirket yok',404)}else{if(!(await c.query("UPDATE dynasty.users SET suspended=$2 WHERE id=$1 AND email NOT LIKE 'dynasty-internal-ai-%@example.invalid'",[id,v.action==='suspend'])).rowCount)return fail('Kullanıcı yok',404);if(v.action==='suspend')await c.query('DELETE FROM dynasty.sessions WHERE user_id=$1',[id]);}await audit(c,uid,v.action,id,v.reason);});res.json({ok:true})});
 router.post('/operations/admin/sanctions/:id',async(req,res)=>{const id=uuid.parse(req.params.id),uid=res.locals.user.id,v=z.object({approve:z.boolean(),reason:z.string().trim().min(5).max(200)}).strict().parse(req.body);res.json(await tx(async c=>{const {rows:[h]}=await c.query('SELECT s.season_id,s.club_id,cl.company_id FROM dynasty.league_sanctions s JOIN dynasty.clubs cl ON cl.id=s.club_id WHERE s.id=$1',[id]);if(!h)return fail('Yaptırım bulunamadı',404);const {rows:[season]}=await c.query('SELECT id,ends_at>now() AS active FROM dynasty.seasons WHERE id=$1 FOR UPDATE',[h.season_id]);if(!season)return fail('Sezon bulunamadı',404);if(v.approve&&!season.active)return fail('Kapanmış sezona yaptırım uygulanamaz');if(v.approve)await settle(c,h.company_id);const {rows:[r]}=await c.query("SELECT * FROM dynasty.league_sanctions WHERE id=$1 AND status='pending' FOR UPDATE",[id]);if(!r)return fail('Yaptırım daha önce sonuçlandı');if(r.proposed_by===uid)return fail('Kendi yaptırımını onaylayamazsın',403);if(v.approve){const {rows:[sum]}=await c.query("SELECT coalesce(sum(points),0)::int AS points,coalesce(sum(fine),0)::text AS fine FROM dynasty.league_sanctions WHERE season_id=$1 AND club_id=$2 AND status='approved'",[r.season_id,r.club_id]);if(sum.points+r.points>12||BigInt(sum.fine)+BigInt(r.fine)>10000000n)return fail('Sezon yaptırım sınırı aşıldı');if(BigInt(r.fine)>0n)await cashMove(c,h.company_id,'league_fine',-BigInt(r.fine),'league:fine:'+id);}
  await c.query("UPDATE dynasty.league_sanctions SET status=$2,resolved_at=now(),resolved_by=$3,resolution=$4 WHERE id=$1",[id,v.approve?'approved':'rejected',uid,v.reason]);await audit(c,uid,v.approve?'league_sanction_approve':'league_sanction_reject',id,v.reason);const {rows:[co]}=await c.query('SELECT owner_id FROM dynasty.companies WHERE id=$1',[h.company_id]);await c.query("INSERT INTO dynasty.notifications(user_id,kind,body) VALUES($1,'league',$2)",[co.owner_id,v.approve?'Lig yaptırımı onaylandı: '+r.points+' puan / '+r.fine+' oyun kuruşu':'Lig yaptırımı reddedildi']);return {ok:true};}))});
