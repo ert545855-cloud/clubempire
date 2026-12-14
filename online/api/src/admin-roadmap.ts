@@ -21,6 +21,7 @@ export const ROADMAP:{id:number;title:string;status:PhaseStatus;done:string[];ne
  {id:9,title:'Etkinlik, görev ve bildirim sistemleri',status:'planned',done:[],next:[]},
  {id:10,title:'Canlı ayarlar ve dinamik mobil entegrasyon',status:'planned',done:[],next:['Taslak → test → canlı yapılandırma','Bakım modu, minimum uygulama sürümü']},
  {id:11,title:'Yapay zekâ yönetim asistanı',status:'planned',done:[],next:[],blocker:'Ücretli yapay zekâ servisi açık onay ve bütçe olmadan çalıştırılmayacak.'},
- {id:12,title:'Testler, alan adı ve canlı yayın',status:'blocked',done:[],next:['yigitoperasyon.store DNS kayıtları','Render özel alan adı ve SSL'],
-  blocker:'Render hesabında sports-dynasty-admin servisi görünmüyor (bağlı hesapta yalnız yigitoperasyon-erp ve swipeup var); Hostinger erişimi bağlı değil.'},
+ {id:12,title:'Testler, alan adı ve canlı yayın',status:'in_progress',
+  done:['Panel yigitoperasyon.store adresinde Hostinger Node.js sitesi olarak yayında; main dalına her gönderimde otomatik güncelleniyor','HTTPS (SSL) çalışıyor; www adresi ana alan adına yönlendiriliyor','Mevcut e-posta ve doğrulama DNS kayıtlarına dokunulmadı'],
+  next:['Canlı API ile yönetici girişi ve uçtan uca test','Supabase dağıtımının (göç 038) doğrulanması']},
 ];

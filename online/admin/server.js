@@ -7,6 +7,8 @@ const allowed=p=>p==='/index.html'||p==='/style.css'||/^\/js\/(pages\/)?[a-z-]+\
 http.createServer((req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');
  res.setHeader('Strict-Transport-Security','max-age=31536000');res.setHeader('Content-Security-Policy',CSP);res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+ // www.yigitoperasyon.store → yigitoperasyon.store (one canonical address for sign-in and CORS).
+ const host=String(req.headers.host||'');if(/^www\./i.test(host)){res.writeHead(301,{Location:'https://'+host.slice(4)+(req.url||'/')});return res.end()}
  if(!['GET','HEAD'].includes(req.method)){res.writeHead(405);return res.end()}
  let p=(req.url||'/').split('?')[0];if(p==='/')p='/index.html';
  if(p==='/healthz'){res.writeHead(200,{'Content-Type':'text/plain'});return res.end('ok')}
