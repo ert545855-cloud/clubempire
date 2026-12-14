@@ -1,7 +1,9 @@
+import {ART} from './visuals';
+import {GameIcon,SectionTitle,palette as P} from './premium-ui';
 // Live match screen: 2D pitch drawn from the engine's frames, running commentary, and the touchline
 // (tactics and substitutions) for the manager's own team while the match is live.
 import React,{useCallback,useEffect,useMemo,useState,useRef} from 'react';
-import {ActivityIndicator,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {ActivityIndicator,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions,ImageBackground} from 'react-native';
 import Svg,{Circle,G,Line,Rect,Defs,LinearGradient,RadialGradient,Stop,Path,Polyline,Ellipse,Text as SvgText} from 'react-native-svg';
 import {clockedTimeline,sampleTimeline} from './match-trace';
 import {LiveMatchScene} from './scene-screen';
@@ -11,7 +13,8 @@ type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
 type Athlete={id:string|null;name:string;position:string;condition:number;rating:number;unavailable?:boolean};
 type Squad={formation:string;tactic:string;starters:Athlete[];bench:Athlete[]};
 type Incident={kind:'yellow'|'red'|'injury'|'substitution';side:0|1;slot:number;athlete:Athlete;replacement?:Athlete;manager?:boolean};
-export type LiveEvent={phase:string;home:number;away:number;text:string;frames?:number[][];frameTimes?:number[];frameCuts?:number[];simulation?:string;lineups?:[Squad,Squad];incident?:Incident;elapsedSeconds?:number;dismissed?:number[];condition?:[number,number];order?:{side:0|1;tactic:string}};
+type LiveTelemetry={side:0|1;possessionSeconds:number;shots:number;onTarget:number;passes:number;completedPasses:number;threat:number};
+export type LiveEvent={telemetry?:LiveTelemetry;telemetryBatch?:LiveTelemetry[];phase:string;home:number;away:number;text:string;frames?:number[][];frameTimes?:number[];frameCuts?:number[];simulation?:string;lineups?:[Squad,Squad];incident?:Incident;elapsedSeconds?:number;dismissed?:number[];condition?:[number,number];order?:{side:0|1;tactic:string}};
 type Order={clock:number;side:0|1;tactic?:string;subs?:{slot:number;athleteId:string}[]};
 export type LiveMatchData={home_crest?:Crest|null;away_crest?:Crest|null;home_kit?:Kit|null;away_kit?:Kit|null;id:string;kind:'league'|'friendly';status:'scheduled'|'live'|'finished';home_name:string;away_name:string;my_side:0|1;clock:number;live_seconds:number;
  home_score:number|null;away_score:number|null;events:LiveEvent[];can_order:boolean;orders_left:number;pending:Order[];subs_used:number};
@@ -81,6 +84,7 @@ export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friend
  const shown=data.events.slice(0,shownUpTo+1),now=shown.at(-1),scoreEvent=live?data.events.at(-1):now;
  const score=data.status==='finished'&&shownUpTo>=data.events.length-1?[data.home_score??now?.home??0,data.away_score??now?.away??0]:[scoreEvent?.home??0,scoreEvent?.away??0];
  const displayClock=live?Math.floor(data.clock/60):Math.floor(cursor/60);
+ const metrics=[{possession:0,shots:0},{possession:0,shots:0}];for(const e of (live?data.events:shown))for(const t of e.telemetryBatch??(e.telemetry?[e.telemetry]:[])){if(t.side===0||t.side===1){metrics[t.side].possession+=t.possessionSeconds||0;metrics[t.side].shots+=t.shots||0}}const possession=metrics[0].possession+metrics[1].possession;const stats=[{label:'Topa sahip olma',a:possession?Math.round(metrics[0].possession/possession*100):0,b:possession?100-Math.round(metrics[0].possession/possession*100):0,pct:true},{label:'Şut',a:metrics[0].shots,b:metrics[1].shots,pct:false}];
  const teams:[ReturnType<typeof sideState>,ReturnType<typeof sideState>]=[sideState(shown,0),sideState(shown,1)],dismissed=shown.findLast(e=>Array.isArray(e.dismissed))?.dismissed??[];
  const trail=sample?frames.slice(Math.max(0,sample.index-3),sample.index+1).filter(f=>f.event===sample.event&&!f.cut).map(f=>f.frame):[];
  const kits=matchColors(data.home_kit??defaultKit(data.home_name),data.away_kit??defaultKit(data.away_name));
@@ -91,7 +95,8 @@ export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friend
  const nameOf=(id:string)=>mine?.bench.find(a=>a.id===id)?.name??'';
  return <Modal visible animationType="slide" onRequestClose={onClose}><View style={s.screen}><ScrollView contentContainerStyle={{padding:14,gap:12}}>
   <View style={s.head}><Pressable accessibilityRole="button" onPress={onClose} style={s.close}><Text style={s.gold}>‹ Kapat</Text></Pressable><Text style={[s.badge,live&&{color:'#ff8f86'}]}>{live?'● CANLI':data.status==='finished'?'MAÇ SONU · TEKRAR':'BAŞLAMADI'}</Text></View>
-  <View style={s.board}><View style={{flex:1,alignItems:"center",gap:4}}><CrestView crest={data.home_crest??defaultCrest(data.home_name)} size={40}/><Text numberOfLines={2} style={[s.team,{color:"#fff"}]}>{data.home_name}</Text></View><View style={{alignItems:'center'}}><Text style={s.score}>{score[0]} : {score[1]}</Text><Text style={s.meta}>{Math.min(90,displayClock)}′ · {live?'CANLI':now?.phase??'TEKRAR'}</Text></View><View style={{flex:1,alignItems:"center",gap:4}}><CrestView crest={data.away_crest??defaultCrest(data.away_name)} size={40}/><Text numberOfLines={2} style={[s.team,{color:"#fff"}]}>{data.away_name}</Text></View></View>
+  <ImageBackground source={ART.football} imageStyle={{borderRadius:12}} style={s.board}><View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:'#061020b9'}]}/><View style={{flex:1,alignItems:"center",gap:4}}><CrestView crest={data.home_crest??defaultCrest(data.home_name)} size={40}/><Text numberOfLines={2} style={[s.team,{color:"#fff"}]}>{data.home_name}</Text></View><View style={{alignItems:'center'}}><Text style={s.score}>{score[0]} : {score[1]}</Text><Text style={s.meta}>{Math.min(90,displayClock)}′ · {live?'CANLI':now?.phase??'TEKRAR'}</Text></View><View style={{flex:1,alignItems:"center",gap:4}}><CrestView crest={data.away_crest??defaultCrest(data.away_name)} size={40}/><Text numberOfLines={2} style={[s.team,{color:"#fff"}]}>{data.away_name}</Text></View></ImageBackground>
+  {(possession>0||metrics.some(m=>m.shots>0))&&<View style={s.panel}>{stats.map(m=><View key={m.label} style={{gap:5}}><View style={{flexDirection:'row',justifyContent:'space-between'}}><Text style={s.gold}>{m.pct?'%':''}{m.a}</Text><Text style={s.meta}>{m.label}</Text><Text style={s.gold}>{m.pct?'%':''}{m.b}</Text></View><View style={{flexDirection:'row',height:6,overflow:'hidden',borderRadius:4,backgroundColor:'#263c55'}}><View style={{flex:Math.max(.01,m.a),backgroundColor:P.blue}}/><View style={{flex:Math.max(.01,m.b),backgroundColor:P.gold}}/></View></View>)}</View>}
   <View style={s.row}><Pressable accessibilityRole="button" onPress={()=>setView('2d')} style={[s.chip,view==='2d'&&s.chipOn]}><Text style={s.gold}>Taktik 2D</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setView('3d')} style={[s.chip,view==='3d'&&s.chipOn]}><Text style={s.gold}>Stadyum 3D</Text></Pressable></View>
   {view==='3d'?<LiveMatchScene events={data.events} live={live} width={pitchWidth} kits={kits} homeName={data.home_name} awayName={data.away_name}/>:frames.length?<Pitch2D frame={frame} width={pitchWidth} mySide={data.my_side} teams={teams} dismissed={dismissed} trail={trail} colors={[kits.home.primary,kits.away.primary]}/>:<View style={[s.panel,{alignItems:'center'}]}><Text style={s.meta}>Bu maç için saha görüntüsü yok; anlatım aşağıda.</Text></View>}
   {live&&view==='2d'&&frames.length>0&&<Text style={s.small}>Saha görüntüsü: {Math.min(90,Math.floor(cursor/60))}′ · Son doğrulanmış karelerden oynatılıyor.</Text>}
@@ -114,7 +119,7 @@ export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friend
    </>}
    {!!note&&<Text style={s.note}>{note}</Text>}
   </View>}
-  <View style={s.panel}><Text style={s.label}>ANLATIM</Text>{(live?data.events:shown).slice(-10).reverse().map((e,k)=><View key={k} style={s.event}><Text style={s.minute}>{e.phase}</Text><Text style={[s.body,{flex:1},e.incident?.manager&&{color:GOLD}]}>{e.text.replaceAll('Ev sahibi',data.home_name).replaceAll('Deplasman',data.away_name)}</Text></View>)}</View>
+  <View style={s.panel}><SectionTitle title="Maç olayları" icon="calendar"/>{(live?data.events:shown).slice(-10).reverse().map((e,k)=><View key={k} style={s.event}><Text style={s.minute}>{e.phase}</Text><Text style={[s.body,{flex:1},e.incident?.manager&&{color:GOLD}]}>{e.text.replaceAll('Ev sahibi',data.home_name).replaceAll('Deplasman',data.away_name)}</Text></View>)}</View>
   {!!error&&<Text style={s.err}>{error}</Text>}
  </ScrollView></View></Modal>;
 }
@@ -124,7 +129,7 @@ const s=StyleSheet.create({
  head:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  close:{paddingVertical:10,paddingRight:14,minHeight:44,justifyContent:'center'},
  badge:{color:GOLD,fontWeight:'900',fontSize:12,letterSpacing:1},
- board:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,padding:12,borderRadius:12,borderWidth:1,borderColor:'#806a45',backgroundColor:'#0c1929'},
+ board:{overflow:'hidden',minHeight:120,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,padding:12,borderRadius:12,borderWidth:1,borderColor:'#806a45',backgroundColor:'#0c1929'},
  team:{flex:1,fontWeight:'900',fontSize:14,textAlign:'center'},
  score:{color:'#fff',fontSize:30,fontWeight:'900'},
  meta:{color:'#afc0d5',fontSize:12,lineHeight:17},
