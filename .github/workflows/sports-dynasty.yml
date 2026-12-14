@@ -2,9 +2,9 @@ name: SPORTS DYNASTY checks
 on:
   workflow_call:
   push:
-    paths: ['online/**', 'render.yaml', '.github/workflows/sports-dynasty.yml']
+    paths: ['online/**', 'render.yaml', 'archive/legacy/branch-manifest.json', '.github/workflows/sports-dynasty.yml']
   pull_request:
-    paths: ['online/**', 'render.yaml', '.github/workflows/sports-dynasty.yml']
+    paths: ['online/**', 'render.yaml', 'archive/legacy/branch-manifest.json', '.github/workflows/sports-dynasty.yml']
 permissions:
   contents: read
 jobs:
