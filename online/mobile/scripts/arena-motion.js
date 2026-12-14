@@ -19,7 +19,7 @@ export function arenaMotion(scene,stands,nets){
    geo.translate(.675,0,0);
    const flag=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({side:THREE.DoubleSide,color:x<0?0x3385fc:0xf62d53}));
    flag.position.set(x,4.65,4.69);group.add(flag);
-   flags.push(flag);
+   flag.userData.dynamic=true;flags.push(flag);
   }
  }
  for(const [key,p] of Object.entries(canopy)){
