@@ -69,8 +69,12 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm install --no-save --package-lock=false playwright@1.56.1
-      - run: npx playwright install --with-deps chromium
+      - name: Prepare Chromium dependencies
+        run: |
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*microsoft*' -delete
+          npx playwright install --with-deps chromium
       - run: node scripts/test-scenes.mjs
+      - run: node scripts/test-facilities.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

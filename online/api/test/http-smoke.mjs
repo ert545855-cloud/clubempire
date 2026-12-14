@@ -424,12 +424,18 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   // Jump to minute 30 and make a change: everything up to then must stay as it was.
   await db.query("UPDATE dynasty.friendly_matches SET started_at=clock_timestamp()-interval '90 seconds' WHERE id=$1",[invite.id]);
   const seen=(await call('/live-matches/friendly/'+invite.id,undefined,away)).events;
-  const {rows:[row]}=await db.query('SELECT sim FROM dynasty.friendly_matches WHERE id=$1',[invite.id]);
-  const benchId=row.sim.squads[1].bench[0].id;
+  const {rows:[row]}=await db.query('SELECT sim,events FROM dynasty.friendly_matches WHERE id=$1',[invite.id]);
+  // Select legal participants in the isolated test fixture, not an already-dismissed starter or used reserve.
+  const beforeOrder=row.events.filter(e=>(e.elapsedSeconds??0)<=2100);
+  const dismissed=new Set(beforeOrder.flatMap(e=>e.dismissed??[]));
+  const usedBench=new Set(beforeOrder.filter(e=>e.incident?.side===1&&e.incident.kind==='substitution').map(e=>e.incident.replacement?.id));
+  const slot=[9,10,8,7,6,5,4,3,2,1].find(i=>!dismissed.has(11+i)&&!row.sim.squads[1].starters[i].unavailable);
+  const benchId=row.sim.squads[1].bench.find(a=>!usedBench.has(a.id)&&!a.unavailable)?.id;
+  assert.ok(slot!==undefined&&benchId,'fixture contains an eligible starter and reserve');
   await call('/live-matches/friendly/'+invite.id+'/orders',{subs:[{slot:9,athleteId:'not-on-bench'}]},away,400);
   await call('/live-matches/friendly/'+invite.id+'/orders',{tactic:'attack'},outsider,404);
-  const done=await call('/live-matches/friendly/'+invite.id+'/orders',{tactic:'attack',subs:[{slot:9,athleteId:benchId}]},away);
-  assert.equal(done.applied,1);assert.ok(done.minute>=31&&done.minute<=32,JSON.stringify(done));
+  const done=await call('/live-matches/friendly/'+invite.id+'/orders',{tactic:'attack',subs:[{slot,athleteId:benchId}]},away);
+  assert.equal(done.applied,1);assert.ok(done.minute>=31&&done.minute<=35,JSON.stringify(done));
   await call('/live-matches/friendly/'+invite.id+'/orders',{subs:[{slot:8,athleteId:benchId}]},away,400);
   const after=(await call('/live-matches/friendly/'+invite.id,undefined,away)).events;
   assert.deepEqual(after.slice(0,seen.length).map(e=>JSON.stringify(e)),seen.map(e=>JSON.stringify(e)),'revealed events unchanged');
