@@ -39,10 +39,11 @@ require('../assets/ai-faces/face-35.jpg')];
 // Original AI-generated fictional portraits, bundled offline. Stable UUID-based selection.
 export function portraitIndex(id:string){let h=2166136261;for(const ch of id)h=Math.imul(h^ch.charCodeAt(0),16777619);h=Math.imul(h^(h>>>16),0x7feb352d);return ((h^(h>>>15))>>>0)%PORTRAITS.length}
 const cdn=(process.env.EXPO_PUBLIC_PORTRAIT_CDN??'https://qeprqyhtxumrmemnwmct.supabase.co/storage/v1/object/public/dynasty-portraits').replace(/\/$/,'');
-export const AthleteFace=memo(function AthleteFace({id,size=64}:{id:string;size?:number}){
+const HEROES:Record<number,number>={0:require('../assets/premium/portrait-a.webp'),1:require('../assets/premium/portrait-b.webp')};
+export const AthleteFace=memo(function AthleteFace({id,size=64,hero=false}:{id:string;size?:number;hero?:boolean}){
  const [failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
  const remote=/^https:\/\//.test(cdn)&&/^[0-9a-f-]{36}$/i.test(id)?cdn+'/'+id+'.jpg':null;
  useEffect(()=>{setFailed(false);setAttempt(0)},[id,remote]);
  useEffect(()=>{if(!remote||!failed)return;const t=setTimeout(()=>{setAttempt(v=>v+1);setFailed(false)},120000);return()=>clearTimeout(t)},[failed,remote]);
- return <View style={{width:size,height:size,borderRadius:8,backgroundColor:'#152539',overflow:'hidden'}}><Image key={id+':'+attempt+':'+failed} source={remote&&!failed?{uri:remote,cache:'default'}:PORTRAITS[portraitIndex(id)]} onError={()=>{if(remote&&!failed)setFailed(true)}} accessibilityLabel="Sporcu portresi" resizeMode="cover" style={{width:'100%',height:'100%'}}/></View>
+ const idx=portraitIndex(id),heroArt=hero?HEROES[idx]:undefined;return <View style={{width:size,height:hero?Math.round(size*1.16):size,borderRadius:hero?3:8,backgroundColor:hero?'transparent':'#152539',overflow:'hidden'}}><Image key={id+':'+attempt+':'+failed} source={remote&&!failed?{uri:remote,cache:'default'}:(heroArt??PORTRAITS[idx])} onError={()=>{if(remote&&!failed)setFailed(true)}} accessibilityLabel="Sporcu portresi" resizeMode={heroArt&&(!remote||failed)?'contain':'cover'} style={{width:'100%',height:'100%'}}/></View>
 });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import grassArt from '../assets/premium/grass.webp';
 // Deterministic, local turf maps. All quality tiers use the same field markings and simulation coordinates.
 export function makeTurf(quality,renderer){
  const high=quality==='high',eco=quality==='eco',w=high?2048:eco?512:1024,h=w/2;
@@ -23,7 +24,7 @@ export function makeTurf(quality,renderer){
  const material=new THREE.MeshStandardMaterial({map,roughness:.87,metalness:0});
  if(high){const detail=document.createElement('canvas');detail.width=detail.height=128;const d=detail.getContext('2d'),pixels=d.createImageData(128,128);
  for(let i=0;i<pixels.data.length;i+=4){let v=86+rnd()*84;pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=v;pixels.data[i+3]=255}d.putImageData(pixels,0,0);const bump=new THREE.CanvasTexture(detail);bump.wrapS=bump.wrapT=THREE.RepeatWrapping;bump.repeat.set(24,16);bump.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());material.bumpMap=bump;material.bumpScale=.019;}
- window.__dynastyTurf={width:w,height:h,bands,detail:!!material.bumpMap};return material;
+ window.__dynastyTurf={width:w,height:h,bands,detail:!!material.bumpMap,source:'procedural'};if(!eco){const art=new Image();art.onload=()=>{ctx.save();ctx.globalAlpha=.78;ctx.drawImage(art,0,0,w,h);ctx.restore();map.needsUpdate=true;window.__dynastyTurf.source='ai-bundled'};art.onerror=()=>{window.__dynastyTurf.source='procedural-fallback'};art.src=grassArt;}return material;
 }
 export function pitchSurround(scene,fieldW,fieldD,quality){
  const root=new THREE.Group();scene.add(root);

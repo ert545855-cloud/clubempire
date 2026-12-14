@@ -1,0 +1,2 @@
+# SPORTS DYNASTY premium art
+Original AI-generated fictional game artwork, optimized and bundled locally. 23 WebP assets, including six pack reveal frames and eight facility illustrations. No remote art URL needed at runtime. Pack rewards remain determined by the authenticated API; the art is presentation only. Facility art is a concept preview; actual level and upgrades come from the game. Football portraits are fictional. The 3D match uses the local grass image as a material layer, not as a fake match recording.

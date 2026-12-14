@@ -5,7 +5,7 @@ import {mkdir} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 execFileSync(process.execPath,['scripts/fetch-player-assets.cjs'],{stdio:'inherit'});
 await mkdir('scene-evidence',{recursive:true});
-const source=(await build({entryPoints:['scripts/scene-runtime.js'],bundle:true,format:'iife',platform:'browser',write:false,target:'es2020'})).outputFiles[0].text;
+const source=(await build({entryPoints:['scripts/scene-runtime.js'],bundle:true,format:'iife',platform:'browser',write:false,target:'es2020',loader:{'.webp':'dataurl'}})).outputFiles[0].text;
 const browser=await chromium.launch({args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
 try{
  for(const quality of ['standard','high']){
@@ -21,7 +21,7 @@ try{
  await page.waitForFunction(()=>window.__dynastyReady===true,undefined,{timeout:60000,polling:100});
  const models=await page.evaluate(()=>window.__dynastyVendor);
  assert.equal(await page.evaluate(()=>window.__dynastyCanopy),44);assert.equal(await page.evaluate(()=>window.__dynastyMatchHUD),true);assert.equal(await page.evaluate(()=>window.__dynastyAtmosphere.facade),64);assert.equal(await page.evaluate(()=>window.__dynastyOfficials),3);
- assert.equal(models?.loaded,22,JSON.stringify(models));assert.equal(models.kitTextureSize,quality==='high'?512:256);const turf=await page.evaluate(()=>window.__dynastyTurf);assert.equal(turf.width,quality==='high'?2048:1024);assert.equal(turf.detail,quality==='high');assert.ok(await page.evaluate(()=>window.__dynastyPitchSurround)>4);
+ assert.equal(models?.loaded,22,JSON.stringify(models));assert.equal(models.kitTextureSize,quality==='high'?512:256);await page.waitForFunction(()=>window.__dynastyTurf?.source==='ai-bundled'&&window.__dynastyHudArt===true,undefined,{timeout:15000});const turf=await page.evaluate(()=>window.__dynastyTurf);assert.equal(turf.width,quality==='high'?2048:1024);assert.equal(turf.detail,quality==='high');assert.ok(await page.evaluate(()=>window.__dynastyPitchSurround)>4);
  assert.equal(await page.evaluate(()=>window.__dynastyBall),'licensed-glb');
  assert.ok(await page.evaluate(()=>window.__dynastyCrowd)>100);
  assert.ok(['celebrate','cheer','disappointed'].every(key=>models.clips.includes(key)));
