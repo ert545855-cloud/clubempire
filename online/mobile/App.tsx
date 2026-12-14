@@ -32,10 +32,18 @@ type Entry={id:string;kind:string;amount:string;balance_after:string;created_at:
 type Me={company:null}|{company:Company;profile:Profile;finances:Finance;ledger:Entry[];branches:{sport:string;club_name?:string;vip?:boolean;crest?:Crest|null}[]};
 type World={id:string;name:string;country:string;username:string;net_cash:string;level:number};
 class ApiError extends Error{constructor(message:string,public status:number){super(message)}}
+const pendingReads=new Map<string,Promise<unknown>>();
 async function request<T>(path:string,token?:string,body?:object):Promise<T>{
  const API=apiOrigin();if(!API)throw new Error('Sunucu adresi yapılandırılmadı.');
- const response=await fetch(API+'/api/v1'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
- const data=await response.json().catch(()=>({error:'Sunucuya ulaşılamadı'}));if(!response.ok)throw new ApiError(data.error||'İşlem başarısız',response.status);return data;
+ const key=JSON.stringify([API,token,path]),isRead=body===undefined;
+ if(isRead){const pending=pendingReads.get(key);if(pending)return pending as Promise<T>}else pendingReads.clear();
+ const controller=new AbortController();
+ const task=(async()=>{const timer=setTimeout(()=>controller.abort(),isRead?20000:45000);try{
+ const response=await fetch(API+'/api/v1'+path,{method:isRead?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},signal:controller.signal,...(isRead?{}:{body:JSON.stringify(body)})});
+ const data=await response.json().catch(()=>({error:'Sunucuya ulaşılamadı'}));if(!response.ok)throw new ApiError(data.error||'İşlem başarısız',response.status);return data as T;
+ }catch(e){if(controller.signal.aborted)throw new Error(isRead?'Sunucu geç yanıt verdi. Yeniden deneyebilirsin.':'Sunucu geç yanıt verdi. Tekrar işlem yapmadan önce durumunu kontrol et.');throw e}finally{clearTimeout(timer)}})();
+ if(isRead)pendingReads.set(key,task);
+ try{return await task}finally{if(isRead){if(pendingReads.get(key)===task)pendingReads.delete(key)}else pendingReads.clear()}
 }
 const money=(v:string|number|bigint)=>new Intl.NumberFormat('tr-TR',{maximumFractionDigits:2}).format(Number(v)/100)+' ₺';
 const levels=['Yerel Spor Şirketi','Gelişen Spor Şirketi','Ulusal Spor Şirketi','Uluslararası Spor Şirketi','Global Spor Holding','Dünya Spor İmparatorluğu'];
@@ -55,7 +63,8 @@ function Game(){
  const [origin,setOrigin]=useState(apiOrigin()),[serverInput,setServerInput]=useState(apiOrigin()),[showServer,setShowServer]=useState(!apiOrigin());
  const live=useRealtime(origin,token);
  const clear=useCallback(async()=>{await SecureStore.deleteItemAsync(KEY);setToken(null);setMe(null);setWorld([]);setPage('Ana Sayfa')},[]);
- const refresh=useCallback(async(t:string)=>{try{const d=await request<Me>('/me',t);setMe(d);if(page==='Dünya')setWorld((await request<{companies:World[]}>('/world',t)).companies);setError('')}catch(e){if(e instanceof ApiError&&e.status===401)await clear();setError(e instanceof Error?e.message:'Bağlantı hatası')}},[clear,page]);
+ const refresh=useCallback(async(t:string)=>{try{const d=await request<Me>('/me',t);setMe(previous=>JSON.stringify(previous)===JSON.stringify(d)?previous:d);setError('')}catch(e){if(e instanceof ApiError&&e.status===401)await clear();setError(e instanceof Error?e.message:'Bağlantı hatası')}},[clear]);
+ useEffect(()=>{if(!token||page!=='Dünya')return;let active=true;const load=async()=>{try{const d=await request<{companies:World[]}>('/world',token);if(active)setWorld(d.companies)}catch(e){if(active)setError(e instanceof Error?e.message:'Bağlantı hatası')}};void load();const timer=setInterval(()=>{if(AppState.currentState==='active')void load()},30000);return()=>{active=false;clearInterval(timer)}},[token,page]);
  useEffect(()=>{let live=true;void loadApiOrigin().then(async value=>{if(live){setOrigin(value);setServerInput(value);setShowServer(!value)}return SecureStore.getItemAsync(KEY)}).then(async t=>{if(!live)return;if(t){setToken(t);await refresh(t)}}).catch(e=>setError(String(e))).finally(()=>{if(live)setBoot(false)});return()=>{live=false}},[]);
  useEffect(()=>{if(!token)return;void refresh(token);const id=setInterval(()=>{if(AppState.currentState==='active')void refresh(token)},30000);const sub=AppState.addEventListener('change',state=>{if(state==='active')void refresh(token)});return()=>{clearInterval(id);sub.remove()}},[token,refresh]);
  const run=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');setNotice('');try{await fn()}catch(e){setError(e instanceof Error?e.message:'İşlem başarısız')}finally{setBusy(false)}};
