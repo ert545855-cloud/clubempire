@@ -40,8 +40,12 @@
     "three": "0.180.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@types/react": "~19.1.0",
-    "typescript": "~5.9.2",
-    "esbuild": "0.25.12"
+    "esbuild": "0.25.12",
+    "meshoptimizer": "^0.22.0",
+    "typescript": "~5.9.2"
   }
 }
