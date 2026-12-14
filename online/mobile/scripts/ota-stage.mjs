@@ -16,7 +16,7 @@ if(b.status===404||b.status===400){const created=await fetch(origin+'/storage/v1
 if(!b.ok||!(await b.json()).public)throw Error('OTA asset bucket is not publicly readable');
 const root=resolve('ota-dist'),metadata=JSON.parse(await readFile(resolve(root,'metadata.json'),'utf8')),android=metadata.fileMetadata?.android;
 if(!android||!Array.isArray(android.assets)||typeof android.bundle!=='string')throw Error('Android export metadata missing');
-const mime={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',svg:'image/svg+xml',ttf:'font/ttf',otf:'font/otf',mp3:'audio/mpeg',mp4:'video/mp4',json:'application/json',hbc:'application/javascript',js:'application/javascript',html:'text/html',bin:'application/octet-stream',glb:'model/gltf-binary'};
+const mime={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',svg:'image/svg+xml',ttf:'font/ttf',otf:'font/otf',mp3:'audio/mpeg',mp4:'video/mp4',json:'application/json',hbc:'application/javascript',js:'application/javascript',html:'text/html',bin:'application/octet-stream',glb:'model/gltf-binary',txt:'text/plain'};
 const seen=new Map(),hash=(x,encoding)=>createHash('sha256').update(x).digest(encoding);
 async function asset(file,extension,launch=false){
  const full=resolve(root,file);if(!full.startsWith(root+sep))throw Error('Export asset path escaped root');

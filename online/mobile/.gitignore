@@ -1,4 +1,5 @@
 /assets/models/
+/assets/generated/
 /src/generated/
 
 # Generated public OTA certificate; no private keys may be committed.
