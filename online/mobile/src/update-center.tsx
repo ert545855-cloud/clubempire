@@ -19,7 +19,8 @@ export function UpdateCenter(){
  };
  const reload=()=>Alert.alert('Güncellemeyi uygula','Açık maç ve işlemlerini tamamladığından emin ol. Oyun yeniden başlayacak.',[{text:'Sonra',style:'cancel'},{text:'Yeniden başlat',onPress:()=>{void Updates.reloadAsync().catch(()=>setNote('Yeniden başlatılamadı. Oyunu kapatıp tekrar aç.'))}}]);
  return <View style={s.card}><Text style={s.title}>GÜNCELLEME MERKEZİ</Text><Text style={s.note}>Temel uygulama: 0.10.15 · {Updates.isEmbeddedLaunch?'Kurulu paket':'OTA güncellemesi'}</Text>
- <Text style={s.note}>Kanal: {Updates.isEnabled?'Özel OTA sunucusu':'Bağlı değil'}{Updates.createdAt?' · '+Updates.createdAt.toLocaleString('tr-TR'):''}</Text>
+ <Text style={s.note}>Servis: {Updates.isEnabled?'Özel OTA sunucusu':'Bağlı değil'}{Updates.createdAt?' · '+Updates.createdAt.toLocaleString('tr-TR'):''}</Text>
+ {Updates.runtimeVersion&&<Text selectable style={s.note}>Uyumlu altyapı: {Updates.runtimeVersion.slice(0,20)}</Text>}
  {Updates.updateId&&<Text selectable style={s.note}>Güncelleme kimliği: {Updates.updateId.slice(0,12)}</Text>}
  <Text style={s.note}>{enabled?'Uygun güncellemeler açılışta arka planda indirilir. Maç sırasında otomatik yeniden başlatma yapılmaz.':'Bu APK güncelleme servisine bağlı değil. OTA etkin APK kurulumu gerekli.'}</Text>
  {!!note&&<Text accessibilityLiveRegion="polite" style={s.note}>{note}</Text>}

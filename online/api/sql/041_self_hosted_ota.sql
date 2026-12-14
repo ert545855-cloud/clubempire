@@ -40,3 +40,12 @@ DO $$ BEGIN
   REVOKE ALL ON dynasty.ota_identity,dynasty.ota_candidates,dynasty.ota_releases FROM authenticated;
  END IF;
 END $$;
+
+-- Even if another existing bucket has permissive policies, clients cannot write OTA assets.
+DO $$ BEGIN
+ IF to_regclass('storage.objects') IS NOT NULL AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='anon') AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN
+  EXECUTE 'CREATE POLICY dynasty_ota_no_client_insert ON storage.objects AS RESTRICTIVE FOR INSERT TO anon, authenticated WITH CHECK (bucket_id <> ''dynasty-ota-assets'')';
+  EXECUTE 'CREATE POLICY dynasty_ota_no_client_update ON storage.objects AS RESTRICTIVE FOR UPDATE TO anon, authenticated USING (bucket_id <> ''dynasty-ota-assets'') WITH CHECK (bucket_id <> ''dynasty-ota-assets'')';
+  EXECUTE 'CREATE POLICY dynasty_ota_no_client_delete ON storage.objects AS RESTRICTIVE FOR DELETE TO anon, authenticated USING (bucket_id <> ''dynasty-ota-assets'')';
+ END IF;
+END $$;

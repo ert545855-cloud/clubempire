@@ -8,9 +8,9 @@ const management='https://api.supabase.com/v1/projects/'+ref,origin='https://'+r
 const headers={Authorization:'Bearer '+token};
 const keys=await fetch(management+'/api-keys?reveal=true',{headers,signal:AbortSignal.timeout(30000)});
 if(!keys.ok)throw Error('Storage credential unavailable: HTTP '+keys.status);
-const key=(await keys.json()).find(k=>k.name==='service_role')?.api_key;
+const allKeys=await keys.json();const key=allKeys.find(k=>k.name==='service_role'&&k.api_key)?.api_key||allKeys.find(k=>k.type==='secret'&&typeof k.api_key==='string'&&k.api_key.startsWith('sb_secret_'))?.api_key;
 if(!key)throw Error('Existing project service credential unavailable');
-const storageHeaders={Authorization:'Bearer '+key,apikey:key};
+const storageHeaders={apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key})};
 let b=await fetch(origin+'/storage/v1/bucket/'+bucket,{headers:storageHeaders,signal:AbortSignal.timeout(30000)});
 if(b.status===404||b.status===400){const created=await fetch(origin+'/storage/v1/bucket',{method:'POST',headers:{...storageHeaders,'Content-Type':'application/json'},body:JSON.stringify({id:bucket,name:bucket,public:true}),signal:AbortSignal.timeout(30000)});if(!created.ok&&created.status!==409)throw Error('OTA bucket creation failed: HTTP '+created.status);b=await fetch(origin+'/storage/v1/bucket/'+bucket,{headers:storageHeaders,signal:AbortSignal.timeout(30000)})}
 if(!b.ok||!(await b.json()).public)throw Error('OTA asset bucket is not publicly readable');
@@ -26,7 +26,7 @@ async function asset(file,extension,launch=false){
  if(!seen.has(object)){
   let check=await fetch(url,{method:'HEAD',signal:AbortSignal.timeout(30000)});
   if(!check.ok){const r=await fetch(origin+'/storage/v1/object/'+bucket+'/'+object,{method:'POST',headers:{...storageHeaders,'Content-Type':contentType,'cache-control':'31536000','x-upsert':'false'},body:bytes,signal:AbortSignal.timeout(120000)});if(!r.ok&&r.status!==409)throw Error('Asset upload failed HTTP '+r.status);check=await fetch(url,{method:'HEAD',signal:AbortSignal.timeout(30000)})}
-  if(!check.ok)throw Error('Uploaded asset unavailable');const publicBytes=Buffer.from(await (await fetch(url,{signal:AbortSignal.timeout(120000)})).arrayBuffer());if(hash(publicBytes,'hex')!==hex)throw Error('Published asset hash mismatch');
+  if(!check.ok)throw Error('Uploaded asset unavailable');const downloaded=await fetch(url,{signal:AbortSignal.timeout(120000)});if(!downloaded.ok)throw Error('Published asset download failed HTTP '+downloaded.status);const publicBytes=Buffer.from(await downloaded.arrayBuffer());if(hash(publicBytes,'hex')!==hex)throw Error('Published asset hash mismatch');
   seen.set(object,true);
  }
  const metro=basename(file);const assetKey=launch?hex:metro.replace(/\.[^.]+$/,'');
