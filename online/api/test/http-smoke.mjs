@@ -344,6 +344,16 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
  await call('/admin/users/'+admin.user_id,{action:'suspend',reason:'Admin protection test'},second.token,403);
 
  const panel=await call('/operations/admin/overview',undefined,second.token);assert.ok(panel.stats.users>=4);
+ const character={requestId:randomUUID(),sport:'football',name:'Fictional Studio '+suffix,age:21,position:'ST',rating:93,potential:98,attributes:{pace:90,shooting:95,passing:80,dribbling:90,defense:40,physical:85,stamina:91},reason:'Admin character creation integration test'};
+ await call('/operations/admin/characters',character,managerToken,403);
+ await call('/operations/admin/characters',{...character,position:'PG'},second.token,400);
+ const made=await call('/operations/admin/characters',character,second.token);
+ assert.equal(made.character.id,character.requestId);
+ assert.equal((await call('/operations/admin/characters',character,second.token)).reused,true);
+ assert.ok((await call('/operations/admin/characters',undefined,second.token)).characters.some(x=>x.id===character.requestId&&x.portrait_status==='pending'));
+ assert.ok((await call('/free-agents?sport=football',undefined,buyer)).athletes.some(x=>x.id===character.requestId));
+ assert.equal((await db.query("SELECT count(*)::int AS n FROM dynasty.admin_audit WHERE action='character_create' AND target=$1",[character.requestId])).rows[0].n,1);
+
  const gd=await call('/governance/leagues/'+season.id+'/5',undefined,chairToken);
  const inspection=gd.inspections.find(x=>x.note==='Test inspection warning');assert.ok(inspection);
  await call('/operations/sanctions/propose',{inspectionId:inspection.id,points:2,fine:'10000',reason:'Confirmed rule violation'},buyer,403);

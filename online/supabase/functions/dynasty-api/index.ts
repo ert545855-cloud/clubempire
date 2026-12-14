@@ -56,6 +56,8 @@ async function worker(){
  catch(e){await pool.query("UPDATE dynasty.worker_state SET lease_until='-infinity',last_error=$2 WHERE id=1 AND last_started_at=$1::timestamptz",[claim.rows[0].last_started_at,e instanceof Error?e.name:'unknown']);throw e}
 }
 app.disable('x-powered-by');
+// Only the dedicated admin web origins may read the authenticated admin API.
+app.use((req,res,next)=>{const origin=req.get('Origin');const allowed=origin==='https://dynasty.yigitoperasyon.store'||origin==='https://yigitoperasyon.store';const adminPath=req.path.startsWith('/api/v1/operations/admin/')||req.path==='/api/v1/auth/login'||req.path==='/api/v1/auth/logout';if(allowed&&adminPath){res.set('Access-Control-Allow-Origin',origin);res.vary('Origin');res.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.set('Access-Control-Allow-Headers','Authorization, Content-Type');res.set('Access-Control-Max-Age','600');if(req.method==='OPTIONS'){res.sendStatus(204);return}}next()});
 app.use(helmet(),express.json({limit:'16kb'}),rateLimit({windowMs:60000,limit:process.env.NODE_ENV==='test'&&process.env.TEST_DATABASE_URL===process.env.DATABASE_URL?1000:120,handler:(_req,res)=>res.status(429).json({error:'Çok fazla istek, daha sonra dene'})}));
 app.use((_req,res,next)=>{res.set('Cache-Control','no-store');next()});
 const authLimit=rateLimit({windowMs:15*60000,limit:20});
