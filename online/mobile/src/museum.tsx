@@ -1,6 +1,6 @@
 // Trophy room: league honours, cup wins, board goals, records and the badge wall of a president.
 import React,{useEffect,useState} from 'react';
-import {ActivityIndicator,Modal,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {ActivityIndicator,Modal,Pressable,ScrollView,StyleSheet,Text,View,ImageBackground} from 'react-native';
 import Svg,{Defs,LinearGradient,Path,Rect,Stop} from 'react-native-svg';
 import {CrestView,defaultCrest,type Crest} from './club-identity';
 
@@ -31,7 +31,7 @@ export function TrophyMuseum({userId,token,request,onClose}:{userId:string;token
   <View style={s.top}><Pressable accessibilityRole="button" onPress={onClose} style={s.close}><Text style={s.gold}>‹ Kapat</Text></Pressable><Text style={s.label}>KUPA MÜZESİ</Text><View style={{width:70}}/></View>
   {!d?<View style={{padding:30,alignItems:'center'}}>{error?<Text style={s.err}>{error}</Text>:<ActivityIndicator color={GOLD}/>}</View>:
   <ScrollView contentContainerStyle={{padding:14,gap:14}}>
-   <View style={s.hero}><Trophy rank={1} size={70}/><View style={{flex:1}}><Text style={s.title}>{d.company}</Text><Text style={s.small}>{titles} şampiyonluk · {d.league.length} derece · {d.cups.length} kupa · {d.badges.count}/{d.badges.total} rozet</Text></View></View>
+   <ImageBackground source={require('../assets/premium/museum.webp')} resizeMode="cover" imageStyle={{borderRadius:14}} style={[s.hero,{minHeight:176,overflow:'hidden'}]}><View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:'#08090ab0'}]}/><Trophy rank={1} size={70}/><View style={{flex:1}}><Text style={s.title}>{d.company}</Text><Text style={s.small}>{titles} şampiyonluk · {d.league.length} derece · {d.cups.length} kupa · {d.badges.count}/{d.badges.total} rozet</Text></View></ImageBackground>
    <View style={s.shelf}><Text style={s.label}>LİG DERECELERİ</Text>
     {d.league.length?<View style={s.grid}>{d.league.map((x,i)=><View key={i} style={s.item}><Trophy rank={x.rank} size={50}/><Text style={s.itemTitle}>{x.rank}. sıra</Text><View style={s.clubLine}><CrestView crest={x.crest??defaultCrest(x.club)} size={16}/><Text numberOfLines={1} style={s.itemSub}>{x.club}</Text></View><Text style={s.itemSub}>{SPORT[x.sport]??x.sport} · {x.division}. Lig · {month(x.ends_at)}</Text></View>)}</View>
      :<Text style={s.small}>Henüz lig derecesi yok. Bir sezonu ilk üçte bitiren kulüpler burada kupasını sergiler.</Text>}

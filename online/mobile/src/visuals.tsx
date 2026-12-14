@@ -2,11 +2,11 @@ import {useGameSettings} from './settings-context';
 import React,{useEffect,useRef} from 'react';
 import {Animated,AccessibilityInfo,useWindowDimensions,ImageBackground,Pressable,StyleSheet,Text,View,type ImageSourcePropType} from 'react-native';
 export const ART={
- office:require('../assets/dynasty/office.jpg') as ImageSourcePropType,
- football:require('../assets/dynasty/football.jpg') as ImageSourcePropType,
- basketball:require('../assets/dynasty/basketball.jpg') as ImageSourcePropType,
- esports:require('../assets/dynasty/esports.jpg') as ImageSourcePropType,
- boxing:require('../assets/dynasty/boxing.jpg') as ImageSourcePropType,
+ office:require('../assets/premium/facility-hq.webp') as ImageSourcePropType,
+ football:require('../assets/premium/stadium.webp') as ImageSourcePropType,
+ basketball:require('../assets/premium/facility-basketball.webp') as ImageSourcePropType,
+ esports:require('../assets/premium/facility-esports.webp') as ImageSourcePropType,
+ boxing:require('../assets/premium/facility-boxing.webp') as ImageSourcePropType,
  ceo:require('../assets/dynasty/ceo.jpg') as ImageSourcePropType,
 };
 export const PORTFOLIO=[

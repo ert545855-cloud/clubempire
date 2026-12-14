@@ -1,5 +1,6 @@
 import {tracePair} from '../src/match-trace.ts';
 import {makeTurf,pitchSurround} from './pitch-surface.js';
+import hudArt from '../assets/premium/hud.webp';
 import {arenaBackdrop} from './arena-backdrop.js';
 import {stadiumAudio,refereeRig} from './match-atmosphere.js';
 import {arenaMotion} from './arena-motion.js';
@@ -149,7 +150,7 @@ function match(){
  const trailGeo=new THREE.BufferGeometry(),trailPositions=new Float32Array(8*3);trailGeo.setAttribute('position',new THREE.BufferAttribute(trailPositions,3));trailGeo.setDrawRange(0,0);
  const ballTrail=new THREE.Line(trailGeo,new THREE.LineBasicMaterial({color:0xffedac,transparent:true,opacity:.6,depthWrite:false}));ballTrail.frustumCulled=false;scene.add(ballTrail);
  const nameplate=document.createElement('div');nameplate.style.cssText='position:absolute;display:none;pointer-events:none;transform:translate(-50%,-100%);white-space:nowrap;color:#fff;background:#071422e8;border:1px solid #dec287;padding:3px 6px;border-radius:5px;font:700 11px Arial;max-width:130px;overflow:hidden;text-overflow:ellipsis';document.getElementById('labels').append(nameplate);
- const worldPoint=new THREE.Vector3();window.__dynastyMatchHUD=true;
+ const worldPoint=new THREE.Vector3();window.__dynastyMatchHUD=true;const hudImage=new Image();hudImage.onload=()=>{const c=document.createElement('canvas');c.width=640;c.height=80;const g=c.getContext('2d');g.drawImage(hudImage,0,0,hudImage.width,hudImage.height*.185,0,0,640,80);info.style.backgroundImage='linear-gradient(90deg,rgba(5,12,24,.3),rgba(5,12,24,.87),rgba(5,12,24,.3)),url('+c.toDataURL('image/png')+')';info.style.backgroundSize='100% 100%';info.style.minWidth='146px';info.style.textAlign='center';info.style.color='#fff';window.__dynastyHudArt=true};hudImage.src=hudArt;
  let events=[],index=0,elapsed=0,playing=cfg.autoplay!==false,waiting=false,speed=1,highlights=false,received=false;const timed=e=>e?.simulation==='continuous'&&Array.isArray(e.frameTimes)&&e.frameTimes.length===e.frames?.length;const motionDuration=e=>timed(e)?e.telemetry?.action==='goal'?4.6:Math.max(.8,Math.min(cfg.live?3:6,(e.frameTimes.at(-1)-e.frameTimes[0])/(cfg.live?20:10))):e?.simulation==='continuous'&&!e?.frames?.length?1:4.6;
  const important=i=>{const e=events[i],before=events[i-1];return i===0||i===events.length-1||!before||e.home!==before.home||e.away!==before.away||!!e.incident||/şut|kurtar|gol|kafa vuruşu|devre arası|sonuç|maç bitti/i.test(e.text)};
  const adjacent=(direction)=>{let i=index+direction;while(i>0&&i<events.length-1&&highlights&&!important(i))i+=direction;return clamp(i,0,Math.max(0,events.length-1))};
