@@ -666,6 +666,19 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   await call('/operations/admin/me',undefined,player.t,403);await call('/operations/admin/dashboard',undefined,player.t,403);
   assert.equal((await call('/operations/admin/access',undefined,player.t)).allowed,false);
   const me=await call('/operations/admin/me',undefined,founder.t);assert.equal(me.role,'founder');assert.ok(me.permissions.includes('team.manage'));
+  await call('/operations/admin/updates',undefined,player.t,403);
+  const ota=await call('/operations/admin/updates',undefined,founder.t);assert.equal(ota.configured,false);assert.deepEqual(ota.candidates,[]);
+  const invalid={operation:'preview',runtimeVersion:'dynasty-'+'a'.repeat(40),candidateId:randomUUID(),reason:'Test candidate',confirm:false};
+  await call('/operations/admin/updates',invalid,founder.t,400);
+  await call('/operations/admin/updates',{...invalid,confirm:true},player.t,403);
+  await call('/operations/admin/updates',{...invalid,confirm:true},founder.t,503);
+  const proto={'expo-protocol-version':'1','expo-platform':'android','expo-runtime-version':'dynasty-'+'a'.repeat(40),Accept:'multipart/mixed'};
+  const updateRoot=host.replace('/api/v1','')+'/ota/';
+  const noUpdate=await fetch(updateRoot+'preview',{headers:proto});assert.equal(noUpdate.status,204);assert.equal(noUpdate.headers.get('expo-protocol-version'),'1');
+  assert.equal((await fetch(updateRoot+'production',{headers:{...proto,'expo-platform':'ios'}})).status,404);
+  assert.equal((await fetch(updateRoot+'unknown',{headers:proto})).status,404);
+  assert.equal((await fetch(updateRoot+'preview',{headers:{...proto,'expo-protocol-version':'0'}})).status,406);
+
   const dash=await call('/operations/admin/dashboard',undefined,founder.t);
   for(const k of ['users_total','online','dau','wau','mau','clubs_active','athletes','matches_live','transfers','cash_total','gold_total','reports_pending','portrait_queue'])assert.ok(k in dash.metrics,k);
   assert.ok(dash.metrics.dau>=1,'activity is tracked on authenticated requests');assert.equal(dash.daily.length,30);

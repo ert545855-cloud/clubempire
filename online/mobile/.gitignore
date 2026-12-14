@@ -1,2 +1,6 @@
 /assets/models/
 /src/generated/
+
+# Generated public OTA certificate; no private keys may be committed.
+/ota-public-certificate.pem
+/ota-dist/

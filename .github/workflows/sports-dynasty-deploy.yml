@@ -46,6 +46,12 @@ jobs:
         if: env.HAS_SECRETS == 'true'
         with:
           version: latest
+      - name: Provision OTA signing identity (once)
+        if: env.HAS_SECRETS == 'true'
+        working-directory: online/mobile
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/ota-bootstrap.mjs --provision
       - name: Deploy edge function
         if: env.HAS_SECRETS == 'true'
         working-directory: online
@@ -58,7 +64,10 @@ jobs:
           for i in $(seq 1 12); do
             body=$(curl -fsS "https://$PROJECT_REF.supabase.co/functions/v1/dynasty-api/health" || true)
             echo "$body"
-            if printf '%s' "$body" | jq -e '.ok == true and .game == "SPORTS DYNASTY" and .schema >= 40' >/dev/null; then exit 0; fi
+            if printf '%s' "$body" | jq -e '.ok == true and .game == "SPORTS DYNASTY" and .schema >= 41' >/dev/null; then
+              code=$(curl -sS -o /dev/null -w '%{http_code}' -H 'expo-protocol-version: 1' -H 'expo-platform: android' -H 'expo-runtime-version: dynasty-00000000000000000000000000000000' -H 'Accept: multipart/mixed' "https://$PROJECT_REF.supabase.co/functions/v1/dynasty-api/ota/preview" || true)
+              if [ "$code" = 204 ]; then exit 0; fi
+            fi
             sleep 10
           done
           echo "::error::Health check failed after deploy"; exit 1
