@@ -1,9 +1,9 @@
-import {ART} from './visuals';
-import {GameIcon,SectionTitle,palette as P} from './premium-ui';
 // Live match screen: 2D pitch drawn from the engine's frames, running commentary, and the touchline
 // (tactics and substitutions) for the manager's own team while the match is live.
 import React,{useCallback,useEffect,useMemo,useState,useRef} from 'react';
-import {ActivityIndicator,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions,ImageBackground} from 'react-native';
+import {ActivityIndicator,ImageBackground,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {ART} from './visuals';
+import {ChipTabs,Icon,Panel,SectionHead,T} from './ui-kit';
 import Svg,{Circle,G,Line,Rect,Defs,LinearGradient,RadialGradient,Stop,Path,Polyline,Ellipse,Text as SvgText} from 'react-native-svg';
 import {clockedTimeline,sampleTimeline} from './match-trace';
 import {LiveMatchScene} from './scene-screen';
@@ -65,7 +65,7 @@ export const Pitch2D=React.memo(function Pitch2D({frame,width,mySide,teams,dismi
 
 export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friendly';id:string;token:string;request:Request;onClose:()=>void}){
  const {width}=useWindowDimensions(),pitchWidth=Math.min(width-28,640);
- const [data,setData]=useState<LiveMatchData|null>(null),[error,setError]=useState(''),[speed,setSpeed]=useState(1),[cursor,setCursor]=useState(0),[playing,setPlaying]=useState(true),[view,setView]=useState<'2d'|'3d'>('2d');
+ const [data,setData]=useState<LiveMatchData|null>(null),[error,setError]=useState(''),[speed,setSpeed]=useState(1),[cursor,setCursor]=useState(0),[playing,setPlaying]=useState(true),[view,setView]=useState<'2d'|'3d'>('2d'),[tab,setTab]=useState<'live'|'stats'|'bench'>('live');
  const [out,setOut]=useState<number|null>(null),[queue,setQueue]=useState<{slot:number;athleteId:string}[]>([]),[tactic,setTactic]=useState<string|null>(null),[busy,setBusy]=useState(false),[note,setNote]=useState('');
  const path='/live-matches/'+kind+'/'+id;
  const load=useCallback(async()=>{try{const v=await request<LiveMatchData>(path,token);setData(v);setError('')}catch(e){setError(e instanceof Error?e.message:'Bağlantı hatası')}},[path,request,token]);
@@ -84,7 +84,6 @@ export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friend
  const shown=data.events.slice(0,shownUpTo+1),now=shown.at(-1),scoreEvent=live?data.events.at(-1):now;
  const score=data.status==='finished'&&shownUpTo>=data.events.length-1?[data.home_score??now?.home??0,data.away_score??now?.away??0]:[scoreEvent?.home??0,scoreEvent?.away??0];
  const displayClock=live?Math.floor(data.clock/60):Math.floor(cursor/60);
- const metrics=[{possession:0,shots:0},{possession:0,shots:0}];for(const e of (live?data.events:shown))for(const t of e.telemetryBatch??(e.telemetry?[e.telemetry]:[])){if(t.side===0||t.side===1){metrics[t.side].possession+=t.possessionSeconds||0;metrics[t.side].shots+=t.shots||0}}const possession=metrics[0].possession+metrics[1].possession;const stats=[{label:'Topa sahip olma',a:possession?Math.round(metrics[0].possession/possession*100):0,b:possession?100-Math.round(metrics[0].possession/possession*100):0,pct:true},{label:'Şut',a:metrics[0].shots,b:metrics[1].shots,pct:false}];
  const teams:[ReturnType<typeof sideState>,ReturnType<typeof sideState>]=[sideState(shown,0),sideState(shown,1)],dismissed=shown.findLast(e=>Array.isArray(e.dismissed))?.dismissed??[];
  const trail=sample?frames.slice(Math.max(0,sample.index-3),sample.index+1).filter(f=>f.event===sample.event&&!f.cut).map(f=>f.frame):[];
  const kits=matchColors(data.home_kit??defaultKit(data.home_name),data.away_kit??defaultKit(data.away_name));
@@ -93,64 +92,117 @@ export function LiveMatch({kind,id,token,request,onClose}:{kind:'league'|'friend
  const minuteAt=Math.ceil((data.clock+30)/60);
  const send=async()=>{if(!queue.length&&!tactic)return;setBusy(true);setNote('');try{const r=await request<{minute:number;requested:number;applied:number}>(path+'/orders',token,{...(tactic?{tactic}:{}),...(queue.length?{subs:queue}:{})});setNote(r.minute+'. dakikada uygulanacak'+(r.requested>r.applied?' · '+(r.requested-r.applied)+' değişiklik yapılamadı (oyuncu oyunda değil)':'')+'.');setQueue([]);setTactic(null);setOut(null);await load()}catch(e){setNote(e instanceof Error?e.message:'Talimat gönderilemedi')}finally{setBusy(false)}};
  const nameOf=(id:string)=>mine?.bench.find(a=>a.id===id)?.name??'';
- return <Modal visible animationType="slide" onRequestClose={onClose}><View style={s.screen}><ScrollView contentContainerStyle={{padding:14,gap:12}}>
-  <View style={s.head}><Pressable accessibilityRole="button" onPress={onClose} style={s.close}><Text style={s.gold}>‹ Kapat</Text></Pressable><Text style={[s.badge,live&&{color:'#ff8f86'}]}>{live?'● CANLI':data.status==='finished'?'MAÇ SONU · TEKRAR':'BAŞLAMADI'}</Text></View>
-  <ImageBackground source={ART.football} imageStyle={{borderRadius:12}} style={s.board}><View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:'#061020b9'}]}/><View style={{flex:1,alignItems:"center",gap:4}}><CrestView crest={data.home_crest??defaultCrest(data.home_name)} size={40}/><Text numberOfLines={2} style={[s.team,{color:"#fff"}]}>{data.home_name}</Text></View><View style={{alignItems:'center'}}><Text style={s.score}>{score[0]} : {score[1]}</Text><Text style={s.meta}>{Math.min(90,displayClock)}′ · {live?'CANLI':now?.phase??'TEKRAR'}</Text></View><View style={{flex:1,alignItems:"center",gap:4}}><CrestView crest={data.away_crest??defaultCrest(data.away_name)} size={40}/><Text numberOfLines={2} style={[s.team,{color:"#fff"}]}>{data.away_name}</Text></View></ImageBackground>
-  {(possession>0||metrics.some(m=>m.shots>0))&&<View style={s.panel}>{stats.map(m=><View key={m.label} style={{gap:5}}><View style={{flexDirection:'row',justifyContent:'space-between'}}><Text style={s.gold}>{m.pct?'%':''}{m.a}</Text><Text style={s.meta}>{m.label}</Text><Text style={s.gold}>{m.pct?'%':''}{m.b}</Text></View><View style={{flexDirection:'row',height:6,overflow:'hidden',borderRadius:4,backgroundColor:'#263c55'}}><View style={{flex:Math.max(.01,m.a),backgroundColor:P.blue}}/><View style={{flex:Math.max(.01,m.b),backgroundColor:P.gold}}/></View></View>)}</View>}
-  <View style={s.row}><Pressable accessibilityRole="button" onPress={()=>setView('2d')} style={[s.chip,view==='2d'&&s.chipOn]}><Text style={s.gold}>Taktik 2D</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setView('3d')} style={[s.chip,view==='3d'&&s.chipOn]}><Text style={s.gold}>Stadyum 3D</Text></Pressable></View>
-  {view==='3d'?<LiveMatchScene events={data.events} live={live} width={pitchWidth} kits={kits} homeName={data.home_name} awayName={data.away_name}/>:frames.length?<Pitch2D frame={frame} width={pitchWidth} mySide={data.my_side} teams={teams} dismissed={dismissed} trail={trail} colors={[kits.home.primary,kits.away.primary]}/>:<View style={[s.panel,{alignItems:'center'}]}><Text style={s.meta}>Bu maç için saha görüntüsü yok; anlatım aşağıda.</Text></View>}
-  {live&&view==='2d'&&frames.length>0&&<Text style={s.small}>Saha görüntüsü: {Math.min(90,Math.floor(cursor/60))}′ · Son doğrulanmış karelerden oynatılıyor.</Text>}
-  <Text style={s.body}>{((live?scoreEvent:now)?.text??'Takımlar sahada.').replaceAll('Ev sahibi',data.home_name).replaceAll('Deplasman',data.away_name)}</Text>
-  {data.status==='finished'&&view==='2d'&&<View style={s.row}>{[1,2,4].map(v=><Pressable key={v} accessibilityRole="button" onPress={()=>{setSpeed(v);setPlaying(true)}} style={[s.chip,speed===v&&playing&&s.chipOn]}><Text style={s.gold}>{v}x</Text></Pressable>)}<Pressable accessibilityRole="button" onPress={()=>setPlaying(p=>!p)} style={s.chip}><Text style={s.gold}>{playing?'Duraklat':'Oynat'}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setCursor(end)} style={s.chip}><Text style={s.gold}>Sonuca atla</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{setCursor(start);setPlaying(true)}} style={s.chip}><Text style={s.gold}>Baştan</Text></Pressable></View>}
-  {live&&mine&&<View style={s.panel}>
+ const goals=(live?data.events:shown).map((e,k)=>({e,k,prev:k?(live?data.events:shown)[k-1]:undefined})).filter(({e,prev})=>prev?(e.home!==prev.home||e.away!==prev.away):(e.home>0||e.away>0));
+ const keyEvents=(live?data.events:shown).map((e,k,arr)=>{const prev=arr[k-1],goal=prev?(e.home!==prev.home||e.away!==prev.away):(e.home>0||e.away>0);const kind=goal?'goal':e.incident?.kind;return kind?{e,kind,k}:null}).filter((x):x is {e:LiveEvent;kind:string;k:number}=>!!x).reverse();
+ const count=(side:0|1,kind:string)=>(live?data.events:shown).filter(e=>e.incident?.side===side&&e.incident.kind===kind).length;
+ const cond=(live?data.events:shown).findLast(e=>e.condition)?.condition;
+ const telemetry=[{possession:0,shots:0,onTarget:0,passes:0,completed:0},{possession:0,shots:0,onTarget:0,passes:0,completed:0}];let hasTelemetry=false;for(const e of (live?data.events:shown))for(const t of e.telemetryBatch??(e.telemetry?[e.telemetry]:[])){if(t.side!==0&&t.side!==1)continue;hasTelemetry=true;const m=telemetry[t.side];m.possession+=t.possessionSeconds||0;m.shots+=t.shots||0;m.onTarget+=t.onTarget||0;m.passes+=t.passes||0;m.completed+=t.completedPasses||0;}const poss=telemetry[0].possession+telemetry[1].possession;const pct=poss?Math.round(telemetry[0].possession/poss*100):0;const accuracy=(i:number)=>telemetry[i].passes?Math.round(telemetry[i].completed/telemetry[i].passes*100):0;
+ const stat=[...(hasTelemetry?[...(poss?[{label:'Topa sahip olma %',a:pct,b:100-pct}]:[]),{label:'Şut',a:telemetry[0].shots,b:telemetry[1].shots},{label:'İsabetli şut',a:telemetry[0].onTarget,b:telemetry[1].onTarget},{label:'Pas',a:telemetry[0].passes,b:telemetry[1].passes},...(telemetry.every(m=>m.passes>0)?[{label:'Pas isabeti %',a:accuracy(0),b:accuracy(1)}]:[])]:[]),{label:'Gol',a:score[0],b:score[1]},{label:'Sarı kart',a:count(0,'yellow'),b:count(1,'yellow')},{label:'Kırmızı kart',a:count(0,'red'),b:count(1,'red')},{label:'Oyuncu değişikliği',a:count(0,'substitution'),b:count(1,'substitution')},{label:'Sakatlık',a:count(0,'injury'),b:count(1,'injury')},...(cond?[{label:'Ortalama kondisyon %',a:Math.round(cond[0]),b:Math.round(cond[1])}]:[])];
+ const canOrder=live&&!!mine&&data.can_order;
+ const tx=(t:string)=>t.replaceAll('Ev sahibi',data.home_name).replaceAll('Deplasman',data.away_name);
+ const ICON:Record<string,{name:'ball'|'card'|'medical'|'swap';color:string;fill?:string}>={goal:{name:'ball',color:'#fff'},yellow:{name:'card',color:'#f5c518',fill:'#f5c518'},red:{name:'card',color:'#ff4d4d',fill:'#ff4d4d'},injury:{name:'medical',color:'#ff8b8b'},substitution:{name:'swap',color:'#73b8ff'}};
+ return <Modal visible animationType="slide" onRequestClose={onClose}><View style={s.screen}><ScrollView contentContainerStyle={{padding:14,gap:12,paddingBottom:canOrder?96:24}}>
+  <View style={s.head}><Pressable accessibilityRole="button" accessibilityLabel="Kapat" onPress={onClose} style={s.close}><Icon name="back" size={22} color={T.text} width={2.2}/></Pressable><Text style={s.title}>Maç Merkezi</Text><View style={[s.status,live&&s.statusLive]}><Text style={[s.statusText,live&&{color:'#fff'}]}>{live?'● Canlı':data.status==='finished'?'Maç sonu':'Başlamadı'}</Text></View></View>
+  <ImageBackground source={ART.football} resizeMode="cover" style={s.board} imageStyle={{borderRadius:16,opacity:.55}}><View style={s.boardShade}/>
+   <Text style={s.boardKicker}>{data.kind==='league'?'Lig maçı':'Dostluk maçı'}{data.status==='finished'&&!live?' · tekrar':''}</Text>
+   <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
+    <View style={s.side}><CrestView crest={data.home_crest??defaultCrest(data.home_name)} size={54}/><Text numberOfLines={2} style={s.team}>{data.home_name}</Text></View>
+    <View style={{alignItems:'center',gap:6}}><Text style={s.score} accessibilityLabel={'Skor '+score[0]+' '+score[1]}>{score[0]} – {score[1]}</Text><View style={s.clock}><Text style={s.clockText}>{Math.min(90,displayClock)}′</Text></View></View>
+    <View style={s.side}><CrestView crest={data.away_crest??defaultCrest(data.away_name)} size={54}/><Text numberOfLines={2} style={s.team}>{data.away_name}</Text></View>
+   </View>
+  </ImageBackground>
+  <ChipTabs value={tab} onChange={setTab} items={[{value:'live',label:'Canlı',icon:'whistle'},{value:'stats',label:'İstatistik',icon:'chart'},...(live&&mine?[{value:'bench' as const,label:'Kenar',icon:'tactic' as const}]:[])]}/>
+  {tab==='live'&&<>
+   <View style={s.row}><Pressable accessibilityRole="button" onPress={()=>setView('2d')} style={[s.chip,view==='2d'&&s.chipOn]}><Text style={[s.chipText,view==='2d'&&{color:T.gold}]}>Taktik 2D</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setView('3d')} style={[s.chip,view==='3d'&&s.chipOn]}><Text style={[s.chipText,view==='3d'&&{color:T.gold}]}>Stadyum 3D</Text></Pressable></View>
+   {view==='3d'?<LiveMatchScene events={data.events} live={live} width={pitchWidth} kits={kits} homeName={data.home_name} awayName={data.away_name}/>:frames.length?<View style={s.pitchWrap}><Pitch2D frame={frame} width={pitchWidth} mySide={data.my_side} teams={teams} dismissed={dismissed} trail={trail} colors={[kits.home.primary,kits.away.primary]}/></View>:<View style={[s.panel,{alignItems:'center'}]}><Text style={s.meta}>Bu maç için saha görüntüsü yok; olaylar aşağıda.</Text></View>}
+   {live&&view==='2d'&&frames.length>0&&<Text style={s.small}>Saha görüntüsü: {Math.min(90,Math.floor(cursor/60))}′ · Son doğrulanmış karelerden oynatılıyor.</Text>}
+   <View style={s.now}><Icon name="bolt" size={18}/><Text style={[s.body,{flex:1}]}>{tx((live?scoreEvent:now)?.text??'Takımlar sahada.')}</Text></View>
+   {data.status==='finished'&&view==='2d'&&<View style={s.row}>{[1,2,4].map(v=><Pressable key={v} accessibilityRole="button" onPress={()=>{setSpeed(v);setPlaying(true)}} style={[s.chip,speed===v&&playing&&s.chipOn]}><Text style={s.chipText}>{v}x</Text></Pressable>)}<Pressable accessibilityRole="button" onPress={()=>setPlaying(p=>!p)} style={s.chip}><Text style={s.chipText}>{playing?'Duraklat':'Oynat'}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>setCursor(end)} style={s.chip}><Text style={s.chipText}>Sonuca atla</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{setCursor(start);setPlaying(true)}} style={s.chip}><Text style={s.chipText}>Baştan</Text></Pressable></View>}
+   <Panel><SectionHead icon="clock" title="Maç olayları" detail={keyEvents.length?keyEvents.length+' olay':undefined}/>
+    {keyEvents.length?keyEvents.slice(0,12).map(({e,kind,k})=>{const ic=ICON[kind]??ICON.goal;return <View key={k} style={[s.event,k===keyEvents[0]?.k&&s.eventNew]}><Text style={s.minute}>{e.phase}</Text><Icon name={ic.name} size={17} color={ic.color} fill={ic.fill}/><Text style={[s.body,{flex:1},e.incident?.manager&&{color:T.gold}]} numberOfLines={2}>{tx(e.text)}</Text>{kind==='goal'&&<Text style={s.evScore}>{e.home} – {e.away}</Text>}</View>})
+     :<Text style={s.meta}>Henüz gol, kart ya da değişiklik yok.</Text>}
+   </Panel>
+   <Panel><SectionHead icon="news" title="Anlatım"/>{(live?data.events:shown).slice(-8).reverse().map((e,k)=><View key={k} style={s.event}><Text style={s.minute}>{e.phase}</Text><Text style={[s.body,{flex:1},e.incident?.manager&&{color:T.gold}]}>{tx(e.text)}</Text></View>)}</Panel>
+  </>}
+  {tab==='stats'&&<Panel><SectionHead icon="chart" title="Maç istatistikleri"/>
+   <View style={s.statHead}><Text style={[s.statTeam,{color:kits.home.primary==='#ffffff'?T.text:T.green}]} numberOfLines={1}>{data.home_name}</Text><Text style={[s.statTeam,{textAlign:'right',color:T.blue}]} numberOfLines={1}>{data.away_name}</Text></View>
+   {stat.map(r=>{const tot=Math.max(1,r.a+r.b);return <View key={r.label} style={{gap:4}}><View style={{flexDirection:'row'}}><Text style={s.statVal}>{r.a}</Text><Text style={s.statLabel}>{r.label}</Text><Text style={[s.statVal,{textAlign:'right'}]}>{r.b}</Text></View><View style={s.statBar}><View style={{flex:r.a/tot||0.0001,backgroundColor:T.green,borderRadius:4}}/><View style={{width:4}}/><View style={{flex:r.b/tot||0.0001,backgroundColor:T.blue,borderRadius:4}}/></View></View>})}
+   {teams[0]&&teams[1]&&<Text style={s.meta}>Diziliş: {teams[0].formation} ({tacticName(teams[0].tactic)}) · {teams[1].formation} ({tacticName(teams[1].tactic)})</Text>}
+   <Text style={s.small}>Goller {goals.length?goals.map(g=>g.e.phase).join(', '):'yok'}.</Text>
+  </Panel>}
+  {tab==='bench'&&live&&mine&&<View style={s.panel}>
    <Text style={s.label}>KENAR ÇİZGİSİ · {data.my_side===0?data.home_name:data.away_name}</Text>
    {!data.can_order?<Text style={s.meta}>Bu maçta artık talimat verilemez.</Text>:<>
     <Text style={s.meta}>Taktik şu an: {tacticName(mine.tactic)}{data.pending.some(o=>o.tactic)?' · bekleyen: '+tacticName(data.pending.filter(o=>o.tactic).at(-1)!.tactic!):''}</Text>
-    <View style={s.row}>{TACTICS.map(([k,label])=><Pressable key={k} accessibilityRole="button" onPress={()=>setTactic(tactic===k?null:k)} style={[s.chip,(tactic??'')===k&&s.chipOn]}><Text style={s.gold}>{label}</Text></Pressable>)}</View>
+    <View style={s.row}>{TACTICS.map(([k,label])=><Pressable key={k} accessibilityRole="button" onPress={()=>setTactic(tactic===k?null:k)} style={[s.chip,(tactic??'')===k&&s.chipOn]}><Text style={[s.chipText,(tactic??'')===k&&{color:T.gold}]}>{label}</Text></Pressable>)}</View>
     <Text style={s.meta}>Oyuncu değişikliği · kalan hak {subsLeft}</Text>
     <Text style={s.small}>{out===null?'1) Çıkacak oyuncuyu seç':'2) Yerine girecek yedeği seç'}</Text>
     <View style={s.wrap}>{out===null?mine.onPitch.map((a,slot)=>a&&!pendingSlots.has(slot)&&!queue.some(q=>q.slot===slot)?<Pressable key={slot} accessibilityRole="button" disabled={!subsLeft} onPress={()=>setOut(slot)} style={[s.player,!subsLeft&&{opacity:.4}]}><Text style={s.pos}>{a.position}</Text><Text numberOfLines={1} style={s.pname}>{a.name}</Text></Pressable>:null)
      :mine.bench.filter(a=>a.id&&!pendingIds.has(a.id)&&!queue.some(q=>q.athleteId===a.id)).map(a=><Pressable key={a.id!} accessibilityRole="button" onPress={()=>{setQueue(q=>[...q,{slot:out,athleteId:a.id!}]);setOut(null)}} style={s.player}><Text style={s.pos}>{a.position}</Text><Text numberOfLines={1} style={s.pname}>{a.name}</Text><Text style={s.small}>{a.rating} · %{Math.round(a.condition)}</Text></Pressable>)}
-     {out!==null&&<Pressable accessibilityRole="button" onPress={()=>setOut(null)} style={s.player}><Text style={s.gold}>Vazgeç</Text></Pressable>}</View>
+     {out!==null&&<Pressable accessibilityRole="button" onPress={()=>setOut(null)} style={s.player}><Text style={s.chipText}>Vazgeç</Text></Pressable>}</View>
     {queue.map(q=><View key={q.slot} style={s.queued}><Text style={s.body}>⇄ {mine.onPitch[q.slot]?.name} → {nameOf(q.athleteId)}</Text><Pressable accessibilityRole="button" onPress={()=>setQueue(x=>x.filter(y=>y!==q))}><Text style={s.err}>Kaldır</Text></Pressable></View>)}
     {pendingSubs.map(q=><Text key={q.athleteId} style={s.small}>Bekliyor: {mine.onPitch[q.slot]?.name??'–'} → {nameOf(q.athleteId)||'yedek'}</Text>)}
-    <Pressable accessibilityRole="button" disabled={busy||(!queue.length&&!tactic)} onPress={()=>void send()} style={[s.send,(busy||(!queue.length&&!tactic))&&{opacity:.45}]}><Text style={s.sendText}>{busy?'Gönderiliyor…':'Talimatı gönder · '+minuteAt+'. dakikada'}</Text></Pressable>
-    <Text style={s.small}>Kalan talimat hakkı {data.orders_left}. Talimat bir sonraki tam dakikada uygulanır; o ana kadar olanlar değişmez.</Text>
+    <Text style={s.small}>Kalan talimat hakkı {data.orders_left}. Talimat bir sonraki tam dakikada ({minuteAt}′) uygulanır; o ana kadar olanlar değişmez.</Text>
    </>}
    {!!note&&<Text style={s.note}>{note}</Text>}
   </View>}
-  <View style={s.panel}><SectionTitle title="Maç olayları" icon="calendar"/>{(live?data.events:shown).slice(-10).reverse().map((e,k)=><View key={k} style={s.event}><Text style={s.minute}>{e.phase}</Text><Text style={[s.body,{flex:1},e.incident?.manager&&{color:GOLD}]}>{e.text.replaceAll('Ev sahibi',data.home_name).replaceAll('Deplasman',data.away_name)}</Text></View>)}</View>
   {!!error&&<Text style={s.err}>{error}</Text>}
- </ScrollView></View></Modal>;
+ </ScrollView>
+ {canOrder&&<View style={s.dock}>
+  <Pressable accessibilityRole="button" onPress={()=>setTab('bench')} style={s.dockBtn}><Icon name="tactic" size={20} color={T.text}/><Text style={s.dockText}>Taktik değiştir</Text></Pressable>
+  <Pressable accessibilityRole="button" accessibilityLabel={'Hamle yap, '+minuteAt+'. dakikada uygulanır'} disabled={busy||(!queue.length&&!tactic)} onPress={()=>void send()} style={[s.dockBtn,s.dockGold,(busy||(!queue.length&&!tactic))&&s.dockOff]}><Icon name="swap" size={20} color="#2a1a02" width={2.2}/><Text style={[s.dockText,{color:'#2a1a02'}]}>{busy?'Gönderiliyor…':'Hamle yap'}</Text></Pressable>
+  <Pressable accessibilityRole="button" onPress={()=>{setTab('bench');setOut(null)}} style={s.dockBtn}><Icon name="squad" size={20} color={T.text}/><Text style={s.dockText}>Oyuncu değişikliği</Text></Pressable>
+ </View>}
+ </View></Modal>;
 }
-
 const s=StyleSheet.create({
- screen:{flex:1,backgroundColor:'#061020'},
- head:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
- close:{paddingVertical:10,paddingRight:14,minHeight:44,justifyContent:'center'},
- badge:{color:GOLD,fontWeight:'900',fontSize:12,letterSpacing:1},
- board:{overflow:'hidden',minHeight:120,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,padding:12,borderRadius:12,borderWidth:1,borderColor:'#806a45',backgroundColor:'#0d1d34'},
- team:{flex:1,fontWeight:'900',fontSize:14,textAlign:'center'},
- score:{color:'#fff',fontSize:30,fontWeight:'900'},
- meta:{color:'#afc0d5',fontSize:12,lineHeight:17},
- small:{color:'#a6bbd3',fontSize:11,lineHeight:16},
+ screen:{flex:1,backgroundColor:T.bg},
+ head:{flexDirection:'row',alignItems:'center',gap:8},
+ close:{width:44,height:44,justifyContent:'center'},
+ title:{flex:1,color:T.text,fontSize:20,fontWeight:'900'},
+ status:{paddingHorizontal:10,paddingVertical:5,borderRadius:12,borderWidth:1,borderColor:T.line},
+ statusLive:{backgroundColor:'#c62828',borderColor:'#ff6b6b'},
+ statusText:{color:T.muted,fontWeight:'900',fontSize:12},
+ board:{padding:14,gap:8,borderRadius:16,borderWidth:1,borderColor:'#5c4a1c',overflow:'hidden'},
+ boardShade:{...StyleSheet.absoluteFillObject,backgroundColor:'rgba(5,13,28,.55)'},
+ boardKicker:{color:'#dbe5f5',fontSize:12,fontWeight:'800',textAlign:'center'},
+ side:{flex:1,alignItems:'center',gap:6},
+ team:{color:T.text,fontWeight:'900',fontSize:14,textAlign:'center'},
+ score:{color:'#fff',fontSize:40,fontWeight:'900',letterSpacing:1},
+ clock:{paddingHorizontal:12,paddingVertical:3,borderRadius:10,backgroundColor:'#1f7a3a',borderWidth:1,borderColor:'#3fd17f'},
+ clockText:{color:'#fff',fontWeight:'900',fontSize:14},
+ pitchWrap:{borderRadius:14,overflow:'hidden',borderWidth:1,borderColor:'#2c5a3a'},
+ now:{flexDirection:'row',gap:8,alignItems:'flex-start',padding:12,borderRadius:13,backgroundColor:'#16120a',borderWidth:1,borderColor:'#5c4a1c'},
+ meta:{color:T.muted,fontSize:12,lineHeight:17},
+ small:{color:T.dim,fontSize:11,lineHeight:16},
  body:{color:'#e9eff7',fontSize:13,lineHeight:19},
- gold:{color:GOLD,fontWeight:'800',fontSize:12},
- label:{color:GOLD,fontWeight:'900',fontSize:12,letterSpacing:.6},
- panel:{gap:8,padding:12,borderRadius:12,borderWidth:1,borderColor:'#2b4668',backgroundColor:'#0d1d34'},
+ label:{color:T.goldSoft,fontWeight:'900',fontSize:12,letterSpacing:.6},
+ panel:{gap:8,padding:12,borderRadius:14,borderWidth:1,borderColor:T.line,backgroundColor:T.panel},
  row:{flexDirection:'row',gap:8,flexWrap:'wrap'},
  wrap:{flexDirection:'row',flexWrap:'wrap',gap:6},
- chip:{minHeight:44,minWidth:56,paddingHorizontal:12,justifyContent:'center',alignItems:'center',borderWidth:1,borderColor:'#6e5c3d',borderRadius:9,backgroundColor:'#142942'},
- chipOn:{backgroundColor:'#493c23',borderColor:'#dfbe78'},
- player:{minHeight:44,width:'31%',padding:7,borderWidth:1,borderColor:'#2b4668',borderRadius:8,backgroundColor:'#142942',justifyContent:'center'},
+ chip:{minHeight:40,minWidth:56,paddingHorizontal:12,justifyContent:'center',alignItems:'center',borderWidth:1,borderColor:T.line,borderRadius:10,backgroundColor:'#0d1d34'},
+ chipOn:{backgroundColor:'#2a2208',borderColor:T.gold},
+ chipText:{color:T.text,fontWeight:'800',fontSize:12},
+ player:{minHeight:44,width:'31%',padding:7,borderWidth:1,borderColor:T.line,borderRadius:9,backgroundColor:'#0f2142',justifyContent:'center'},
  pos:{color:'#9de4bd',fontSize:10,fontWeight:'900'},
  pname:{color:'#fff',fontSize:12,fontWeight:'700'},
  queued:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',padding:8,borderRadius:8,backgroundColor:'#1d2f22'},
- send:{minHeight:48,borderRadius:10,backgroundColor:'#f2c45e',justifyContent:'center',alignItems:'center'},
- sendText:{color:'#10151c',fontWeight:'900',fontSize:14},
  note:{color:'#9de4bd',fontSize:12,fontWeight:'700'},
  err:{color:'#ff9994',fontSize:12,fontWeight:'700'},
- event:{flexDirection:'row',gap:8,paddingVertical:6,borderBottomWidth:1,borderColor:'#1f3044'},
- minute:{width:36,color:'#dfc481',fontWeight:'900',fontSize:11},
- btn:{marginTop:12,padding:12,borderWidth:1,borderColor:'#6e5c3d',borderRadius:9},
+ event:{flexDirection:'row',alignItems:'center',gap:8,paddingVertical:7,paddingHorizontal:6,borderTopWidth:1,borderColor:T.lineSoft},
+ eventNew:{backgroundColor:'#2a2208',borderRadius:8,borderTopWidth:0},
+ minute:{width:34,color:T.goldSoft,fontWeight:'900',fontSize:11.5},
+ evScore:{color:T.text,fontWeight:'900',fontSize:13},
+ statHead:{flexDirection:'row',gap:8},
+ statTeam:{flex:1,fontWeight:'900',fontSize:13},
+ statVal:{width:44,color:T.text,fontWeight:'900',fontSize:14},
+ statLabel:{flex:1,textAlign:'center',color:T.muted,fontSize:12,fontWeight:'700'},
+ statBar:{flexDirection:'row',height:7,borderRadius:4,backgroundColor:'#1a2a45'},
+ dock:{position:'absolute',left:0,right:0,bottom:0,flexDirection:'row',gap:8,padding:12,paddingBottom:16,backgroundColor:T.bg,borderTopWidth:1,borderColor:T.line},
+ dockBtn:{flex:1,minHeight:58,borderRadius:13,alignItems:'center',justifyContent:'center',gap:3,borderWidth:1,borderColor:T.line,backgroundColor:'#0f2142'},
+ dockGold:{backgroundColor:'#e9b440',borderColor:'#ffe7a6'},
+ dockOff:{backgroundColor:'#3a3216',borderColor:'#5c4a1c'},
+ dockText:{color:T.text,fontWeight:'800',fontSize:11.5,textAlign:'center'},
+ btn:{marginTop:12,padding:12,borderWidth:1,borderColor:T.line,borderRadius:9},
+ gold:{color:T.gold,fontWeight:'800',fontSize:12},
 });
