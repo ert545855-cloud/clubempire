@@ -9,29 +9,44 @@ if(!expected.length||expected.some((v,i)=>v!==i+1))throw Error('Non-contiguous m
 const unquote=(x)=>x.trim().replace(/^['"]|['"]$/g,'').trim();
 const cleaned=unquote(unquote(process.env.DATABASE_URL??'').replace(/^(export\s+)?[A-Z_]+=/,''));
 process.env.DATABASE_URL=cleaned;
-let parsed;try{parsed=new URL(cleaned)}catch{throw Error('SUPABASE_DB_URL is not a URL. Paste the Session pooler URI from Supabase > Connect (postgresql://postgres.<ref>:<password>@<region>.pooler.supabase.com:5432/postgres)')}
-if(!['postgres:','postgresql:'].includes(parsed.protocol))throw Error('SUPABASE_DB_URL starts with "'+parsed.protocol+'//" but must start with postgresql:// (use the Session pooler URI from Supabase > Connect, not the project https URL or an API key)');
-const pooler=parsed.hostname.endsWith('.pooler.supabase.com');
-const direct=parsed.hostname===`db.${ref}.supabase.co`;
-if(!pooler&&!direct)throw Error('DATABASE_URL must target the expected Supabase project');
-if(pooler&&!decodeURIComponent(parsed.username).endsWith('.'+ref))throw Error('Pooler username does not match project');
-if(!parsed.password||/YOUR[-_ ]DATABASE[-_ ]PASSWORD|\[.*PASSWORD.*\]/i.test(decodeURIComponent(parsed.password)))throw Error('Replace the database password placeholder');
-const port=parsed.port||'5432';
-console.log('Connection mode:',pooler?(port==='5432'?'session pooler':'other pooler'):'direct IPv6');
+/** Why the SQL connection cannot be used, or null when the URI looks right. Never includes the secret itself. */
+function uriProblem(){
+ let parsed;try{parsed=new URL(cleaned)}catch{return 'SUPABASE_DB_URL is not a URL'}
+ if(!['postgres:','postgresql:'].includes(parsed.protocol))return 'SUPABASE_DB_URL starts with "'+parsed.protocol+'//" but must start with postgresql:// (Session pooler URI from Supabase > Connect)';
+ const pooler=parsed.hostname.endsWith('.pooler.supabase.com'),direct=parsed.hostname===`db.${ref}.supabase.co`;
+ if(!pooler&&!direct)return 'SUPABASE_DB_URL does not target this Supabase project';
+ if(pooler&&!decodeURIComponent(parsed.username).endsWith('.'+ref))return 'Pooler username does not match project';
+ if(!parsed.password||/YOUR[-_ ]DATABASE[-_ ]PASSWORD|\[.*PASSWORD.*\]/i.test(decodeURIComponent(parsed.password)))return 'Replace the database password placeholder';
+ console.log('Connection mode:',pooler?((parsed.port||'5432')==='5432'?'session pooler':'other pooler'):'direct IPv6');
+ return null;
+}
+const problem=uriProblem();
+if(problem)console.warn('::warning::'+problem+'. Falling back to the Supabase Management API with SUPABASE_ACCESS_TOKEN.');
 const {default:pg}=await import('pg');
-const verify=new pg.Pool({connectionString:process.env.DATABASE_URL,max:1,connectionTimeoutMillis:20000,statement_timeout:20000});
+const verify=problem?null:new pg.Pool({connectionString:process.env.DATABASE_URL,max:1,connectionTimeoutMillis:20000,statement_timeout:20000});
 let reachable=false;
-try{await verify.query('SELECT 1');reachable=true}catch(e){console.warn('Database transport preflight failed:',e.code||e.name)}finally{await verify.end()}
+if(verify){try{await verify.query('SELECT 1');reachable=true}catch(e){console.warn('Database transport preflight failed:',e.code||e.name)}finally{await verify.end()}}
 if(reachable){
  const {migrate}=await import('../src/migrate.ts');
  const {pool}=await import('../src/db.ts');
  try{await migrate();const {rows}=await pool.query('SELECT version FROM dynasty.migrations ORDER BY version');if(expected.some(v=>!rows.some(r=>r.version===v)))throw Error('Migration verification failed');console.log('Verified schema',expected.at(-1));}finally{await pool.end()}
 }else{
- // HTTPS fallback is read-only: deploy code only if every required migration is already applied.
- // Never skip a pending migration or change network restrictions.
- const response=await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`,{method:'POST',headers:{Authorization:'Bearer '+process.env.SUPABASE_ACCESS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({query:'SELECT version FROM dynasty.migrations ORDER BY version',read_only:true}),signal:AbortSignal.timeout(20000)});
- if(!response.ok)throw Error('HTTPS schema verification failed (HTTP '+response.status+'); verify Session pooler URI');
- const result=await response.json();if(!Array.isArray(result)||expected.some(v=>!result.some(r=>Number(r.version)===v)))throw Error('Pending migrations or unexpected HTTPS result; fix Session pooler connection before deployment');
- console.warn('::warning::SQL connection unavailable. HTTPS verified all required migrations; code-only deployment can proceed. Fix Session pooler before future migrations.');
- console.log('Verified schema',expected.at(-1));
+ // Management API path: the same migration files, in order, each in its own transaction under the
+ // migrator's advisory lock, recorded in dynasty.migrations exactly like src/migrate.ts does.
+ if(!/^sbp_[A-Za-z0-9]{20,}$/.test(process.env.SUPABASE_ACCESS_TOKEN??''))throw Error('No usable SQL connection and SUPABASE_ACCESS_TOKEN is not a Supabase personal access token (sbp_...)');
+ const sql=async(query,read_only=false)=>{
+  const r=await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`,{method:'POST',headers:{Authorization:'Bearer '+process.env.SUPABASE_ACCESS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({query,read_only}),signal:AbortSignal.timeout(120000)});
+  if(!r.ok)throw Error('Management API query failed (HTTP '+r.status+')');return r.json();
+ };
+ await sql('CREATE SCHEMA IF NOT EXISTS dynasty; CREATE TABLE IF NOT EXISTS dynasty.migrations (version int PRIMARY KEY, applied_at timestamptz DEFAULT now())');
+ const applied=new Set((await sql('SELECT version FROM dynasty.migrations',true)).map(r=>Number(r.version)));
+ const {readFile}=await import('node:fs/promises');
+ for(const file of files){const version=Number(file.slice(0,3));if(applied.has(version))continue;
+  const body=await readFile(new URL('../sql/'+file,import.meta.url),'utf8');
+  console.log('Applying',file,'through the Management API');
+  await sql(`BEGIN;\nSELECT pg_advisory_xact_lock(78124001);\n${body}\n;\nINSERT INTO dynasty.migrations(version) VALUES(${version});\nCOMMIT;`);
+ }
+ const after=(await sql('SELECT version FROM dynasty.migrations ORDER BY version',true)).map(r=>Number(r.version));
+ if(expected.some(v=>!after.includes(v)))throw Error('Migration verification failed after Management API run');
+ console.log('Verified schema',expected.at(-1),'(Management API)');
 }
