@@ -6,8 +6,8 @@ import {Pressable,StyleSheet,Text,View} from 'react-native';
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
 type Step={key:string;title:string;body:string;page:string;tab?:string;target:string;done:boolean};
 export type GuideState={steps:Step[];current:number|null;done:number;total:number;skipped:boolean;completed:boolean;rewarded:boolean;gold:number;visible:boolean};
-type Ctx={state:GuideState|null;target:string|null;clubTab:{tab:string;at:number}|null;page:string;refresh:()=>Promise<void>;restart:()=>Promise<void>;skip:()=>Promise<void>;go:()=>void};
-const GuideContext=createContext<Ctx>({state:null,target:null,clubTab:null,page:'',refresh:async()=>{},restart:async()=>{},skip:async()=>{},go:()=>{}});
+type Ctx={state:GuideState|null;target:string|null;clubTab:{tab:string;at:number}|null;page:string;refresh:()=>Promise<void>;restart:()=>Promise<void>;skip:()=>Promise<void>;go:()=>void;openClub:(page:string,tab:string)=>void};
+const GuideContext=createContext<Ctx>({state:null,target:null,clubTab:null,page:'',refresh:async()=>{},restart:async()=>{},skip:async()=>{},go:()=>{},openClub:()=>{}});
 export const useGuide=()=>useContext(GuideContext);
 const GOLD='#f0d38c';
 const currentStep=(state:GuideState|null)=>state?.visible&&state.current!==null?state.steps[state.current]:null;
@@ -23,7 +23,8 @@ export function GuideProvider({token,request,page,navigate,children}:{token:stri
  const restart=useCallback(async()=>{if(token)setState(await request<GuideState>('/onboarding/restart',token,{}))},[request,token]);
  // Highlight only on the step's own screen, so other screens are not cluttered.
  const target=step&&page===step.page?step.target:null;
- return <GuideContext.Provider value={{state,target,clubTab,page,refresh,restart,skip,go}}>{children}</GuideContext.Provider>;
+ const openClub=useCallback((to:string,tab:string)=>{navigate(to);setClubTab({tab,at:Date.now()})},[navigate]);
+ return <GuideContext.Provider value={{state,target,clubTab,page,refresh,restart,skip,go,openClub}}>{children}</GuideContext.Provider>;
 }
 
 /** The guide bar; place it right above the bottom navigation. */
