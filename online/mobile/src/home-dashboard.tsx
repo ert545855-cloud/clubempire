@@ -24,8 +24,8 @@ export function HomeDashboard({token,request,branches,cash,fans,navigate,revisio
  const [club,setClub]=useState<Club|null>(null),[league,setLeague]=useState<League|null>(null),[loading,setLoading]=useState(true),[failure,setFailure]=useState(false),[reload,setReload]=useState(0);
  const sportKey=owned.map(b=>b.sport).join(',');
  useEffect(()=>{if(sportKey&&!sportKey.split(',').includes(sport))setSport(owned.find(b=>b.sport==='football')?.sport??owned[0]?.sport??'football')},[sportKey,sport]);
- useEffect(()=>{let active=true;setLoading(true);setFailure(false);setClub(null);setLeague(null);
- const load=async()=>{const [c,l]=await Promise.allSettled([request<Club>('/sports/'+sport,token),request<League>('/leagues/'+sport,token)]);if(!active)return;if(c.status==='fulfilled')setClub(c.value);if(l.status==='fulfilled')setLeague(l.value);setFailure(c.status==='rejected'||l.status==='rejected');setLoading(false)};
+ useEffect(()=>{let active=true,running=false;setLoading(true);setFailure(false);setClub(null);setLeague(null);
+ const load=async()=>{if(running)return;running=true;try{const [c,l]=await Promise.allSettled([request<Club>('/sports/'+sport,token),request<League>('/leagues/'+sport,token)]);if(!active)return;if(c.status==='fulfilled')setClub(c.value);if(l.status==='fulfilled')setLeague(l.value);setFailure(c.status==='rejected'||l.status==='rejected');setLoading(false)}finally{running=false}};
  void load();const timer=setInterval(()=>void load(),30000);return()=>{active=false;clearInterval(timer)};
  },[request,token,sport,revision,reload]);
  const open=(tab:string)=>guide.openClub('Branş:'+sport,tab);

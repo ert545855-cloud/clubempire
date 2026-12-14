@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const {outputFiles}=await build({entryPoints:['src/ui-selectors.ts'],bundle:true,format:'esm',platform:'node',write:false});
+const {nextClubFixture,boundedStat,comparePrice}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
+const mk=(home,away,status,date)=>({home_id:home,away_id:away,home_name:home,away_name:away,status,scheduled_at:date});
+const other=mk('B','C','live','2026-12-14T09:00:00Z'),mine=mk('A','C','scheduled','2026-12-15T09:00:00Z'),past=mk('A','D','finished','2026-12-13T09:00:00Z'),live=mk('D','A','live','2026-12-14T09:00:00Z');
+assert.equal(nextClubFixture([other,mine,past],{id:'A',name:'A'}),mine);
+assert.equal(nextClubFixture([other,mine,past,live],{id:'A',name:'A'}),live);
+assert.equal(nextClubFixture([other,past],{id:'A',name:'A'}),undefined);
+assert.equal(nextClubFixture([mine],null),undefined);
+assert.equal(nextClubFixture([mine],{name:'A'}),mine);
+assert.equal(boundedStat(undefined),undefined);assert.equal(boundedStat(NaN),undefined);assert.equal(boundedStat(111),100);assert.equal(boundedStat(-3),0);
+assert.equal(comparePrice('9007199254740993','9007199254740992'),1);assert.equal(comparePrice('10','20'),-1);
+console.log('UI selectors passed: club-only fixtures, live priority, missing stats and exact price sorting');

@@ -58,12 +58,12 @@ function AthleteCard({a,busy,act,sport}:{a:Athlete;busy:boolean;sport:string;act
  </>}
  </Card>
 }
-export function ClubScreen({sport,token,request,onChanged}:Props&{sport:string}){
+export function ClubScreen({sport,token,request,onChanged,initialTab='Genel'}:Props&{sport:string;initialTab?:string}){
  const item=PORTFOLIO.find(x=>x.key===sport)!;const base='/sports/'+sport;
- const [data,setData]=useState<ClubData|null>(null),[name,setName]=useState(''),[tab,setTab]=useState('Genel'),[showBranchModel,setShowBranchModel]=useState(false),[openMatch,setOpenMatch]=useState<string|null>(null),[opponentId,setOpponentId]=useState(''),[opponents,setOpponents]=useState<{id:string;name:string;is_ai:boolean}[]>([]);
+ const [data,setData]=useState<ClubData|null>(null),[name,setName]=useState(''),[tab,setTab]=useState(initialTab),[showBranchModel,setShowBranchModel]=useState(false),[openMatch,setOpenMatch]=useState<string|null>(null),[opponentId,setOpponentId]=useState(''),[opponents,setOpponents]=useState<{id:string;name:string;is_ai:boolean}[]>([]);
  const [publicClub,setPublicClub]=useState<ClubPublic|null>(null),[loanNews,setLoanNews]=useState<LoanNews[]>([]),[federation,setFederation]=useState<FederationNews|null>(null),[bulletinError,setBulletinError]=useState('');
  const {busy,error,setError,run}=useOperation();
- const guide=useGuide();useEffect(()=>{if(guide.clubTab&&guide.page==='Branş:'+sport)setTab(guide.clubTab.tab)},[guide.clubTab?.at]);
+ const guide=useGuide();useEffect(()=>{if(guide.clubTab&&guide.page==='Branş:'+sport)setTab(guide.clubTab.tab)},[guide.clubTab?.at,guide.page,sport]);
  useEffect(()=>{const id=data?.club?.id;setPublicClub(null);setLoanNews([]);setFederation(null);setBulletinError('');if(!id)return;let alive=true;const refresh=async()=>{const results=await Promise.allSettled([request<ClubPublic>('/clubs/'+id+'/public',token),request<{loans:LoanNews[]}>('/player-loans?sport='+sport,token),request<{federations:FederationNews[];membership:string|null}>('/federations/'+sport,token)]);if(!alive)return;const [pub,loans,fed]=results;if(pub.status==='fulfilled')setPublicClub(pub.value);if(loans.status==='fulfilled')setLoanNews(loans.value.loans.filter(l=>l.own||l.borrowed));if(fed.status==='fulfilled')setFederation(fed.value.federations.find(f=>f.id===fed.value.membership)??null);setBulletinError(results.some(r=>r.status==='rejected')?'Bazı kulüp bilgileri alınamadı.':'')};void refresh();const timer=setInterval(()=>void refresh(),30000);return()=>{alive=false;clearInterval(timer)}},[data?.club?.id,request,token,sport]);
  const load=useCallback(async()=>{setData(await request<ClubData>(base,token))},[base,token,request]);
  useEffect(()=>{let live=true;const refresh=async()=>{try{const d=await request<ClubData>(base,token);if(live)setData(d)}catch(e){if(live)setError(e instanceof Error?e.message:'Bağlantı hatası')}};void refresh();const timer=setInterval(()=>void refresh(),30000);return()=>{live=false;clearInterval(timer)}},[base,token,request]);
