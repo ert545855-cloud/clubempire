@@ -613,3 +613,13 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   console.log('Cosmetics HTTP smoke: buy with gold once, locked items, equip and unequip, titles, shown on posts and profiles');
  }finally{await db.end()}
 }
+
+{
+ const host=packOwner;
+ await call('/community/posts',{body:'Müze açılışı '+suffix},host,201);
+ const post=(await call('/community/feed?mode=latest&q='+encodeURIComponent('Müze açılışı '+suffix),undefined,host)).posts[0];
+ const m=await call('/community/profiles/'+post.author_id+'/museum',undefined,host);
+ assert.ok(Array.isArray(m.league)&&Array.isArray(m.cups));assert.equal(m.records.length,6);assert.ok(m.badges.total>=20);
+ await call('/community/profiles/'+randomUUID()+'/museum',undefined,host,404);
+ console.log('Trophy museum HTTP smoke: honours, cups, records and badges for a visible profile; unknown profiles are 404');
+}
