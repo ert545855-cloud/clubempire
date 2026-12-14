@@ -49,6 +49,7 @@ export default async function dashboard(main,ctx){
     h('section',{class:'panel'},h('div',{class:'panel-head'},h('h2',{text:'Branşlara göre kulüpler'})),sportBars(d.bySport)),
     h('section',{class:'panel span2'},h('div',{class:'panel-head'},h('h2',{text:'Bekleyen işler'})),
      h('div',{class:'queue'},
+      queue('Destek talebi',m.support_open??0,'Ekipten cevap bekliyor','#/support'),
       queue('Bekleyen şikâyet',m.reports_pending,'Topluluk ve sesli sohbet raporları'),
       queue('Lig yaptırımı',m.sanctions_pending,'Onay veya ret bekliyor'),
       queue('Başarısız portre',m.portrait_failed,'Sporcu arşivinden yeniden kuyruğa alınabilir','#/athletes?portrait=failed'),

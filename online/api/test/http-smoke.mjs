@@ -771,3 +771,39 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   console.log('Live settings HTTP smoke: draft, admin-only test, publish, closed market, maintenance, forced update, closed sign-ups, rollback');
  }finally{await db.end()}
 }
+
+// ---------- Support ----------
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const tag=randomUUID().slice(0,6),playerT=await register('sp'+tag),otherT=await register('so'+tag),agentT=await register('sa'+tag),analystT=await register('sn'+tag);
+  const role=(n,r)=>db.query('INSERT INTO dynasty.admin_roles(user_id,role) SELECT user_id,$2 FROM dynasty.user_profiles WHERE username=$1',[n+tag+'_'+suffix,r]);
+  await role('sa','support');await role('sn','analyst');
+  const faq=await call('/support/faq',undefined,playerT);assert.ok(faq.faq.length>=5&&faq.categories.payment);
+  await call('/support/tickets',{category:'payment',subject:'Altın gelmedi',body:'kısa'},playerT,400);
+  const t1=(await call('/support/tickets',{category:'payment',subject:'Altın gelmedi '+tag,body:'Dün 500 altınlık paket aldım ama hesabıma gelmedi.',context:{appVersion:'0.10.14',platform:'android'}},playerT,201)).id;
+  await call('/support/tickets',{category:'bug',subject:'Ekran donuyor',body:'Transfer ekranında uygulama donuyor.'},playerT,201);
+  await call('/support/tickets',{category:'suggestion',subject:'Yeni lig önerisi',body:'Kadın futbol ligi eklenmesini öneriyorum.'},playerT,201);
+  await call('/support/tickets',{category:'other',subject:'Dördüncü talep',body:'Bu talep açılmamalı çünkü sınır üç.'},playerT,409);
+  await call('/support/tickets/'+t1,undefined,otherT,404);
+  // Staff queue: payment tickets come in high priority; analysts can read but not answer.
+  const q=await call('/operations/admin/support?q='+tag,undefined,agentT);const row=q.tickets.find(t=>t.id===t1);assert.equal(row.priority,'high');assert.equal(row.status,'open');
+  await call('/support/tickets',undefined,agentT);// staff are players too
+  await call('/operations/admin/support/'+t1+'/reply',{body:'Bakıyorum'},analystT,403);
+  await call('/operations/admin/support/'+t1+'/reply',{body:'Ödeme sağlayıcısında kaydı var, iade süreci başlatılacak.',internal:true},agentT,201);
+  await call('/operations/admin/support/'+t1+'/reply',{body:'Merhaba, kaydını gördüm. Makbuz numaranı paylaşır mısın?'},agentT,201);
+  const seen=await call('/support/tickets/'+t1,undefined,playerT);assert.equal(seen.ticket.status,'waiting_player');assert.equal(seen.messages.length,2,'internal note is hidden');assert.equal(seen.messages[1].author,'Destek ekibi');
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM dynasty.notifications n JOIN dynasty.user_profiles p ON p.user_id=n.user_id WHERE p.username=$1 AND n.kind='support'",['sp'+tag+'_'+suffix])).rows[0].n,1);
+  await call('/support/tickets/'+t1+'/rate',{rating:5},playerT,409);
+  await call('/support/tickets/'+t1+'/messages',{body:'Makbuz: GPA.1234-5678'},playerT,201);
+  const detail=await call('/operations/admin/support/'+t1,undefined,agentT);assert.equal(detail.ticket.status,'open');assert.equal(detail.messages.length,4);assert.ok(detail.messages.some(m=>m.internal));
+  assert.ok(detail.ticket.first_response_at,'first response time is recorded');
+  await call('/operations/admin/support/'+t1+'/update',{priority:'urgent',assignee:'me',reason:'Ödeme sorunu öne alındı'},agentT);
+  await call('/operations/admin/support/'+t1+'/reply',{body:'Altınların hesabına tanımlandı.',status:'resolved'},agentT,201);
+  await call('/support/tickets/'+t1+'/rate',{rating:5},playerT);
+  const stats=(await call('/operations/admin/support?status=all&q='+tag,undefined,agentT)).stats;assert.ok(Number(stats.rating)>=1);
+  await call('/support/tickets/'+t1+'/close',{},playerT);await call('/support/tickets/'+t1+'/messages',{body:'tekrar'},playerT,409);
+  assert.ok((await call('/operations/admin/audit?q='+t1,undefined,agentT)).rows.some(r=>r.action==='support_update'));
+  console.log('Support HTTP smoke: help articles, limits, privacy, staff queue, internal notes, notifications, reopen, resolve, rating');
+ }finally{await db.end()}
+}

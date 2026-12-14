@@ -60,7 +60,8 @@ async function dashboard(from:Date,to:Date){
   (SELECT count(*)::int FROM dynasty.portrait_jobs WHERE status IN ('pending','running')) AS portrait_queue,
   (SELECT count(*)::int FROM dynasty.portrait_jobs WHERE status='failed') AS portrait_failed,
   (SELECT count(*)::int FROM dynasty.league_sanctions WHERE status='pending') AS sanctions_pending,
-  (SELECT count(*)::int FROM dynasty.user_flags) AS flagged`,p);
+  (SELECT count(*)::int FROM dynasty.user_flags) AS flagged,
+  (SELECT count(*)::int FROM dynasty.support_tickets WHERE status='open') AS support_open`,p);
  const {rows:bySport}=await pool.query("SELECT sport,count(*) FILTER(WHERE ai_strength IS NULL)::int AS players,count(*) FILTER(WHERE ai_strength IS NOT NULL)::int AS ai FROM dynasty.clubs GROUP BY sport ORDER BY sport");
  const {rows:daily}=await pool.query(`SELECT d::date::text AS day,
   (SELECT count(*)::int FROM dynasty.users u WHERE u.created_at>=d AND u.created_at<d+interval '1 day' AND u.email NOT LIKE '${INTERNAL}') AS signups,
