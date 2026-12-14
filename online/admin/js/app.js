@@ -10,10 +10,12 @@ import team from './pages/team.js';
 import audit from './pages/audit.js';
 import roadmap from './pages/roadmap.js';
 import liveConfig from './pages/live-config.js';
+import support from './pages/support.js';
 
 const PAGES=[
  {id:'dashboard',label:'Kontrol merkezi',icon:'grid',group:'Operasyon',render:dashboard},
  {id:'users',label:'Kullanıcılar',icon:'users',group:'Operasyon',render:users},
+ {id:'support',label:'Destek merkezi',icon:'send',group:'Operasyon',render:support},
  {id:'athletes',label:'Sporcu arşivi',icon:'card',group:'Oyun içeriği',render:athletes},
  {id:'studio',label:'Sporcu stüdyosu',icon:'plus',group:'Oyun içeriği',render:studio,perm:'athletes.write'},
  {id:'live',label:'Canlı ayarlar',icon:'bolt',group:'Sistem',render:liveConfig},
@@ -97,7 +99,7 @@ async function refreshBadges(){
  if(!ctx.me)return;
  try{const [d,lc]=await Promise.all([api(ADMIN+'/dashboard'),api(ADMIN+'/live-config').catch(()=>null)]);const m=d.metrics;
   const items=[
-   {n:m.reports_pending,t:'Bekleyen şikâyet',href:'#/dashboard'},{n:m.sanctions_pending,t:'Onay bekleyen lig yaptırımı',href:'#/dashboard'},
+   {n:m.support_open??0,t:'Cevap bekleyen destek talebi',href:'#/support'},{n:m.reports_pending,t:'Bekleyen şikâyet',href:'#/dashboard'},{n:m.sanctions_pending,t:'Onay bekleyen lig yaptırımı',href:'#/dashboard'},
    {n:m.portrait_failed,t:'Başarısız portre üretimi',href:'#/athletes?portrait=failed'},{n:m.flagged,t:'Hile şüphesiyle işaretli hesap',href:'#/users?status=flagged'},
    {n:m.users_suspended,t:'Askıdaki hesap',href:'#/users?status=suspended'},
    {n:lc?.live?.config?.maintenance?.enabled?1:0,t:'Bakım modu açık: oyuncular giremiyor',href:'#/live'},{n:lc?.testing?1:0,t:'Testte bekleyen ayar sürümü',href:'#/live'}].filter(i=>i.n>0);

@@ -58,7 +58,7 @@ jobs:
           for i in $(seq 1 12); do
             body=$(curl -fsS "https://$PROJECT_REF.supabase.co/functions/v1/dynasty-api/health" || true)
             echo "$body"
-            if printf '%s' "$body" | jq -e '.ok == true and .game == "SPORTS DYNASTY" and .schema >= 39' >/dev/null; then exit 0; fi
+            if printf '%s' "$body" | jq -e '.ok == true and .game == "SPORTS DYNASTY" and .schema >= 40' >/dev/null; then exit 0; fi
             sleep 10
           done
           echo "::error::Health check failed after deploy"; exit 1

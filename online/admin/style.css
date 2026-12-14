@@ -284,3 +284,26 @@ details summary{cursor:pointer;color:var(--muted);font-size:12.5px;margin-top:6p
 .flags{display:grid;gap:8px}
 .flag-row{display:grid;grid-template-columns:1.2fr auto 1fr 80px 1.5fr auto;gap:8px;align-items:center}
 @media (max-width:900px){.stages{grid-template-columns:1fr}.flag-row{grid-template-columns:1fr 1fr}}
+
+/* ---------- support desk ---------- */
+.support-stats{grid-template-columns:repeat(6,1fr)}
+.prio{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dim)}
+.prio.urgent{background:var(--red);box-shadow:0 0 0 3px color-mix(in srgb,var(--red) 30%,transparent)}.prio.high{background:var(--amber)}.prio.normal{background:var(--blue)}
+.ticket-meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.actions select{width:auto}
+.player-card-mini{display:grid;gap:10px;padding:12px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+.player-card-mini .who{text-decoration:none}.player-card-mini .who small{display:block}
+.table td .tag{margin-left:6px}
+.player-card-mini .facts{grid-template-columns:repeat(3,1fr)}
+.plain{margin:6px 0 0;padding-left:16px;font-size:13px;color:var(--muted)}
+.thread{display:grid;gap:10px}
+.msg{max-width:88%;display:grid;gap:4px;padding:11px 13px;border-radius:14px;border:1px solid var(--line)}
+.msg header{display:flex;justify-content:space-between;gap:10px;font-size:12.5px}
+.msg p{white-space:pre-wrap;line-height:1.5}
+.msg.player{justify-self:start;background:var(--panel2);border-top-left-radius:4px}
+.msg.staff{justify-self:end;background:color-mix(in srgb,var(--gold) 12%,var(--panel));border-color:color-mix(in srgb,var(--gold) 40%,transparent);border-top-right-radius:4px}
+.msg.internal{justify-self:end;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--amber) 10%,var(--panel)) 0 10px,var(--panel) 10px 20px);border:1px dashed var(--amber)}
+.composer{display:grid;gap:10px;padding:12px;border-radius:12px;background:var(--panel);border:1px solid var(--line2)}
+.composer select{width:auto}
+@media (max-width:1200px){.support-stats{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:560px){.support-stats{grid-template-columns:1fr 1fr}}
