@@ -228,5 +228,40 @@
     "branch": "feature/premium-ai-art",
     "sha": "b422b721d5be330ca9ea16033ae28e94417d0d89",
     "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/premium-facility-3d",
+    "sha": "ca3705e9acbcc7ebb9c87ee2f915c63d498c130e",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/premium-ui-ux",
+    "sha": "90b518f9451a85d0ca2f111710872245d2f1bd1a",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/ui-home",
+    "sha": "f67e1d046cc6b3b90f1e0724974c3eb56aac45f0",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/ui-squad",
+    "sha": "42e5c64918c4595320c5e9e04587bf45985f12dd",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/ui-transfer",
+    "sha": "be8d5b9284b04bfe78e67b851b668c21f6674ec7",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/ui-match",
+    "sha": "82ed232d2b1908ad079a7dd318597d9c45e71420",
+    "disposition": "integrated-history"
+  },
+  {
+    "branch": "feature/ui-rest",
+    "sha": "7d8d782fdf57bb9b1a8daed8da41c65a94c1b4e0",
+    "disposition": "integrated-history"
   }
 ]

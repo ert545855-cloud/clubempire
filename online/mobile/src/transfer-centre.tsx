@@ -72,7 +72,7 @@ export function TransferCentre({token,request,onChanged,renderFreeAgents}:Props)
  const rows=(list??[]).filter(x=>(view!=='watch'||x.watched)&&(x.name+' '+x.club_name+' '+x.position).toLocaleLowerCase('tr-TR').includes(q)&&(!pos||x.position===pos)&&ageOk(x.age,age)&&x.rating>=minRating&&(!maxPrice||Number(x.price)/100<=maxPrice));
  const featured=rows.filter(x=>!x.own).sort((a,b)=>b.rating-a.rating||Number(a.price)-Number(b.price)).slice(0,8);
  const positions=[...new Set((list??[]).map(x=>x.position))].sort();
- const pair=compare.map(id=>list?.find(x=>x.id===id)).filter((x):x is Listing=>!!x);
+ const pair=compare.map(id=>rows.find(x=>x.id===id)).filter((x):x is Listing=>!!x);
  const toggle=(id:string)=>setCompare(c=>c.includes(id)?c.filter(x=>x!==id):[...c,id].slice(-2));
  const detail=list?.find(x=>x.id===open);
  const options=menu==='pos'?[{v:'',l:'Tümü'},...positions.map(p=>({v:p,l:p}))]:menu==='age'?AGES:menu==='rating'?RATINGS:menu==='price'?PRICES:[];
@@ -101,7 +101,7 @@ export function TransferCentre({token,request,onChanged,renderFreeAgents}:Props)
      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10,paddingRight:4}}>{featured.map(l=><TargetCard key={l.id} l={l} selected={compare.includes(l.id)} onPress={()=>toggle(l.id)} onWatch={()=>act(l.id,'watch',{watch:!l.watched})}/>)}</ScrollView>
      <Text style={s.hint}>Karşılaştırmak için iki karta dokun.</Text></>}
     {pair.length>0&&<Panel><SectionHead icon="scale" title="Oyuncu karşılaştırması" action="Temizle" onAction={()=>setCompare([])}/><Compare a={pair[0]} b={pair[1]}/></Panel>}
-    {pair.length>0&&<GoldButton title={pair[0].own?'İlanı yönet':'Teklif yap / Transfer et'} icon="swap" onPress={()=>setOpen(pair[pair.length-1].id)}/>}
+    {pair.length>0&&<GoldButton title={pair[pair.length-1].own?'İlanı yönet':'Teklif yap / Transfer et'} icon="swap" onPress={()=>setOpen(pair[pair.length-1].id)}/>}
     <SectionHead icon="swap" title={view==='watch'?'Takip listem':'Tüm ilanlar'} detail={rows.length+' sonuç'} action="Yenile" onAction={()=>void run(load)}/>
     {rows.length===0?<Text style={s.hint}>{view==='watch'?'Takip listen boş. Bir oyuncu kartındaki kalbe dokunarak ekleyebilirsin.':'Bu filtrelerde aktif ilan yok. Filtreleri gevşetmeyi dene.'}</Text>
      :rows.map(l=><Pressable key={l.id} accessibilityRole="button" accessibilityLabel={l.name+', '+l.rating+' '+l.position+', '+money(l.price)} onPress={()=>setOpen(l.id)} style={s.listRow}>
