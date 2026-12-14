@@ -820,3 +820,48 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   console.log('Support HTTP smoke: help articles, limits, privacy, staff queue, internal notes, notifications, reopen, resolve, rating');
  }finally{await db.end()}
 }
+
+// ---------- Pack studio ----------
+if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DATABASE_URL){
+ const {default:pg}=await import('pg');const db=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
+ try{
+  const tag=randomUUID().slice(0,6),key='smoke_'+tag.replace(/-/g,''),adminT=await register('pa'+tag),analystT=await register('pn'+tag),playerT=await register('pp'+tag);
+  const role=(n,r)=>db.query('INSERT INTO dynasty.admin_roles(user_id,role) SELECT user_id,$2 FROM dynasty.user_profiles WHERE username=$1',[n+tag+'_'+suffix,r]);
+  await role('pa','game_admin');await role('pn','analyst');
+  const pack={name:'Smoke Paketi',tier:'epic',minRating:80,maxRating:82,cost:'1000000',salePct:0,saleEndsAt:null,startsAt:null,endsAt:null,dailyLimit:2,active:true,featured:true,sortOrder:0,description:'Test paketi'};
+  await call('/operations/admin/store/packs',{key,reason:'Smoke testi paketi',...pack},analystT,403);
+  await call('/operations/admin/store/packs',{key,reason:'Smoke testi paketi',...pack,minRating:90},adminT,400);
+  await call('/operations/admin/store/packs',{key,reason:'Smoke testi paketi',...pack,salePct:20},adminT,400);
+  await call('/operations/admin/store/packs',{key,reason:'Smoke testi paketi',...pack},adminT,201);
+  await call('/operations/admin/store/packs',{key,reason:'Smoke testi paketi',...pack},adminT,409);
+  await call('/sports/football/found',{name:'Studio '+suffix+tag},playerT,201);
+  let market=await call('/card-market',undefined,playerT),offer=market.packs.find(x=>x.key===key);
+  assert.ok(offer&&offer.featured&&offer.tier==='epic'&&offer.stars===3&&offer.odds.each===33.33&&offer.cost==='1000000');
+  assert.equal(market.packs[0].key,key,'featured packs are listed first');
+  assert.ok(market.packs.some(x=>x.key==='standard'&&x.cost==='500000'),'seeded launch packs keep their prices');
+  await call('/operations/admin/store/packs/'+key+'/sale',{pct:50,reason:'Hafta sonu indirimi'},adminT,400);
+  await call('/operations/admin/store/packs/'+key+'/sale',{pct:50,hours:2,reason:'Hafta sonu indirimi'},adminT);
+  offer=(await call('/card-market',undefined,playerT)).packs.find(x=>x.key===key);
+  assert.equal(offer.cost,'500000');assert.equal(offer.listCost,'1000000');assert.equal(offer.salePct,50);assert.ok(Date.parse(offer.saleEndsAt)>Date.now());
+  const buy=()=>call('/card-market/packs/'+key,{requestId:randomUUID(),sport:'football'},playerT);
+  const first=await buy();assert.ok(first.card.rating>=80&&first.card.rating<=82);assert.equal(first.card.card_rarity,'epic');assert.equal(first.cost,'500000');
+  assert.ok((await call('/me',undefined,playerT)).ledger.some(x=>x.kind==='card_pack'&&x.amount==='-500000'),'the sale price is what gets charged');
+  await buy();
+  await call('/card-market/packs/'+key,{requestId:randomUUID(),sport:'football'},playerT,429);
+  assert.equal((await call('/card-market',undefined,playerT)).packs.find(x=>x.key===key).boughtToday,2);
+  const studio=await call('/operations/admin/store',undefined,analystT),row=studio.offers.find(x=>x.key===key);
+  assert.equal(row.stats.week,2);assert.equal(row.stats.revenue,'1000000');assert.equal(row.distribution.reduce((a,b)=>a+b.n,0),2);assert.equal(row.status,'live');
+  await call('/operations/admin/store/packs/'+key,{...pack,active:false,reason:'Satışı durdur'},analystT,403);
+  await call('/operations/admin/store/packs/'+key,{...pack,salePct:50,saleEndsAt:row.sale_ends_at,reason:'Değişiklik yok'},adminT,409);
+  await call('/operations/admin/store/packs/'+key,{...pack,active:false,reason:'Satışı durdur'},adminT);
+  assert.ok(!(await call('/card-market',undefined,playerT)).packs.some(x=>x.key===key),'inactive packs are hidden');
+  await call('/card-market/packs/'+key,{requestId:randomUUID(),sport:'football'},playerT,410);
+  await call('/operations/admin/store/packs/'+key,{...pack,dailyLimit:null,startsAt:new Date(Date.now()+3600e3).toISOString(),reason:'Yarın satışa çıkacak'},adminT);
+  await call('/card-market/packs/'+key,{requestId:randomUUID(),sport:'football'},playerT,409);
+  assert.equal((await call('/operations/admin/store',undefined,adminT)).offers.find(x=>x.key===key).status,'scheduled');
+  await call('/card-market/packs/nope_'+tag.replace(/-/g,''),{requestId:randomUUID(),sport:'football'},playerT,404);
+  const actions=(await call('/operations/admin/audit?q=pack:'+key,undefined,adminT)).rows.map(r=>r.action);
+  for(const a of ['pack_create','pack_sale_start','pack_update'])assert.ok(actions.includes(a),a+' audited');
+  console.log('Pack studio HTTP smoke: create, validation, permissions, featured order, timed sale price, odds, daily limit, stats, deactivate, schedule, audit');
+ }finally{await db.end()}
+}

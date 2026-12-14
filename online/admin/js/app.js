@@ -12,6 +12,7 @@ import roadmap from './pages/roadmap.js';
 import liveConfig from './pages/live-config.js';
 import support from './pages/support.js';
 import updates from './pages/updates.js';
+import store from './pages/store.js';
 
 const PAGES=[
  {id:'dashboard',label:'Kontrol merkezi',icon:'grid',group:'Operasyon',render:dashboard},
@@ -19,6 +20,7 @@ const PAGES=[
  {id:'support',label:'Destek merkezi',icon:'send',group:'Operasyon',render:support},
  {id:'athletes',label:'Sporcu arşivi',icon:'card',group:'Oyun içeriği',render:athletes},
  {id:'studio',label:'Sporcu stüdyosu',icon:'plus',group:'Oyun içeriği',render:studio,perm:'athletes.write'},
+ {id:'store',label:'Paket stüdyosu',icon:'gift',group:'Oyun içeriği',render:store},
  {id:'live',label:'Canlı ayarlar',icon:'bolt',group:'Sistem',render:liveConfig},
  {id:'team',label:'Ekip ve yetkiler',icon:'shield',group:'Sistem',render:team},
  {id:'audit',label:'İşlem kayıtları',icon:'log',group:'Sistem',render:audit},
