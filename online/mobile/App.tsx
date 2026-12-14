@@ -15,14 +15,15 @@ import {ActivityIndicator,AppState,Image,ImageBackground,Pressable,RefreshContro
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import {ART,PORTFOLIO,ArtHero,SportTile,FinanceTrend,BrandMark,NavGlyph} from './src/visuals';
-import {ClubScreen,MarketScreen} from './src/sports-screens';
+import {ClubScreen,MarketScreen,invalidateClubSnapshots} from './src/sports-screens';
 import {LeagueScreen,HoldingScreen,SocialScreen,NotificationsScreen, useRealtime} from './src/advanced-screens';
 import {CommunityScreen} from './src/community-screen';
 import {RewardsScreen,AdminScreen} from './src/expansion-screens';
 import {DailyRewardCard} from './src/achievements-screen';
 import {GuideProvider,GuideBar,GuideSpot,GuideRestart} from './src/guide';
 import {ArenaNav} from './src/arena-art';
-import {apiOrigin,loadApiOrigin,saveApiOrigin,isEdgeApi} from './src/api-config';
+import {apiOrigin,loadApiOrigin} from './src/api-config';
+import {PublisherIntro,LoginScaffold,StartupLoading} from './src/publisher-intro';
 import {CrestView,defaultCrest,type Crest} from './src/club-identity';
 const KEY='sports-dynasty-session-v1';
 type Company={id:string;name:string;logo:string;level:number;reputation:number;fans:string};
@@ -36,14 +37,14 @@ const pendingReads=new Map<string,Promise<unknown>>();
 async function request<T>(path:string,token?:string,body?:object):Promise<T>{
  const API=apiOrigin();if(!API)throw new Error('Sunucu adresi yapılandırılmadı.');
  const key=JSON.stringify([API,token,path]),isRead=body===undefined;
- if(isRead){const pending=pendingReads.get(key);if(pending)return pending as Promise<T>}else pendingReads.clear();
+ if(isRead){const pending=pendingReads.get(key);if(pending)return pending as Promise<T>}else {pendingReads.clear();invalidateClubSnapshots();}
  const controller=new AbortController();
  const task=(async()=>{const timer=setTimeout(()=>controller.abort(),isRead?20000:45000);try{
  const response=await fetch(API+'/api/v1'+path,{method:isRead?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},signal:controller.signal,...(isRead?{}:{body:JSON.stringify(body)})});
  const data=await response.json().catch(()=>({error:'Sunucuya ulaşılamadı'}));if(!response.ok)throw new ApiError(data.error||'İşlem başarısız',response.status);return data as T;
  }catch(e){if(controller.signal.aborted)throw new Error(isRead?'Sunucu geç yanıt verdi. Yeniden deneyebilirsin.':'Sunucu geç yanıt verdi. Tekrar işlem yapmadan önce durumunu kontrol et.');throw e}finally{clearTimeout(timer)}})();
  if(isRead)pendingReads.set(key,task);
- try{return await task}finally{if(isRead){if(pendingReads.get(key)===task)pendingReads.delete(key)}else pendingReads.clear()}
+ try{return await task}finally{if(isRead){if(pendingReads.get(key)===task)pendingReads.delete(key)}else {pendingReads.clear();invalidateClubSnapshots()}}
 }
 const money=(v:string|number|bigint)=>new Intl.NumberFormat('tr-TR',{maximumFractionDigits:2}).format(Number(v)/100)+' ₺';
 const levels=['Yerel Spor Şirketi','Gelişen Spor Şirketi','Ulusal Spor Şirketi','Uluslararası Spor Şirketi','Global Spor Holding','Dünya Spor İmparatorluğu'];
@@ -60,12 +61,13 @@ function Game(){
  const [mode,setMode]=useState<'login'|'register'|'forgot'|'reset'>('login'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[code,setCode]=useState('');
  const [username,setUsername]=useState(''),[ceo,setCeo]=useState(''),[company,setCompany]=useState(''),[country,setCountry]=useState('TR'),[avatar,setAvatar]=useState('executive'),[logo,setLogo]=useState('crown');
  const [page,setPage]=useState('Ana Sayfa'),[world,setWorld]=useState<World[]>([]),[menu,setMenu]=useState(false),[clubTab,setClubTab]=useState('Genel'),[clubVisit,setClubVisit]=useState(0);
- const [origin,setOrigin]=useState(apiOrigin()),[serverInput,setServerInput]=useState(apiOrigin()),[showServer,setShowServer]=useState(!apiOrigin());
+ const [origin,setOrigin]=useState(apiOrigin()),[intro,setIntro]=useState(true);
+ const finishIntro=useCallback(()=>setIntro(false),[]);
  const live=useRealtime(origin,token);
- const clear=useCallback(async()=>{await SecureStore.deleteItemAsync(KEY);setToken(null);setMe(null);setWorld([]);setPage('Ana Sayfa')},[]);
+ const clear=useCallback(async()=>{await SecureStore.deleteItemAsync(KEY);invalidateClubSnapshots();setToken(null);setMe(null);setWorld([]);setPage('Ana Sayfa')},[]);
  const refresh=useCallback(async(t:string)=>{try{const d=await request<Me>('/me',t);setMe(previous=>JSON.stringify(previous)===JSON.stringify(d)?previous:d);setError('')}catch(e){if(e instanceof ApiError&&e.status===401)await clear();setError(e instanceof Error?e.message:'Bağlantı hatası')}},[clear]);
  useEffect(()=>{if(!token||page!=='Dünya')return;let active=true;const load=async()=>{try{const d=await request<{companies:World[]}>('/world',token);if(active)setWorld(d.companies)}catch(e){if(active)setError(e instanceof Error?e.message:'Bağlantı hatası')}};void load();const timer=setInterval(()=>{if(AppState.currentState==='active')void load()},30000);return()=>{active=false;clearInterval(timer)}},[token,page]);
- useEffect(()=>{let live=true;void loadApiOrigin().then(async value=>{if(live){setOrigin(value);setServerInput(value);setShowServer(!value)}return SecureStore.getItemAsync(KEY)}).then(async t=>{if(!live)return;if(t){setToken(t);await refresh(t)}}).catch(e=>setError(String(e))).finally(()=>{if(live)setBoot(false)});return()=>{live=false}},[]);
+ useEffect(()=>{let live=true;void loadApiOrigin().then(async value=>{if(live)setOrigin(value);return SecureStore.getItemAsync(KEY)}).then(async t=>{if(!live)return;if(t){setToken(t);await refresh(t)}}).catch(e=>setError(String(e))).finally(()=>{if(live)setBoot(false)});return()=>{live=false}},[]);
  useEffect(()=>{if(!token)return;void refresh(token);const id=setInterval(()=>{if(AppState.currentState==='active')void refresh(token)},30000);const sub=AppState.addEventListener('change',state=>{if(state==='active')void refresh(token)});return()=>{clearInterval(id);sub.remove()}},[token,refresh]);
  const run=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');setNotice('');try{await fn()}catch(e){setError(e instanceof Error?e.message:'İşlem başarısız')}finally{setBusy(false)}};
  const auth=()=>void run(async()=>{
@@ -77,9 +79,9 @@ function Game(){
  const logout=()=>void run(async()=>{if(token){try{await request('/auth/logout',token,{})}catch(e){if(!(e instanceof ApiError&&e.status===401))throw e}}await clear()});
  const headline=<View style={s.brand}><BrandMark/><View style={{flex:1}}><Text style={s.brandTitle}>SPORTS DYNASTY</Text><Text style={s.brandSub}>THE WORLD IS YOUR ARENA</Text></View></View>;
  const warning=<>{error?<Text accessibilityRole="alert" style={s.error}>{error}</Text>:null}{notice?<Text style={{color:colors.green}}>{notice}</Text>:null}</>;
- if(boot)return <SafeAreaView style={s.safe}><ActivityIndicator color={colors.gold}/></SafeAreaView>;
- if(!token&&showServer)return <SafeAreaView style={s.safe}><ScrollView contentContainerStyle={s.content}>{headline}<ArtHero source={ART.office} kicker="SUNUCU BAĞLANTISI" title="Spor dünyasına bağlan" subtitle="Online test sürümü · Yetkili SPORTS DYNASTY sunucusu"/><Text style={s.caption}>Varsayılan sunucu hazır. Özel sunucu kullanıyorsan doğrulanmış HTTPS API adresini girebilirsin.</Text><Field label="HTTPS sunucu adresi" value={serverInput} onChange={setServerInput}/>{warning}<Button title="Bağlantıyı doğrula" disabled={busy||!serverInput.trim()} onPress={()=>void run(async()=>{const value=await saveApiOrigin(serverInput);setOrigin(value);setShowServer(false)})}/>{origin&&<Button secondary title="Geri dön" onPress={()=>setShowServer(false)}/>}</ScrollView></SafeAreaView>;
- if(!token)return <SafeAreaView style={s.safe}><ScrollView contentContainerStyle={s.content}>{headline}<ArtHero source={ART.football} kicker="GLOBAL SPORTS MANAGEMENT" title="Saha senin.\nKarar senin." subtitle="Bir şirketten dünya çapında bir spor imparatorluğuna."/><Text style={s.title}>{mode==='login'?'İmparatorluğuna dön':mode==='register'?'Holdingini kur':mode==='forgot'?'Şifre sıfırla':'Yeni şifre'}</Text>{mode!=='reset'&&<Field label="E-posta" value={email} onChange={setEmail}/ >}{mode==='reset'&&<Field label="E-posta ile gelen kod" value={code} onChange={setCode}/ >}{mode!=='forgot'&&<Field label="Şifre (en az 12 karakter)" value={password} onChange={setPassword} secure/>}{warning}<Button disabled={busy} title={busy?'İşleniyor…':mode==='login'?'Giriş yap':mode==='register'?'Kayıt ol':mode==='forgot'?'Kod gönder':'Şifreyi değiştir'} onPress={auth}/><Button secondary title={mode==='login'?'Yeni hesap oluştur':'Giriş ekranına dön'} onPress={()=>{setMode(mode==='login'?'register':'login');setError('')}}/>{mode==='login'&&<Button secondary title="Şifremi unuttum" onPress={()=>setMode('forgot')}/>}<Button secondary title="Sunucu ayarları" onPress={()=>setShowServer(true)}/></ScrollView></SafeAreaView>;
+ if(intro)return <PublisherIntro onFinish={finishIntro}/>;
+ if(boot)return <StartupLoading/>;
+ if(!token)return <LoginScaffold mode={mode}>{mode!=='reset'&&<Field label="E-posta" value={email} onChange={setEmail}/>}{mode==='reset'&&<Field label="E-posta ile gelen kod" value={code} onChange={setCode}/>}{mode!=='forgot'&&<Field label={mode==='login'?'Şifre':'Şifre (en az 12 karakter)'} value={password} onChange={setPassword} secure/>}{warning}<Button disabled={busy} title={busy?'İşleniyor…':mode==='login'?'Giriş yap':mode==='register'?'Kayıt ol':mode==='forgot'?'Kod gönder':'Şifreyi değiştir'} onPress={auth}/>{busy&&<ActivityIndicator color={colors.gold}/>}<Pressable accessibilityRole="button" disabled={busy} onPress={()=>{setMode(mode==='login'?'register':'login');setError('');setNotice('')}} style={{padding:12,alignItems:'center'}}><Text style={{color:'#f2d295',fontWeight:'800'}}>{mode==='login'?'Hesabın yok mu?  Kayıt ol':'Giriş ekranına dön'}</Text></Pressable>{mode==='login'&&<Pressable accessibilityRole="button" disabled={busy} onPress={()=>{setMode('forgot');setError('');setNotice('')}} style={{padding:8,alignItems:'center'}}><Text style={{color:'#c1cbd8',fontWeight:'600'}}>Şifremi unuttum</Text></Pressable>}</LoginScaffold>;
  if(!me)return <SafeAreaView style={s.safe}><View style={s.content}>{headline}{warning}<Button title="Tekrar bağlan" onPress={()=>void refresh(token)}/><Button secondary title="Çıkış" onPress={logout}/></View></SafeAreaView>;
  if(!me.company&&page==='Personel')return <SafeAreaView style={s.safe}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>{headline}<Button secondary title="Başkanlık merkezine dön" onPress={()=>setPage('Kulüp Yönetimi')}/><StaffScreen token={token} request={request}/></ScrollView></SafeAreaView>;
  if(!me.company&&page==='Sistem Yönetimi')return <SafeAreaView style={s.safe}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>{headline}<Button secondary title="Geri dön" onPress={()=>setPage('Kulüp Yönetimi')}/><OperationsAdminScreen token={token} request={request}/></ScrollView></SafeAreaView>;
@@ -90,7 +92,7 @@ function Game(){
  const expense=f.forecast?BigInt(f.forecast.base)+BigInt(f.forecast.tax)+BigInt(f.forecast.inflation):BigInt(f.expense_per_min)*1440n;
  const clubName=me.branches.find(b=>page==='Branş:'+b.sport)?.club_name||me.branches.find(b=>b.club_name)?.club_name||c.name;
  const primaryBranch=me.branches.find(b=>b.sport==='football'&&b.club_name)??me.branches.find(b=>b.club_name);
- const openClub=(tab='Genel')=>{setClubTab(tab);setClubVisit(v=>v+1);setPage('Branş:'+(primaryBranch?.sport??'football'))};
+ const openClub=(tab='Genel')=>{const next='Branş:'+(primaryBranch?.sport??'football');if(page===next&&clubTab===tab)return;setClubTab(tab);setClubVisit(v=>v+1);setPage(next)};
  const navigate=(p:string)=>{setMenu(false);if(p==='Kulübüm')openClub();else {setClubTab('Genel');setPage(p)}};
  return <GuideProvider token={token} request={request} page={page} navigate={setPage}><SafeAreaView style={s.safe}>
  <View style={{backgroundColor:premium.panel,borderBottomWidth:1,borderColor:premium.border,paddingHorizontal:10,paddingVertical:7,gap:6}}>
