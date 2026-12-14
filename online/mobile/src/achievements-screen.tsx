@@ -49,7 +49,7 @@ export function AchievementsList({token,request}:{token:string;request:Request})
 }
 
 const s=StyleSheet.create({
- card:{gap:10,padding:14,borderRadius:12,borderWidth:1,borderColor:'#806a45',backgroundColor:'#0c1929'},
+ card:{gap:10,padding:14,borderRadius:12,borderWidth:1,borderColor:'#806a45',backgroundColor:'#0c1a31'},
  between:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},
  label:{color:GOLD,fontWeight:'900',fontSize:12,letterSpacing:.6},
  small:{color:'#8fa3ba',fontSize:11,lineHeight:16},
@@ -57,7 +57,7 @@ const s=StyleSheet.create({
  ok:{color:'#9de4bd',fontSize:12,fontWeight:'700',lineHeight:17},
  err:{color:'#ff9994',fontSize:12,fontWeight:'700'},
  strip:{flexDirection:'row',gap:4},
- day:{flex:1,minHeight:82,borderRadius:8,borderWidth:1,borderColor:'#2c3e55',backgroundColor:'#0a1420',alignItems:'center',justifyContent:'center',padding:3,gap:2},
+ day:{flex:1,minHeight:82,borderRadius:8,borderWidth:1,borderColor:'#1f3a66',backgroundColor:'#0a1420',alignItems:'center',justifyContent:'center',padding:3,gap:2},
  dayDone:{backgroundColor:'#163126',borderColor:'#2f6b52'},
  dayToday:{backgroundColor:'#d9b46a',borderColor:GOLD},
  dayNo:{color:'#9fb2c7',fontSize:9,fontWeight:'900'},
@@ -69,7 +69,7 @@ const s=StyleSheet.create({
  row:{flexDirection:'row',gap:8,flexWrap:'wrap'},
  chip:{minHeight:40,paddingHorizontal:12,justifyContent:'center',borderWidth:1,borderColor:'#6e5c3d',borderRadius:9,backgroundColor:'#182b40'},
  chipOn:{backgroundColor:'#493c23',borderColor:'#dfbe78'},
- item:{flexDirection:'row',gap:10,padding:11,borderRadius:12,borderWidth:1,borderColor:'#2c3e55',backgroundColor:'#0c1726'},
+ item:{flexDirection:'row',gap:10,padding:11,borderRadius:12,borderWidth:1,borderColor:'#1f3a66',backgroundColor:'#0c1a31'},
  badge:{width:48,height:48,borderRadius:24,borderWidth:2,alignItems:'center',justifyContent:'center',backgroundColor:'#101d2c'},
  title:{color:'#fff',fontWeight:'900',fontSize:14,flexShrink:1},
  tier:{fontSize:10,fontWeight:'900'},

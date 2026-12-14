@@ -100,8 +100,8 @@ export function TransferTalks({token,request,sport,onChanged}:{token:string;requ
 
 const s=StyleSheet.create({
  wrap:{flex:1,backgroundColor:'#000c',justifyContent:'center',padding:16},
- sheet:{backgroundColor:'#101a29',borderColor:GOLD,borderWidth:1,borderRadius:14,padding:16,gap:10},
- card:{gap:7,padding:12,borderRadius:12,borderWidth:1,borderColor:'#2c3e55',backgroundColor:'#0c1726'},
+ sheet:{backgroundColor:'#0c1a31',borderColor:GOLD,borderWidth:1,borderRadius:14,padding:16,gap:10},
+ card:{gap:7,padding:12,borderRadius:12,borderWidth:1,borderColor:'#1f3a66',backgroundColor:'#0c1a31'},
  header:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',minHeight:44},
  label:{color:GOLD,fontWeight:'900',fontSize:12,letterSpacing:.6},
  title:{color:'#fff',fontWeight:'900',fontSize:16},
@@ -115,7 +115,7 @@ const s=StyleSheet.create({
  row:{flexDirection:'row',gap:8,flexWrap:'wrap'},
  chip:{minHeight:44,paddingHorizontal:12,justifyContent:'center',alignItems:'center',borderWidth:1,borderColor:'#6e5c3d',borderRadius:9,backgroundColor:'#182b40'},
  chipOn:{backgroundColor:'#493c23',borderColor:'#dfbe78'},
- inputRow:{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#3a4f68',borderRadius:9,backgroundColor:'#08111c',paddingHorizontal:10},
+ inputRow:{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:'#3a4f68',borderRadius:9,backgroundColor:'#050d1c',paddingHorizontal:10},
  input:{flex:1,minHeight:44,color:'#fff',fontSize:16,fontWeight:'800'},
  unit:{color:'#8fa3ba',fontWeight:'800'},
  primary:{minHeight:48,borderRadius:10,backgroundColor:'#d9b46a',justifyContent:'center',alignItems:'center'},

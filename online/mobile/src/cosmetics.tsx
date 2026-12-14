@@ -71,7 +71,7 @@ export function CosmeticsShop({token,request,onChanged}:{token:string;request:Re
 }
 
 const s=StyleSheet.create({
- card:{gap:10,padding:14,borderRadius:12,borderWidth:1,borderColor:'#806a45',backgroundColor:'#0c1929'},
+ card:{gap:10,padding:14,borderRadius:12,borderWidth:1,borderColor:'#806a45',backgroundColor:'#0c1a31'},
  between:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  label:{color:GOLD,fontWeight:'900',fontSize:12,letterSpacing:.6},
  gold:{color:GOLD,fontWeight:'900',fontSize:13},
@@ -79,14 +79,14 @@ const s=StyleSheet.create({
  name:{color:'#fff',fontWeight:'800',fontSize:13},
  ok:{color:'#9de4bd',fontSize:12,fontWeight:'700'},
  err:{color:'#ff9994',fontSize:12,fontWeight:'700'},
- previewCard:{gap:10,padding:12,borderRadius:12,overflow:'hidden',borderWidth:1,borderColor:'#2c3e55',backgroundColor:'#0a1420',minHeight:110},
+ previewCard:{gap:10,padding:12,borderRadius:12,overflow:'hidden',borderWidth:1,borderColor:'#1f3a66',backgroundColor:'#0a1420',minHeight:110},
  avatar:{width:40,height:40,borderRadius:10,backgroundColor:'#202b3c',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#907341'},
  avatarBig:{width:54,height:54,borderRadius:14,backgroundColor:'#202b3c',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#907341'},
  bubble:{borderRadius:12,paddingHorizontal:10,paddingVertical:6},
  bannerBox:{width:64,height:40,borderRadius:8,overflow:'hidden',backgroundColor:'#0a1420'},
  titleChip:{alignSelf:'flex-start',fontSize:11,fontWeight:'900',borderWidth:1,borderRadius:10,paddingHorizontal:8,paddingVertical:2,overflow:'hidden'},
  tabs:{flexDirection:'row',flexWrap:'wrap',gap:6},
- tab:{minHeight:38,paddingHorizontal:10,justifyContent:'center',borderRadius:9,borderWidth:1,borderColor:'#34495f'},
+ tab:{minHeight:38,paddingHorizontal:10,justifyContent:'center',borderRadius:9,borderWidth:1,borderColor:'#1f3a66'},
  tabOn:{backgroundColor:'#2a2414',borderColor:GOLD},
  row:{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:6,borderTopWidth:1,borderColor:'#1d2c3e'},
  btn:{minHeight:40,minWidth:64,paddingHorizontal:12,borderRadius:9,borderWidth:1,borderColor:'#6e5c3d',justifyContent:'center',alignItems:'center'},

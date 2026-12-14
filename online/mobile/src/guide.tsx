@@ -60,7 +60,7 @@ const s=StyleSheet.create({
  title:{flex:1,color:'#fff',fontWeight:'900',fontSize:14},
  gold:{color:GOLD,fontWeight:'800',fontSize:12},
  dots:{flexDirection:'row',gap:4},
- dot:{flex:1,height:4,borderRadius:2,backgroundColor:'#2c3e55'},
+ dot:{flex:1,height:4,borderRadius:2,backgroundColor:'#1f3a66'},
  body:{color:'#d9e3ef',fontSize:13,lineHeight:19},
  small:{color:'#8fa3ba',fontSize:11,lineHeight:15},
  err:{color:'#ff9994',fontSize:12,fontWeight:'700'},

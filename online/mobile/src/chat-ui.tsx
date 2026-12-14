@@ -64,7 +64,7 @@ export function ChatInput({busy,onSend,placeholder='Mesaj yaz…',max=500}:{busy
 }
 const c=StyleSheet.create({
  panel:{backgroundColor:'#0a1522',borderRadius:14,borderColor:'#27384a',borderWidth:1,overflow:'hidden'},
- older:{alignSelf:'center',paddingVertical:8,paddingHorizontal:14,borderRadius:16,borderWidth:1,borderColor:'#34495f',marginBottom:6,minHeight:36,justifyContent:'center'},
+ older:{alignSelf:'center',paddingVertical:8,paddingHorizontal:14,borderRadius:16,borderWidth:1,borderColor:'#1f3a66',marginBottom:6,minHeight:36,justifyContent:'center'},
  olderText:{color:'#c7d3e0',fontSize:12,fontWeight:'700'},
  day:{flexDirection:'row',alignItems:'center',gap:8,marginTop:12,marginBottom:4},
  rule:{flex:1,height:1,backgroundColor:'#22344a'},
