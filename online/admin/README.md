@@ -87,3 +87,9 @@ Ek özellikler: global arama (Ctrl K), bildirim merkezi, canlı sunucu durumu, a
   - Rol tablosu.
   - Gerçek veritabanında rol, yetki ve uzaklaştırma testi.
   - HTTP smoke: normal oyuncu erişemez, ödül limiti ve tekrar koruması, moderatör sınırları, uzaklaştırma, bildirim tekrarı, toplu ve CSV sporcu, arşiv, işlem kaydı.
+
+## OTA güncellemeleri
+- Kurucu ve süper yönetici için Sistem → Oyun güncellemeleri (OTA).
+- Test yayını, cihazda manuel kabul sonrası aynı başarılı paketi canlıya aktarım, son canlı grubu geri alma ve GitHub yayın geçmişi.
+- API: GET/POST `/api/v1/operations/admin/updates`, `team.manage` yetkisi. GitHub erişim anahtarı sadece sunucuda kalır; yayın istekleri gerekçeyle işlem kaydına yazılır.
+- Expo bağlantısı, kanallar, APK ve gizli anahtarların kurulumu: [OTA-SETUP.md](../mobile/OTA-SETUP.md). Bağlantı kurulmadan canlı yayın mümkün değildir.

@@ -42,6 +42,18 @@ jobs:
           done
           cat /tmp/dynasty-api.log
           exit 1
+  admin:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: online/admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
   mobile:
     runs-on: ubuntu-24.04
     defaults:
@@ -52,6 +64,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: node scripts/test-ota-config.cjs
       - run: npm install
       - run: npm run typecheck
       - run: npx expo export --platform android

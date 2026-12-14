@@ -14,12 +14,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check frontend syntax and package root website
+      - name: Test and package modular admin website
         run: |
-          node --check online/admin/app.js
-          mkdir -p dist
-          (cd online/admin && zip -q ../../dist/sports-dynasty-admin.zip index.html app.js style.css .htaccess)
-          unzip -l dist/sports-dynasty-admin.zip
+          cd online/admin
+          npm test
+          mkdir -p ../../dist
+          (cd dist && zip -qr ../../../dist/sports-dynasty-admin.zip .)
+          unzip -l ../../dist/sports-dynasty-admin.zip
       - uses: actions/upload-artifact@v4
         with:
           name: sports-dynasty-admin-hostinger

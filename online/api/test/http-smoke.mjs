@@ -666,6 +666,14 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   await call('/operations/admin/me',undefined,player.t,403);await call('/operations/admin/dashboard',undefined,player.t,403);
   assert.equal((await call('/operations/admin/access',undefined,player.t)).allowed,false);
   const me=await call('/operations/admin/me',undefined,founder.t);assert.equal(me.role,'founder');assert.ok(me.permissions.includes('team.manage'));
+  // OTA routes use the existing server-side admin permissions; no live publication in CI.
+  await call('/operations/admin/updates',undefined,player.t,403);
+  await call('/operations/admin/updates',{operation:'preview',reason:'Yetkisiz OTA denemesi',confirm:true},player.t,403);
+  await call('/operations/admin/updates',{operation:'promote',reason:'Eksik yayın referansı',confirm:true},founder.t,400);
+  await call('/operations/admin/updates',{operation:'preview',reason:'Onaysız yayın denemesi',confirm:false},founder.t,400);
+  await call('/operations/admin/updates',{operation:'preview',reason:'Sabit depo güvenlik testi',confirm:true,repo:'other/repo'},founder.t,400);
+  if(!process.env.DYNASTY_GITHUB_OTA_TOKEN){const ota=await call('/operations/admin/updates',undefined,founder.t);assert.equal(ota.configured,false);assert.deepEqual(ota.runs,[])}
+
   const dash=await call('/operations/admin/dashboard',undefined,founder.t);
   for(const k of ['users_total','online','dau','wau','mau','clubs_active','athletes','matches_live','transfers','cash_total','gold_total','reports_pending','portrait_queue'])assert.ok(k in dash.metrics,k);
   assert.ok(dash.metrics.dau>=1,'activity is tracked on authenticated requests');assert.equal(dash.daily.length,30);
@@ -689,6 +697,9 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   const modT=(await call('/auth/login',{email:'mo'+tag+suffix+'@example.test',password:creds.password})).token;// role change closed the old session
   await call('/operations/admin/me',undefined,mod.t,401);
   assert.equal((await call('/operations/admin/me',undefined,modT)).role,'moderator');
+  await call('/operations/admin/updates',undefined,modT,403);
+  await call('/operations/admin/updates',{operation:'preview',reason:'Yetkisiz moderatör denemesi',confirm:true},modT,403);
+
   await call('/operations/admin/users/'+player.id+'/reward',{...gift,requestId:randomUUID()},modT,403);
   await call('/operations/admin/team',{username:player.username,role:'founder',reason:'Yetkisiz yetki verme'},modT,403);
   await call('/operations/admin/users/'+founder.id+'/suspend',{days:1,reason:'Yöneticiyi uzaklaştırma denemesi'},modT,403);
