@@ -11,7 +11,7 @@ type Incident={kind:'yellow'|'red'|'injury'|'substitution';side:0|1;slot:number;
 type Event={phase:string;home:number;away:number;text:string;frames?:number[][];telemetry?:Telemetry;telemetryBatch?:Telemetry[];simulation?:'continuous';elapsedSeconds?:number;lineups?:[Squad,Squad];athlete?:MatchAthlete;incident?:Incident;header?:boolean;condition?:[number,number]};
 type Match={id:string;home_name:string;away_name:string;scheduled_at:string;status:'scheduled'|'live'|'finished';home_score:number|null;away_score:number|null;events:Event[]};
 function eventKind(e:Event){if(e.incident)return e.incident.kind;const t=e.text.toLocaleLowerCase('tr-TR');return /^gol!|golü buldu/.test(t)?'goal':/devre arası|maç bitti|sonuç/.test(t+' '+e.phase.toLowerCase())?'end':/korner|köşe vuruşu/.test(t)?'corner':/faul/.test(t)?'foul':/kurtar|kaleci|şut|hızlı hücum/.test(t)?'shot':'play'}
-const marks={goal:'⚽',end:'◉',corner:'⚑',foul:'▰',shot:'◎',play:'·',yellow:'🟨',red:'🟥',injury:'✚',substitution:'⇄'};
+const marks={goal:'⚽',end:'◉',corner:'⚑',foul:'▰',shot:'◎',play:'·',yellow:'🟨',red:'🟥',injury:'✚',substitution:'⇄',penalty:'◉',free_kick:'⤳'};
 type LiveLink={kind:'league'|'friendly';token:string;request:<T>(path:string,token?:string,body?:object)=>Promise<T>};
 export function MatchCentre({match:m,sport,open,onOpen,live}:{match:Match;sport:string;open:boolean;onOpen:()=>void;live?:LiveLink}){
  const [tab,setTab]=useState('timeline'),[replay,setReplay]=useState(false),[pitch,setPitch]=useState(false),last=m.events.at(-1),home=m.status==='finished'?m.home_score:last?.home??0,away=m.status==='finished'?m.away_score:last?.away??0;
