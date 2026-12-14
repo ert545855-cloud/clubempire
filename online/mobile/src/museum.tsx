@@ -48,14 +48,14 @@ export function TrophyMuseum({userId,token,request,onClose}:{userId:string;token
 }
 
 const s=StyleSheet.create({
- screen:{flex:1,backgroundColor:'#061020'},
+ screen:{flex:1,backgroundColor:'#050d1c'},
  top:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingHorizontal:12,paddingTop:10},
  close:{minHeight:44,justifyContent:'center',width:70},
  label:{color:GOLD,fontWeight:'900',fontSize:12,letterSpacing:.6},
  gold:{color:GOLD,fontWeight:'800',fontSize:13},
  err:{color:'#ff9994',fontSize:12,fontWeight:'700'},
  title:{color:'#fff',fontWeight:'900',fontSize:18},
- small:{color:'#a6bbd3',fontSize:11,lineHeight:16},
+ small:{color:'#8fa3ba',fontSize:11,lineHeight:16},
  hero:{flexDirection:'row',alignItems:'center',gap:12,padding:14,borderRadius:14,borderWidth:1,borderColor:'#806a45',backgroundColor:'#16120a'},
  shelf:{gap:10,padding:14,paddingBottom:0,borderRadius:14,borderWidth:1,borderColor:'#3b2f1d',backgroundColor:'#120e09',overflow:'hidden'},
  plank:{height:12,marginHorizontal:-14,backgroundColor:'#5a3f1f',borderTopWidth:2,borderColor:'#7d5a2e'},
@@ -64,11 +64,11 @@ const s=StyleSheet.create({
  itemTitle:{color:'#fff',fontWeight:'900',fontSize:12},
  itemSub:{color:'#b9a688',fontSize:9.5,textAlign:'center'},
  clubLine:{flexDirection:'row',alignItems:'center',gap:4,maxWidth:'100%'},
- card:{gap:10,padding:14,borderRadius:14,borderWidth:1,borderColor:'#2b4668',backgroundColor:'#0d1d34'},
+ card:{gap:10,padding:14,borderRadius:14,borderWidth:1,borderColor:'#1f3a66',backgroundColor:'#0c1a31'},
  records:{flexDirection:'row',flexWrap:'wrap',gap:8},
- record:{width:'48%',padding:10,borderRadius:10,backgroundColor:'#061020',gap:2},
+ record:{width:'48%',padding:10,borderRadius:10,backgroundColor:'#0a1420',gap:2},
  recordValue:{color:'#fff',fontWeight:'900',fontSize:18},
  badges:{flexDirection:'row',flexWrap:'wrap',gap:8},
- badge:{width:'22%',minHeight:78,alignItems:'center',justifyContent:'center',gap:3,borderWidth:1.5,borderRadius:12,padding:4,backgroundColor:'#061020'},
- badgeText:{color:'#f5f8ff',fontSize:9,fontWeight:'800',textAlign:'center'},
+ badge:{width:'22%',minHeight:78,alignItems:'center',justifyContent:'center',gap:3,borderWidth:1.5,borderRadius:12,padding:4,backgroundColor:'#0a1420'},
+ badgeText:{color:'#e9eff7',fontSize:9,fontWeight:'800',textAlign:'center'},
 });

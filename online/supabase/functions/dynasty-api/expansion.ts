@@ -23,7 +23,7 @@ export const FORMATIONS:Record<Sport,Record<string,string[]>>={
 };
 router.get('/career/:sport',async(req,res)=>{const sport=sportParam.parse(req.params.sport);res.json(await tx(async c=>{const {cl}=await ctx(c,res.locals.user.id,sport);
  const {rows:[lineup]}=await c.query('SELECT formation,players FROM dynasty.lineups WHERE club_id=$1',[cl.id]);
- const {rows:athletes}=await c.query("SELECT a.id,a.name,a.position,a.rating,a.card_rarity,a.condition,a.injured_until,a.suspension_matches,a.yellow_cards,ac.wage_per_min,ac.expires_at FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE a.club_id=$1 ORDER BY a.rating DESC,a.id",[cl.id]);return {lineup:lineup??null,formations:FORMATIONS[sport],athletes}}))});
+ const {rows:athletes}=await c.query("SELECT a.id,a.name,a.position,a.rating,a.card_rarity,a.condition,a.morale,a.injured_until,a.suspension_matches,a.yellow_cards,ac.wage_per_min,ac.expires_at FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE a.club_id=$1 ORDER BY a.rating DESC,a.id",[cl.id]);return {tactic:cl.tactic,lineup:lineup??null,formations:FORMATIONS[sport],athletes}}))});
 // Read-only preview: the server validates a proposed XI and returns its real chemistry.
 router.post('/career/football/chemistry',async(req,res)=>{
  const v=z.object({formation:z.string().max(20),players:z.array(z.object({athleteId:uuid,slot:z.number().int().min(0).max(10)}).strict()).max(11)}).strict().parse(req.body),slots=FORMATIONS.football[v.formation];
