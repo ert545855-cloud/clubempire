@@ -21,5 +21,8 @@ export async function newSession(c:pg.PoolClient,user:string){
 export async function authenticate(header:string|undefined){
  const raw=header?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];if(!raw)return null;
  const {rows:[u]}=await pool.query('SELECT u.id FROM dynasty.sessions s JOIN dynasty.users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now() AND NOT u.suspended',[digest(raw)]);
- return u?{id:u.id as string,hash:digest(raw)}:null;
+ if(!u)return null;
+ // Activity for the live operations dashboard: one cheap write at most every two minutes per player.
+ await pool.query("WITH t AS (UPDATE dynasty.users SET last_seen_at=now() WHERE id=$1 AND (last_seen_at IS NULL OR last_seen_at<now()-interval '2 minutes') RETURNING id) INSERT INTO dynasty.user_activity(user_id,day) SELECT id,current_date FROM t ON CONFLICT DO NOTHING",[u.id]).catch(()=>{});
+ return {id:u.id as string,hash:digest(raw)};
 }

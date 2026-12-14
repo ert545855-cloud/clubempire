@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "node server.js",
-    "test": "node --check app.js && node --check server.js && node build.mjs"
-  }
+    "test": "node check.mjs && node build.mjs"
+  },
+  "type": "commonjs"
 }

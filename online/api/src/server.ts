@@ -42,6 +42,7 @@ import liveMatchRouter from './live-match.js';
 import identityRouter from './identity.js';
 import cosmeticsRouter from './cosmetics.js';
 import museumRouter from './museum.js';
+import adminRouter,{liftSuspensions} from './admin.js';
 if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required');
 const app=express();
 if(process.env.RENDER==='true')app.set('trust proxy',1);
@@ -50,14 +51,14 @@ app.disable('x-powered-by');
 // Authentication and authorization still run on every non-preflight request.
 app.use((req,res,next)=>{
  const origin=req.get('Origin');
- const panelOrigin=origin==='https://yigitoperasyon.store'||origin==='https://admin.yigitoperasyon.store'||origin==='https://www.yigitoperasyon.store';
- const path=req.path,allowed=path==='/api/v1/auth/login'||path==='/api/v1/auth/logout'||path.startsWith('/api/v1/operations/admin/');
+ const panelOrigin=origin==='https://yigitoperasyon.store'||origin==='https://admin.yigitoperasyon.store'||origin==='https://www.yigitoperasyon.store'||origin==='https://sports-dynasty-admin.onrender.com';
+ const path=req.path,allowed=path==='/health'||path==='/api/v1/auth/login'||path==='/api/v1/auth/logout'||path.startsWith('/api/v1/operations/admin/');
  if(panelOrigin&&allowed){res.set('Access-Control-Allow-Origin',origin!);res.set('Vary','Origin');res.set('Access-Control-Allow-Methods','GET, POST, OPTIONS');res.set('Access-Control-Allow-Headers','Content-Type, Authorization');res.set('Access-Control-Max-Age','300');if(req.method==='OPTIONS'){res.sendStatus(204);return}}
  next();
 });
 app.use(helmet(),express.json({limit:'16kb'}),rateLimit({windowMs:60000,limit:process.env.NODE_ENV==='test'&&process.env.TEST_DATABASE_URL===process.env.DATABASE_URL?1000:120,handler:(_req,res)=>res.status(429).json({error:'Çok fazla istek, daha sonra dene'})}));
 app.use((_req,res,next)=>{res.set('Cache-Control','no-store');next()});
-const authLimit=rateLimit({windowMs:15*60000,limit:20});
+const authLimit=rateLimit({windowMs:15*60000,limit:process.env.NODE_ENV==='test'&&process.env.TEST_DATABASE_URL===process.env.DATABASE_URL?200:20});
 const email=z.string().trim().email().max(254).transform(s=>s.toLowerCase());
 const password=z.string().min(12).max(128);
 const credentials=z.object({email,password}).strict();
@@ -124,7 +125,7 @@ app.get('/api/v1/world',async(_req,res)=>{
  const {rows}=await pool.query("SELECT c.id,c.name,c.logo,c.level,p.country,p.username,dynasty.projected_cash(f,now())::text AS net_cash FROM dynasty.companies c JOIN dynasty.user_profiles p ON p.user_id=c.owner_id JOIN dynasty.company_finances f ON f.company_id=c.id JOIN dynasty.users u ON u.id=c.owner_id WHERE NOT u.suspended ORDER BY dynasty.projected_cash(f,now()) DESC,c.id LIMIT 100");
  res.json({companies:rows});
 });
-app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,liveMatchRouter,academyRouter,transferTalksRouter,friendLeaguesRouter,boardRouter,achievementsRouter,onboardingRouter,identityRouter,cosmeticsRouter,museumRouter);
+app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,liveMatchRouter,academyRouter,transferTalksRouter,friendLeaguesRouter,boardRouter,achievementsRouter,onboardingRouter,identityRouter,cosmeticsRouter,museumRouter,adminRouter);
 app.use((_req,res)=>res.status(404).json({error:'Özellik bulunamadı'}));
 app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
  if(err instanceof GameError){res.status(err.status).json({error:err.message});return}
@@ -136,7 +137,7 @@ app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.Nex
 await migrate();
 const server=app.listen(Number(process.env.PORT??8080),'0.0.0.0',()=>console.log('SPORTS DYNASTY API ready'));
 const realtime=attachRealtime(server);
-let running=false;const tick=async()=>{if(running)return;running=true;try{await collectBankLoans();await ensureAiLeague();await completeDueFacilities();await returnPlayerLoans();await releaseExpiredContracts();await manageAiClubs();await processMatches();await processFriendlies();await processCups();await processStaffContracts();await processTimedTraining();await recoverCondition();await topUpSquads();await processAcademies();await expireTalks();await checkAchievementBatch();await aiTransferBids();await processFriendLeagues()}catch(e){console.error('match worker error',e instanceof Error?e.message:'unknown')}finally{running=false}};
+let running=false;const tick=async()=>{if(running)return;running=true;try{await collectBankLoans();await ensureAiLeague();await completeDueFacilities();await returnPlayerLoans();await releaseExpiredContracts();await manageAiClubs();await processMatches();await processFriendlies();await processCups();await processStaffContracts();await processTimedTraining();await recoverCondition();await topUpSquads();await processAcademies();await expireTalks();await checkAchievementBatch();await liftSuspensions();await aiTransferBids();await processFriendLeagues()}catch(e){console.error('match worker error',e instanceof Error?e.message:'unknown')}finally{running=false}};
 const timer=setInterval(()=>void tick(),15000);void tick();
 let voiceRunning=false;const voiceTimer=setInterval(()=>{if(voiceRunning)return;voiceRunning=true;void reconcileVoice().catch(e=>console.error('voice reconciliation failed',e instanceof Error?e.name:'unknown')).finally(()=>{voiceRunning=false})},15000);
 for(const signal of ['SIGTERM','SIGINT'] as const)process.on(signal,()=>{clearInterval(timer);clearInterval(voiceTimer);realtime.close();server.close(()=>{void pool.end().then(()=>process.exit(0))})});

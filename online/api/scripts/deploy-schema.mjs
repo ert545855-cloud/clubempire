@@ -5,8 +5,12 @@ if(!/^[a-z0-9]{20}$/.test(ref??''))throw Error('Invalid project reference');
 const files=(await readdir(new URL('../sql/',import.meta.url))).filter(x=>/^\d{3}_.*\.sql$/.test(x)).sort();
 const expected=files.map(x=>Number(x.slice(0,3)));
 if(!expected.length||expected.some((v,i)=>v!==i+1))throw Error('Non-contiguous migration files');
-let parsed;try{parsed=new URL(process.env.DATABASE_URL??'')}catch{throw Error('Invalid DATABASE_URL: paste the complete Session pooler URI')}
-if(!['postgres:','postgresql:'].includes(parsed.protocol))throw Error('DATABASE_URL must be a PostgreSQL URI');
+// Tolerate common copy-paste wrappers around the secret: whitespace, quotes and a 'DATABASE_URL=' prefix.
+const unquote=(x)=>x.trim().replace(/^['"]|['"]$/g,'').trim();
+const cleaned=unquote(unquote(process.env.DATABASE_URL??'').replace(/^(export\s+)?[A-Z_]+=/,''));
+process.env.DATABASE_URL=cleaned;
+let parsed;try{parsed=new URL(cleaned)}catch{throw Error('SUPABASE_DB_URL is not a URL. Paste the Session pooler URI from Supabase > Connect (postgresql://postgres.<ref>:<password>@<region>.pooler.supabase.com:5432/postgres)')}
+if(!['postgres:','postgresql:'].includes(parsed.protocol))throw Error('SUPABASE_DB_URL starts with "'+parsed.protocol+'//" but must start with postgresql:// (use the Session pooler URI from Supabase > Connect, not the project https URL or an API key)');
 const pooler=parsed.hostname.endsWith('.pooler.supabase.com');
 const direct=parsed.hostname===`db.${ref}.supabase.co`;
 if(!pooler&&!direct)throw Error('DATABASE_URL must target the expected Supabase project');
