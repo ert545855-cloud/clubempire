@@ -5,6 +5,7 @@ import {pool,tx} from './db.js';
 import {settle} from './economy.js';
 import {company,club,cashMove,rates,GameError} from './sports.js';
 import {SPORTS} from './game-rules.js';
+import {scoutView,viewerOf} from './personality.js';
 const router=Router(),empty=z.object({}).strict(),uuid=z.string().uuid(),sport=z.enum(SPORTS);
 const fail=(m:string,status=409):never=>{throw new GameError(status,m)};
 const admin=(id:string)=>(process.env.DYNASTY_ADMIN_IDS??'').split(',').map(x=>x.trim()).includes(id);
@@ -23,7 +24,7 @@ export async function releaseExpiredContracts(){
  });
 }
 router.get('/free-agents',async(req,res)=>{
- const v=z.object({sport:sport.optional()}).strict().parse(req.query);const {rows}=await pool.query("SELECT id,name,age,position,rating,potential,value,free_agent_sport AS sport,(value/5)::text AS signing_fee,(ceil(rating::numeric/5)*5)::text AS wage_per_min FROM dynasty.athletes WHERE club_id IS NULL AND ($1::text IS NULL OR free_agent_sport=$1) ORDER BY rating DESC,id LIMIT 50",[v.sport??null]);res.json({athletes:rows});
+ const v=z.object({sport:sport.optional()}).strict().parse(req.query);const {rows}=await pool.query("SELECT id,name,age,position,rating,potential,value,professionalism,ambition,temperament,loyalty,pressure,free_agent_sport AS sport,(value/5)::text AS signing_fee,(ceil(rating::numeric/5)*5)::text AS wage_per_min FROM dynasty.athletes WHERE club_id IS NULL AND ($1::text IS NULL OR free_agent_sport=$1) ORDER BY rating DESC,id LIMIT 50",[v.sport??null]);const viewer=await viewerOf(pool,res.locals.user.id);res.json({athletes:rows.map(r=>scoutView(r,viewer,r.sport))});
 });
 router.post('/free-agents/:id/sign',async(req,res)=>{
  const aid=uuid.parse(req.params.id);empty.parse(req.body);const uid=res.locals.user.id;

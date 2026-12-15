@@ -898,6 +898,15 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   const lg2=await call('/legends/football',undefined,meT);assert.equal(lg2.legends[0].title,'Sadakat simgesi');const s2=lg2.squad.find(p=>p.id===star.id);assert.equal(s2.apps,4);assert.equal(s2.avg_rating,7.5);
   assert.equal((await call('/legends/football',undefined,themT)).legends.length,0,'legends are per club');
   console.log('Lifecycle HTTP smoke: squad career stats, legends wall, per-club privacy');
+  // Personality: owners see the full profile, others only a scouted range and no numbers.
+  const keys=['professionalism','ambition','temperament','loyalty','pressure'];
+  const mySquad=(await call('/sports/football',undefined,meT)).athletes;
+  assert.ok(mySquad.every(a=>a.potentialRange.exact&&keys.every(k=>a.personality[k]>=1&&a.personality[k]<=20)&&a.trait.label));
+  const pub=await call('/clubs/'+mine+'/public',undefined,themT);assert.equal('company_id' in pub.club,false);
+  assert.ok(pub.athletes.length&&pub.athletes.every(a=>a.potentialRange.exact===false&&a.potentialRange.min<=a.potential&&a.potential<=a.potentialRange.max&&keys.every(k=>!(k in a))&&a.trait===null&&!a.personality));
+  assert.ok((await call('/clubs/'+mine+'/public',undefined,meT)).athletes.every(a=>a.potentialRange.exact),'own public profile stays exact');
+  const fa=(await call('/free-agents?sport=football',undefined,meT)).athletes;assert.ok(fa.every(a=>keys.every(k=>!(k in a))&&a.potentialRange&&!a.potentialRange.exact));
+  console.log('Personality HTTP smoke: own profile, scouted ranges, no personality leak on public and free-agent views');
  }finally{await db.end()}
 }
 

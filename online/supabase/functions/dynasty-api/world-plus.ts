@@ -4,6 +4,7 @@ import type pg from 'npm:pg@8.16.3';
 import {pool,tx} from './db.ts';
 import {GameError,company} from './sports.ts';
 import {settle} from './economy.ts';
+import {ownView,scoutView,viewerOf} from './personality.ts';
 const router=Router(),uuid=z.string().uuid(),cost=50;
 const clubValue="(coalesce((SELECT sum(a.value) FROM dynasty.athletes a WHERE a.club_id=cl.id),0)+coalesce((SELECT sum(f.level*3000000::bigint) FROM dynasty.company_facilities f WHERE f.club_id=cl.id),0))";
 const cash="dynasty.projected_cash(f,now())";
@@ -19,13 +20,14 @@ router.get('/clubs/directory',async(req,res)=>{
 });
 router.get('/clubs/:id/public',async(req,res)=>{
  const id=uuid.parse(req.params.id);
- const {rows:[cl]}=await pool.query("SELECT cl.id,cl.name,cl.sport,cl.division,cl.ai_strength,cl.crest,cl.kit,co.name AS company_name,co.level,co.reputation,co.fans,p.ceo_name,p.country,"+clubValue+" AS value FROM dynasty.clubs cl JOIN dynasty.companies co ON co.id=cl.company_id JOIN dynasty.users u ON u.id=co.owner_id LEFT JOIN dynasty.user_profiles p ON p.user_id=co.owner_id WHERE cl.id=$1 AND (NOT u.suspended OR cl.ai_strength IS NOT NULL)",[id]);if(!cl)throw new GameError(404,'Kulüp bulunamadı');
- const {rows:athletes}=await pool.query("SELECT a.id,a.name,a.age,a.position,a.rating,a.potential,a.attributes,a.morale,a.form,a.condition,a.value,a.injured_until,ac.expires_at FROM dynasty.athletes a LEFT JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE a.club_id=$1 ORDER BY a.rating DESC,a.id",[id]);
+ const {rows:[cl]}=await pool.query("SELECT cl.id,cl.name,cl.sport,cl.division,cl.ai_strength,cl.crest,cl.kit,cl.company_id,co.name AS company_name,co.level,co.reputation,co.fans,p.ceo_name,p.country,"+clubValue+" AS value FROM dynasty.clubs cl JOIN dynasty.companies co ON co.id=cl.company_id JOIN dynasty.users u ON u.id=co.owner_id LEFT JOIN dynasty.user_profiles p ON p.user_id=co.owner_id WHERE cl.id=$1 AND (NOT u.suspended OR cl.ai_strength IS NOT NULL)",[id]);if(!cl)throw new GameError(404,'Kulüp bulunamadı');
+ const {rows:athletes}=await pool.query("SELECT a.id,a.name,a.age,a.position,a.rating,a.potential,a.professionalism,a.ambition,a.temperament,a.loyalty,a.pressure,a.attributes,a.morale,a.form,a.condition,a.value,a.injured_until,ac.expires_at FROM dynasty.athletes a LEFT JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE a.club_id=$1 ORDER BY a.rating DESC,a.id",[id]);
  const {rows:facilities}=await pool.query('SELECT kind,level FROM dynasty.company_facilities WHERE club_id=$1 ORDER BY kind',[id]);
  const {rows:employees}=await pool.query('SELECT name,role,skill FROM dynasty.employees WHERE club_id=$1 ORDER BY role',[id]);
  const {rows:results}=await pool.query("SELECT m.id,h.name AS home_name,a.name AS away_name,m.home_score,m.away_score,m.finished_at FROM dynasty.matches m JOIN dynasty.clubs h ON h.id=m.home_id JOIN dynasty.clubs a ON a.id=m.away_id WHERE m.status='finished' AND (m.home_id=$1 OR m.away_id=$1) ORDER BY m.finished_at DESC LIMIT 10",[id]);
  const {rows:transfers}=await pool.query("SELECT a.id AS athlete_id,a.name,t.price,t.created_at,s.name AS seller,b.name AS buyer FROM dynasty.transfers t JOIN dynasty.athletes a ON a.id=t.athlete_id JOIN dynasty.clubs s ON s.id=t.seller_club_id JOIN dynasty.clubs b ON b.id=t.buyer_club_id WHERE t.buyer_club_id=$1 OR t.seller_club_id=$1 ORDER BY t.created_at DESC LIMIT 10",[id]);
- res.json({club:cl,athletes,facilities,employees,results,transfers});
+ const viewer=await viewerOf(pool,res.locals.user.id),own=viewer.company===cl.company_id;delete cl.company_id;
+ res.json({club:cl,athletes:athletes.map(a=>own?ownView(a):scoutView(a,viewer,cl.sport)),facilities,employees,results,transfers});
 });
 async function matchAccess(c:pg.PoolClient,uid:string,id:string,lock=false){
  const companyId=await company(c,uid);
