@@ -51,6 +51,8 @@ import rivalriesRouter from './rivalries.js';
 import lifecycleRouter,{lifecycleTick} from './lifecycle.js';
 import awardsRouter,{presentDueAwards} from './awards.js';
 import continentalRouter,{ensureContinental,processContinental} from './continental.js';
+import challengesRouter from './challenges.js';
+import alliancesRouter from './alliances.js';
 if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required');
 const app=express();
 if(process.env.RENDER==='true')app.set('trust proxy',1);
@@ -137,7 +139,7 @@ app.get('/api/v1/world',async(_req,res)=>{
  const {rows}=await pool.query("SELECT c.id,c.name,c.logo,c.level,p.country,p.username,dynasty.projected_cash(f,now())::text AS net_cash FROM dynasty.companies c JOIN dynasty.user_profiles p ON p.user_id=c.owner_id JOIN dynasty.company_finances f ON f.company_id=c.id JOIN dynasty.users u ON u.id=c.owner_id WHERE NOT u.suspended ORDER BY dynasty.projected_cash(f,now()) DESC,c.id LIMIT 100");
  res.json({companies:rows});
 });
-app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,liveMatchRouter,academyRouter,transferTalksRouter,friendLeaguesRouter,boardRouter,achievementsRouter,onboardingRouter,identityRouter,cosmeticsRouter,museumRouter,adminRouter,liveConfigRouter,supportRouter,packStudioRouter,rivalriesRouter,lifecycleRouter,awardsRouter,continentalRouter,otaRouter);
+app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,liveMatchRouter,academyRouter,transferTalksRouter,friendLeaguesRouter,boardRouter,achievementsRouter,onboardingRouter,identityRouter,cosmeticsRouter,museumRouter,adminRouter,liveConfigRouter,supportRouter,packStudioRouter,rivalriesRouter,lifecycleRouter,awardsRouter,continentalRouter,challengesRouter,alliancesRouter,otaRouter);
 app.use((_req,res)=>res.status(404).json({error:'Özellik bulunamadı'}));
 app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
  if(err instanceof GameError){res.status(err.status).json({error:err.message});return}

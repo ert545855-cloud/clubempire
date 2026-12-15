@@ -49,6 +49,8 @@ import rivalriesRouter from './rivalries.ts';
 import lifecycleRouter,{lifecycleTick} from './lifecycle.ts';
 import awardsRouter,{presentDueAwards} from './awards.ts';
 import continentalRouter,{ensureContinental,processContinental} from './continental.ts';
+import challengesRouter from './challenges.ts';
+import alliancesRouter from './alliances.ts';
 if(!Deno.env.get('SUPABASE_DB_URL'))throw new Error('Database unavailable');
 const app=express();
 app.set('trust proxy',1);
@@ -82,7 +84,7 @@ const password=z.string().min(12).max(128);
 const credentials=z.object({email,password}).strict();
 const profile=z.object({username:z.string().trim().regex(/^[a-zA-Z0-9_]{3,24}$/),ceoName:z.string().trim().min(2).max(40),country:z.string().regex(/^[A-Z]{2}$/),companyName:z.string().trim().min(3).max(48),avatar:z.enum(['classic','executive','sport']),logo:z.enum(['crown','shield','star'])}).strict();
 const dummy=await hashPassword('unusable-dummy-password');
-app.get('/health',async(_q,res)=>{const result=await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=48');if(!result.rowCount){res.status(503).json({ok:false});return}const {rows:[clock]}=await pool.query('SELECT now() AS server_time,last_completed_at FROM dynasty.worker_state WHERE id=1');res.json({ok:true,game:'SPORTS DYNASTY',runtime:'supabase-edge',schema:48,serverTime:clock.server_time,lastWorkerRun:clock.last_completed_at,features:{websocket:true,voiceConfigured:await voiceConfigured(),recoveryEmailConfigured:mailConfigured()}})});
+app.get('/health',async(_q,res)=>{const result=await pool.query('SELECT 1 FROM dynasty.migrations WHERE version=49');if(!result.rowCount){res.status(503).json({ok:false});return}const {rows:[clock]}=await pool.query('SELECT now() AS server_time,last_completed_at FROM dynasty.worker_state WHERE id=1');res.json({ok:true,game:'SPORTS DYNASTY',runtime:'supabase-edge',schema:49,serverTime:clock.server_time,lastWorkerRun:clock.last_completed_at,features:{websocket:true,voiceConfigured:await voiceConfigured(),recoveryEmailConfigured:mailConfigured()}})});
 app.post('/worker',async(req,res)=>{const key=req.get('x-dynasty-worker');if(!key||!/^[a-f0-9]{64}$/.test(key)){res.sendStatus(401);return}const auth=await pool.query("SELECT 1 FROM vault.decrypted_secrets WHERE name='sports_dynasty_worker' AND decrypted_secret=$1",[key]);if(!auth.rowCount){res.sendStatus(401);return}const processed=await worker();if(processed&&await voiceConfigured()){try{await reconcileVoice()}catch{console.error('voice reconciliation failed')}}res.json({ok:true,processed})});
 app.get('/',(_q,res)=>res.json({game:'SPORTS DYNASTY',api:'/api/v1',health:'/health'}));
 // Live settings (maintenance, closed markets, forced update) are enforced before every route.
@@ -148,7 +150,7 @@ app.get('/api/v1/world',async(_req,res)=>{
  const {rows}=await pool.query("SELECT c.id,c.name,c.logo,c.level,p.country,p.username,dynasty.projected_cash(f,now())::text AS net_cash FROM dynasty.companies c JOIN dynasty.user_profiles p ON p.user_id=c.owner_id JOIN dynasty.company_finances f ON f.company_id=c.id JOIN dynasty.users u ON u.id=c.owner_id WHERE NOT u.suspended ORDER BY dynasty.projected_cash(f,now()) DESC,c.id LIMIT 100");
  res.json({companies:rows});
 });
-app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,liveMatchRouter,academyRouter,transferTalksRouter,friendLeaguesRouter,boardRouter,achievementsRouter,onboardingRouter,identityRouter,cosmeticsRouter,museumRouter,adminRouter,liveConfigRouter,supportRouter,packStudioRouter,rivalriesRouter,lifecycleRouter,awardsRouter,continentalRouter,otaRouter);
+app.use('/api/v1',sportsRouter,managementRouter,leagueRouter,socialRouter,communityRouter,expansionRouter,mediaRouter,voiceRouter,completionRouter,worldPlusRouter,matchdayRouter,estatesRouter,investmentsRouter,financeWorldRouter,playerLoanRouter,friendlyRouter,governanceRouter,operationsRouter,cardMarketRouter,liveMatchRouter,academyRouter,transferTalksRouter,friendLeaguesRouter,boardRouter,achievementsRouter,onboardingRouter,identityRouter,cosmeticsRouter,museumRouter,adminRouter,liveConfigRouter,supportRouter,packStudioRouter,rivalriesRouter,lifecycleRouter,awardsRouter,continentalRouter,challengesRouter,alliancesRouter,otaRouter);
 app.use((_req,res)=>res.status(404).json({error:'Özellik bulunamadı'}));
 app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
  if(err instanceof GameError){res.status(err.status).json({error:err.message});return}

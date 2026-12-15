@@ -928,6 +928,35 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   await call('/live-matches/continental/'+randomUUID()+'/analysis',undefined,meT,404);
   await call('/live-matches/continental/'+randomUUID(),undefined,meT,400);
   console.log('Continental HTTP smoke: state, prizes, analysis-only kind');
+  // Weekly challenges and alliances.
+  const wk=await call('/challenges',undefined,meT);assert.equal(wk.challenges.length,5);assert.ok(wk.week.key&&Date.parse(wk.week.endsAt)>Date.now());
+  const open=wk.challenges.find(x=>!x.done);if(open)await call('/challenges/'+open.code+'/claim',{},meT,409);
+  await call('/challenges/all/claim',{},meT,409);await call('/challenges/nonexistent/claim',{},meT,404);
+  const thirdT=await register('al'+tag);
+  const aTag='Q'+tag.replace(/[^a-z0-9]/gi,'').slice(0,3).toUpperCase();
+  const made=await call('/alliances',{name:'Birlik '+tag,tag:aTag,description:'Test ittifakı',open:true},meT);
+  assert.equal(made.mine.role,'leader');assert.ok(made.mine.invite_code);assert.equal(made.mine.members.length,1);assert.equal(made.mine.tiers.length,3);
+  await call('/alliances',{name:'birlik '+tag,tag:'ZZ'},themT,409);
+  await call('/alliances',{name:'Başka '+tag,tag:'X'},themT,400);
+  const joined=await call('/alliances/'+made.mine.id+'/join',{},themT);assert.equal(joined.mine.members.length,2);assert.equal(joined.mine.invite_code,null,'members do not see the invite code');
+  await call('/alliances/'+made.mine.id+'/join',{},themT,409);
+  await call('/alliances/settings',{open:false},themT,403);
+  const closed=await call('/alliances/settings',{open:false,newCode:true},meT);assert.equal(closed.mine.open,false);assert.notEqual(closed.mine.invite_code,made.mine.invite_code);
+  await call('/alliances/'+made.mine.id+'/join',{},thirdT,403);await call('/alliances/'+made.mine.id+'/join',{code:'WRONG'},thirdT,403);
+  const three=await call('/alliances/'+made.mine.id+'/join',{code:closed.mine.invite_code.toLowerCase()},thirdT);assert.equal(three.mine.members.length,3);
+  const them=three.mine.members.find(x=>x.role==='member'&&!x.me&&x.company_id!==three.mine.members.find(y=>y.me).company_id);
+  const themId=joined.mine.members.find(x=>x.me).company_id,thirdId=three.mine.members.find(x=>x.me).company_id,meId=made.mine.members[0].company_id;assert.ok(them);
+  await call('/alliances/members/'+themId,{action:'promote'},thirdT,403);
+  await call('/alliances/members/'+themId,{action:'promote'},meT);
+  await call('/alliances/members/'+meId,{action:'kick'},themT,403);
+  const kicked=await call('/alliances/members/'+thirdId,{action:'kick'},themT);assert.equal(kicked.mine.members.length,2);
+  assert.equal((await call('/alliances',undefined,thirdT)).mine,null);
+  await call('/alliances/claim/1',{},meT,409);
+  const listed=(await call('/alliances',undefined,thirdT)).list.find(x=>x.id===made.mine.id);assert.equal(listed.members,2);assert.equal(listed.open,false);
+  const left=await call('/alliances/leave',{},meT);assert.equal(left.mine,null);
+  const after=await call('/alliances',undefined,themT);assert.equal(after.mine.role,'leader','leadership passes on');assert.ok(after.mine.feed.some(x=>/liderlik/i.test(x.body)));
+  await call('/alliances/leave',{},themT);assert.equal((await call('/alliances',undefined,themT)).list.some(x=>x.id===made.mine.id),false,'empty alliance is dissolved');
+  console.log('Challenges and alliances HTTP smoke: weekly list, claim guards, create, join, invite code, roles, kick, leave, dissolve');
  }finally{await db.end()}
 }
 
