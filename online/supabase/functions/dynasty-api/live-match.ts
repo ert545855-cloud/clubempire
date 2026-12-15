@@ -15,7 +15,7 @@ export const MATCH_SECONDS=5400;
 /** Orders take effect from the next full minute, at least half a minute ahead of what anyone has already seen. */
 export const ORDER_LEAD=30;
 export const MAX_ORDERS=6;
-export type LiveSim={seed:number;strengths:[number,number];tactics:[string,string];squads:[MatchSquad,MatchSquad];orders:MatchOrder[];engineVersion?:1|2};
+export type LiveSim={seed:number;strengths:[number,number];tactics:[string,string];squads:[MatchSquad,MatchSquad];orders:MatchOrder[];engineVersion?:1|2|3};
 
 export function liveSim(squads:[MatchSquad,MatchSquad]|undefined,seed:number|undefined,strengths:number[],human:boolean):LiveSim|null{
  if(!human||!squads||seed===undefined)return null;

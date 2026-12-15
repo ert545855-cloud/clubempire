@@ -22,7 +22,7 @@ export const FORMATIONS:Record<Sport,Record<string,string[]>>={
  basketball:{standard:['PG','SG','SF','PF','C'],small:['PG','SG','SG','SF','PF']},esports:{standard:['IGL','ENTRY','SUPPORT','AWP','FLEX'],aggressive:['IGL','ENTRY','ENTRY','AWP','SUPPORT']},boxing:{standard:['BOXER']}
 };
 router.get('/career/:sport',async(req,res)=>{const sport=sportParam.parse(req.params.sport);res.json(await tx(async c=>{const {cl}=await ctx(c,res.locals.user.id,sport);
- const {rows:[lineup]}=await c.query('SELECT formation,players FROM dynasty.lineups WHERE club_id=$1',[cl.id]);
+ const {rows:[lineup]}=await c.query('SELECT formation,players,set_pieces FROM dynasty.lineups WHERE club_id=$1',[cl.id]);
  const {rows:athletes}=await c.query("SELECT a.id,a.name,a.position,a.rating,a.card_rarity,a.condition,a.morale,a.injured_until,a.suspension_matches,a.yellow_cards,ac.wage_per_min,ac.expires_at FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE a.club_id=$1 ORDER BY a.rating DESC,a.id",[cl.id]);return {tactic:cl.tactic,lineup:lineup??null,formations:FORMATIONS[sport],athletes}}))});
 // Read-only preview: the server validates a proposed XI and returns its real chemistry.
 router.post('/career/football/chemistry',async(req,res)=>{
@@ -40,6 +40,17 @@ router.post('/career/:sport/lineup',async(req,res)=>{
  if(!slots||v.players.length!==slots.length||new Set(v.players.map(x=>x.athleteId)).size!==slots.length||new Set(v.players.map(x=>x.slot)).size!==slots.length||v.players.some(x=>x.slot>=slots.length))return fail('Geçersiz diziliş',400);
  await tx(async c=>{const {cl}=await ctx(c,res.locals.user.id,sport);const q=await c.query("SELECT a.id FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL AND ac.expires_at>clock_timestamp() WHERE a.club_id=$1 AND a.id=ANY($2::uuid[]) AND (a.injured_until IS NULL OR a.injured_until<=clock_timestamp()) AND a.suspension_matches=0",[cl.id,v.players.map(x=>x.athleteId)]);if(q.rowCount!==slots.length)return fail('Uygun olmayan sporcu');
  await c.query('INSERT INTO dynasty.lineups(club_id,formation,players) VALUES($1,$2,$3) ON CONFLICT(club_id) DO UPDATE SET formation=excluded.formation,players=excluded.players,updated_at=clock_timestamp()',[cl.id,v.formation,JSON.stringify(v.players)])});res.json({ok:true});
+});
+// Set-piece takers: each must be a contracted athlete of this club; null clears the choice (engine picks the best).
+router.post('/career/:sport/set-pieces',async(req,res)=>{
+ const sport=sportParam.parse(req.params.sport);if(sport!=='football')return fail('Duran top atıcıları yalnızca futbolda var',400);
+ const id=z.union([uuid,z.null()]).optional(),v=z.object({penalty:id,freeKick:id,corner:id}).strict().parse(req.body);
+ const chosen=Object.fromEntries(Object.entries(v).filter(([,x])=>typeof x==='string')) as Record<string,string>;
+ res.json(await tx(async c=>{const {cl}=await ctx(c,res.locals.user.id,sport);
+  const ids=[...new Set(Object.values(chosen))];
+  if(ids.length){const q=await c.query('SELECT a.id FROM dynasty.athletes a JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL AND ac.expires_at>clock_timestamp() WHERE a.club_id=$1 AND a.id=ANY($2::uuid[])',[cl.id,ids]);if(q.rowCount!==ids.length)return fail('Seçilen sporcu kulübünde değil',409)}
+  const {rows:[row]}=await c.query("INSERT INTO dynasty.lineups(club_id,formation,players,set_pieces) VALUES($1,'4-3-3','[]'::jsonb,$2) ON CONFLICT(club_id) DO UPDATE SET set_pieces=$2,updated_at=clock_timestamp() RETURNING set_pieces",[cl.id,JSON.stringify(chosen)]);
+  return {setPieces:row.set_pieces}}));
 });
 router.post('/career/:sport/renew',async(req,res)=>{
  const sport=sportParam.parse(req.params.sport),v=z.object({athleteId:uuid,days:z.union([z.literal(30),z.literal(90),z.literal(180)])}).strict().parse(req.body);

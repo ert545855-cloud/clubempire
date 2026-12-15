@@ -8,7 +8,9 @@ import {useGameSettings} from './settings-context';
 import {FacilityArtwork} from './arena-art';
 import {ART,ArtHero} from './visuals';
 import {defaultKit,matchColors,type Kit,type KitSide} from './club-identity';
-type Event={phase:string;home:number;away:number;text:string;frames?:number[][]};
+type Event={phase:string;home:number;away:number;text:string;frames?:number[][];weather?:{code:number;label:string}};
+// Server weather (0 clear, 1 cloudy, 2 rain, 3 downpour) -> scene weather (2 is the heaviest rain it draws).
+const sceneWeather=(events:Event[])=>{const code=events[0]?.weather?.code??0;return code>=2?2:code===1?1:0};
 type Building={id:string;kind:string;level:number;name:string;upgrading?:boolean;sport?:string;target?:number|null};
 const safeJson=(v:unknown)=>JSON.stringify(v).replace(/</g,'\\u003c');
 function html(cfg:object,engine:string){return '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1,user-scalable=no"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; worker-src blob:"><style>*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#101e30;color:#e8eef5;font:12px Arial}canvas{width:100vw;height:100vh;display:block;touch-action:none} #info{position:absolute;top:9px;left:9px;background:linear-gradient(135deg,#071522f2,#16304bea);border:1px solid #8fa8bd;border-left:4px solid #e1bc72;border-radius:5px;padding:9px 13px;color:#fff;font-size:14px;font-weight:800;letter-spacing:.4px;box-shadow:0 3px 14px #0005} #caption{position:absolute;bottom:82px;left:8px;right:8px;padding:8px;background:#091523de;border-radius:5px;pointer-events:none} #controls{position:absolute;bottom:8px;left:8px;right:8px;display:flex;flex-wrap:wrap;justify-content:center;gap:5px;background:#081522b8;padding:5px;border-radius:8px}button{background:#152a40;border:1px solid #ad915a;border-radius:5px;color:#f5d59b;padding:7px 8px;min-height:44px;font-weight:bold}.label{position:absolute;transform:translate(-50%,-50%);max-width:110px;font-size:9px;padding:4px 6px;background:#0a1725d9;white-space:normal}#labels{position:absolute;inset:0;pointer-events:none}.label{pointer-events:auto}</style></head><body><canvas id="scene"></canvas><div id="labels"></div><div id="info">3D hazırlanıyor</div><div id="caption"></div><div id="controls"><button id="prev" style="display:none">‹</button><button id="play" style="display:none">Oynat</button><button id="next" style="display:none">›</button><button id="camera" style="display:none">Kamera</button><button id="night" style="display:none">Gece</button></div><script>window.addEventListener("error",function(e){window.ReactNativeWebView?.postMessage(JSON.stringify({type:"error",message:"3D runtime error"}));});window.DYNASTY_SCENE='+safeJson(cfg)+';</script><script>'+engine+'</script></body></html>'}
@@ -32,7 +34,8 @@ export function MatchReplay({events,sport,live=false,liveSource,onClose}:{events
   };
   void poll();return()=>{active=false;if(timer!==undefined)clearTimeout(timer)};
  },[path,token,request]);
- const config=useMemo(()=>({mode:'match',sport,...prefs,live:startedLive,kits,events:[]}),[sport,prefs,startedLive,kits]);
+ const weather=sceneWeather(snapshot?.events??events);
+ const config=useMemo(()=>({mode:'match',sport,...prefs,live:startedLive,kits,weather,events:[]}),[sport,prefs,startedLive,kits,weather]);
  const currentLive=snapshot?snapshot.status==='live':live;
  return <Modal visible animationType="fade" onRequestClose={onClose}><SafeAreaView style={s.safe}>
   <View style={s.row}><Text style={s.title}>{currentLive?'● CANLI 3D MAÇ':'3D MAÇ TEKRARI'}</Text><Pressable style={s.button} onPress={onClose}><Text style={s.gold}>Kapat</Text></Pressable></View>
@@ -42,7 +45,7 @@ export function MatchReplay({events,sport,live=false,liveSource,onClose}:{events
  </SafeAreaView></Modal>
 }
 
-export function LiveMatchScene({events,live,width,kits,homeName='Ev sahibi',awayName='Deplasman'}:{events:Event[];live:boolean;width:number;kits?:{home:KitSide;away:KitSide};homeName?:string;awayName?:string}){const {prefs}=useGameSettings();const config=useMemo(()=>({mode:'match',sport:'football',...prefs,live,compact:true,kits,homeName,awayName,events:[]}),[prefs,live,kits?.home.primary,kits?.home.secondary,kits?.home.pattern,kits?.home.shorts,kits?.away.primary,kits?.away.secondary,kits?.away.pattern,kits?.away.shorts,homeName,awayName]);return <View style={{height:Math.max(280,Math.min(430,width*.96)),width:'100%'}}><Scene config={config} events={events}/></View>}
+export function LiveMatchScene({events,live,width,kits,homeName='Ev sahibi',awayName='Deplasman'}:{events:Event[];live:boolean;width:number;kits?:{home:KitSide;away:KitSide};homeName?:string;awayName?:string}){const {prefs}=useGameSettings(),weather=sceneWeather(events);const config=useMemo(()=>({mode:'match',sport:'football',...prefs,live,compact:true,kits,homeName,awayName,weather,events:[]}),[prefs,live,weather,kits?.home.primary,kits?.home.secondary,kits?.home.pattern,kits?.home.shorts,kits?.away.primary,kits?.away.secondary,kits?.away.pattern,kits?.away.shorts,homeName,awayName]);return <View style={{height:Math.max(280,Math.min(430,width*.96)),width:'100%'}}><Scene config={config} events={events}/></View>}
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
 export function CampusScreen({token,request,sports,companyLevel,onFacilities}:{token:string;request:Request;sports:string[];companyLevel:number;onFacilities:()=>void}){
  const {prefs}=useGameSettings(),[buildings,setBuildings]=useState<Building[]>([]),[error,setError]=useState(''),[selected,setSelected]=useState<string|null>(null),[show,setShow]=useState(false),[sport,setSport]=useState(sports[0]??'');

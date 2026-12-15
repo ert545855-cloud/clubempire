@@ -19,7 +19,7 @@ export function teamStrength(sport:Sport,players:Athlete[],coach:number,tactic:s
  return clamp(sum/RULES[sport].positions.length+coach/18+(tactic==='balanced'?1:0),0,100);
 }
 /** Seed and orders preserve live match replay. */
-export function simulateLeague(sport:Sport,home:number,away:number,ht:string,at:string,squads?:[MatchSquad,MatchSquad],opts:{seed?:number;orders?:MatchOrder[];engineVersion?:1|2}={}){
+export function simulateLeague(sport:Sport,home:number,away:number,ht:string,at:string,squads?:[MatchSquad,MatchSquad],opts:{seed?:number;orders?:MatchOrder[];engineVersion?:1|2|3}={}){
  const events:Event[]=[];let h=0,a=0,seed:number|undefined;
  const add=(phase:string,text:string)=>events.push({phase,home:h,away:a,text});
  const attack=(t:string)=>t==='attack'?.08:t==='defense'?-.05:0;

@@ -885,3 +885,19 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   console.log('Rivalries HTTP smoke: empty state, derby label, mirrored records, head-to-head, league badges');
  }finally{await db.end()}
 }
+
+// ---------- Set pieces ----------
+{
+ const tag=randomUUID().slice(0,6),t=await register('sp'+tag),other=await register('sq'+tag);
+ await call('/sports/football/found',{name:'Set Piece '+suffix+tag},t,201);await call('/sports/football/found',{name:'Other SP '+suffix+tag},other,201);
+ const career=await call('/career/football',undefined,t),ids=career.athletes.map(a=>a.id);assert.ok(ids.length>=3);
+ const foreign=(await call('/career/football',undefined,other)).athletes[0].id;
+ await call('/career/football/set-pieces',{penalty:foreign},t,409);
+ await call('/career/football/set-pieces',{penalty:ids[0],extra:1},t,400);
+ await call('/career/basketball/set-pieces',{penalty:ids[0]},t,400);
+ const saved=await call('/career/football/set-pieces',{penalty:ids[0],freeKick:ids[1],corner:ids[2]},t);
+ assert.deepEqual(saved.setPieces,{penalty:ids[0],freeKick:ids[1],corner:ids[2]});
+ assert.equal((await call('/career/football',undefined,t)).lineup.set_pieces.freeKick,ids[1]);
+ assert.deepEqual((await call('/career/football/set-pieces',{penalty:null,freeKick:ids[1]},t)).setPieces,{freeKick:ids[1]},'null clears a taker');
+ console.log('Set pieces HTTP smoke: own athletes only, strict body, football only, save, read back, clear');
+}
