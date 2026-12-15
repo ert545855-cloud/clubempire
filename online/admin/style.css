@@ -324,3 +324,11 @@ details summary{cursor:pointer;color:var(--muted);font-size:12.5px;margin-top:6p
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:640px){.form-grid,.pack-facts{grid-template-columns:1fr}}
 .pack-card p{margin:0;padding:0}
+/* moderation and economy centres */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:900px){.grid-2{grid-template-columns:1fr}}
+.mod-card{border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:grid;gap:8px;background:var(--panel)}
+.mod-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mod-card blockquote{margin:0;padding:10px 12px;border-left:3px solid var(--line);white-space:pre-wrap;word-break:break-word}
+td.pos{color:var(--green)}td.neg{color:var(--red,#e5484d)}
+.mono{font-family:ui-monospace,monospace;font-size:12px}

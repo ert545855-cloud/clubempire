@@ -1,4 +1,5 @@
 import {HomeDashboard} from './src/home-dashboard';
+import {AnnouncementsBanner} from './src/announcements';
 import {EventsPanel,SeasonPassPanel} from './src/event-centre';
 import {AllianceScreen,WeeklyChallengesCard} from './src/alliances';
 import {LinkButton,Panel,SectionHead} from './src/ui-kit';
@@ -116,6 +117,7 @@ function Game(){
   </View>
  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:5,paddingVertical:2}}>{primaryNav.map(n=>{const active=n.page==='Kulübüm'?page.startsWith('Branş:'):page===n.page;return <Pressable accessibilityRole="tab" accessibilityState={{selected:active}} key={n.page} onPress={()=>navigate(n.page)} style={[s.topTab,active&&{borderColor:premium.gold}]}><Surface gold={active}/><GameIcon name={n.icon} size={15} color={active?premium.bg:premium.goldLight}/><Text style={{color:active?premium.bg:premium.text,fontSize:11,fontWeight:'800'}}>{n.label}</Text></Pressable>})}</ScrollView></View><ScrollView key={page} refreshControl={<RefreshControl refreshing={busy} tintColor={colors.gold} onRefresh={()=>void run(()=>refresh(token))}/>} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>{warning}
  {page==='Ana Sayfa'&&<>
+ <AnnouncementsBanner token={token} request={request}/>
  <HomeDashboard token={token} request={request} branches={me.branches} cash={f.cash} fans={c.fans} navigate={navigate} revision={live.communityRevision}/>
  <GuideSpot id="daily-reward" hint="Günlük ödülünü al"><DailyRewardCard compact token={token} request={request} onChanged={()=>refresh(token)}/></GuideSpot>
  <WeeklyChallengesCard token={token} request={request} onOpenAlliance={()=>setPage('İttifak')} onChanged={()=>refresh(token)}/>
