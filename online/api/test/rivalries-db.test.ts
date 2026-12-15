@@ -13,7 +13,7 @@ test('database: a finished league derby builds heat once, swings morale/fans and
   await pool.query("INSERT INTO dynasty.company_finances(company_id,cash) VALUES($1,100000000)",[co.id]);
   await pool.query("INSERT INTO dynasty.company_branches(company_id,sport) VALUES($1,'football')",[co.id]);
   const {rows:[cl]}=await pool.query("INSERT INTO dynasty.clubs(company_id,sport,name) VALUES($1,'football',$2) RETURNING id",[co.id,n+' FK '+tag]);
-  await pool.query("INSERT INTO dynasty.athletes(club_id,name,position,rating,potential,age,attributes,value,morale) SELECT $1,'Oyuncu '||g,'CM',70,75,24,'{}'::jsonb,1000000,60 FROM generate_series(1,3) g",[cl.id]);
+  await pool.query("INSERT INTO dynasty.athletes(club_id,name,position,rating,potential,age,attributes,value,morale,temperament,pressure) SELECT $1,'Oyuncu '||g,'CM',70,75,24,'{}'::jsonb,1000000,60,10,10 FROM generate_series(1,3) g",[cl.id]);
   return {user:u.id,company:co.id,club:cl.id,fans:Number(co.fans),rep:co.reputation}};
  const home=await mkClub('Kartal'),away=await mkClub('Martı');
  const {rows:[season]}=await pool.query("INSERT INTO dynasty.seasons(sport,starts_at,ends_at) VALUES('football',now()-interval '400 days',now()-interval '370 days') RETURNING id");

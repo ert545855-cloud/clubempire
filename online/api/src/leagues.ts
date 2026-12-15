@@ -2,6 +2,7 @@ import {evaluateBoard} from './board.js';
 import {quoteGate,settleGate} from './matchday.js';
 import {recordMeeting,heatBetween,crowdBoost,derbySwing,rivalsOf} from './rivalries.js';
 import {recordAppearances} from './lifecycle.js';
+import {MORALE_SQL} from './personality.js';
 import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.js';
 import {footballSquads} from './match-squad.js';
 import {LIVE_SECONDS,liveSim} from './live-match.js';
@@ -85,7 +86,7 @@ export async function processMatches(){
  await c.query("UPDATE dynasty.matches SET status='finished',finished_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);
  for(const [cl,score,opponent] of [[h,result.home,result.away],[a,result.away,result.home]] as const){
  const win=score>opponent,draw=score===opponent,swing=derbySwing(rivalry?.before??0,win,draw);
- await c.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+$2)),form=greatest(0,least(100,form+$3)),condition=greatest(0,condition-$4) WHERE club_id=$1',[cl.id,(win?4:draw?1:-3)+swing.morale,win?3:draw?0:-2,h.sport==='football'&&result.events.some((e:any)=>e.simulation==='continuous')?0:8]);
+ await c.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+'+MORALE_SQL('$2::int','$5::int')+')),form=greatest(0,least(100,form+$3)),condition=greatest(0,condition-$4) WHERE club_id=$1',[cl.id,win?4:draw?1:-3,win?3:draw?0:-2,h.sport==='football'&&result.events.some((e:any)=>e.simulation==='continuous')?0:8,swing.morale]);
  if(h.sport!=='football'&&randomInt(100)<10)await c.query("UPDATE dynasty.athletes SET injured_until=clock_timestamp()+interval '6 hours' WHERE id=(SELECT id FROM dynasty.athletes WHERE club_id=$1 AND (injured_until IS NULL OR injured_until<=clock_timestamp()) ORDER BY random() LIMIT 1)",[cl.id]);
  await cashMove(c,cl.company_id,'league_income',win?500000n:draw?250000n:100000n,'match:'+m.id);
  await c.query('UPDATE dynasty.companies SET reputation=reputation+$2,fans=fans+$3 WHERE id=$1',[cl.company_id,(win?5:2)+swing.reputation,(win?100:30)+swing.fans]);

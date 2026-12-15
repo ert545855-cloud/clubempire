@@ -44,3 +44,19 @@ test('database: appearances build career stats; a season boundary ages, retires,
  assert.equal(await count(away.club),13,'AI squad refilled');assert.equal(await count(home.club),12,'human squad loses the retiree');
  const {rows:[regen]}=await pool.query("SELECT age,position FROM dynasty.athletes WHERE club_id=$1 AND id<>ALL($2::uuid[])",[away.club,away.ids]);assert.ok(regen.age<=20&&regen.position==='ST');
 });
+
+test('database: every athlete has a personality; new rows get one and hot-heads lose more morale after a defeat',{skip:!process.env.TEST_DATABASE_URL},async()=>{
+ await migrate();
+ const {rows:[n]}=await pool.query('SELECT count(*)::int AS bad FROM dynasty.athletes WHERE professionalism NOT BETWEEN 1 AND 20 OR pressure NOT BETWEEN 1 AND 20');assert.equal(n.bad,0);
+ const {rows:[u]}=await pool.query("INSERT INTO dynasty.users(email,password_hash) VALUES($1,'test') RETURNING id",['pers'+Math.random().toString(36).slice(2,8)+'@example.test']);
+ const {rows:[co]}=await pool.query("INSERT INTO dynasty.companies(owner_id,name,logo) VALUES($1,$2,'crown') RETURNING id",[u.id,'Pers '+u.id.slice(0,6)]);
+ await pool.query('INSERT INTO dynasty.company_finances(company_id,cash) VALUES($1,1000000)',[co.id]);await pool.query("INSERT INTO dynasty.company_branches(company_id,sport) VALUES($1,'football')",[co.id]);
+ const {rows:[cl]}=await pool.query("INSERT INTO dynasty.clubs(company_id,sport,name) VALUES($1,'football',$2) RETURNING id",[co.id,'Pers FK '+u.id.slice(0,6)]);
+ const {rows:[hot]}=await pool.query("INSERT INTO dynasty.athletes(club_id,name,age,position,rating,potential,attributes,value,morale,temperament,pressure) VALUES($1,'Asabi Oyuncu',25,'ST',70,75,'{}',1,60,1,10) RETURNING id,professionalism",[cl.id]);
+ const {rows:[calm]}=await pool.query("INSERT INTO dynasty.athletes(club_id,name,age,position,rating,potential,attributes,value,morale,temperament,pressure) VALUES($1,'Sakin Oyuncu',25,'ST',70,75,'{}',1,60,20,10) RETURNING id",[cl.id]);
+ assert.ok(hot.professionalism>=1&&hot.professionalism<=20,'new rows get a personality from the default');
+ const {MORALE_SQL}=await import('../src/personality.js');
+ await pool.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+'+MORALE_SQL('$2::int','$3::int')+')) WHERE club_id=$1',[cl.id,-3,-4]);
+ const m=Object.fromEntries((await pool.query('SELECT id,morale FROM dynasty.athletes WHERE club_id=$1',[cl.id])).rows.map(r=>[r.id,r.morale]));
+ assert.ok(m[hot.id]<m[calm.id],JSON.stringify(m));
+});

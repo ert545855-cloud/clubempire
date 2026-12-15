@@ -1,4 +1,5 @@
 import {AcademyScreen} from './academy-screen';
+import {PersonalityPanel,TraitBadge,potentialText,type Scouted} from './personality-view';
 import {AgentPanel,type Terms} from './matchday-view';
 import {BranchShowcase} from './scene-screen';
 import {DynastyCard,TrainingCentre} from './card-market-screen';
@@ -23,7 +24,7 @@ import {TransferCentre} from './transfer-centre';
 import type {Crest,Kit} from './club-identity';
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
 type Props={token:string;request:Request;onChanged:()=>Promise<void>};
-type Athlete={card_rarity?:string;id:string;name:string;age:number;position:string;rating:number;potential:number;attributes:Record<string,number>;morale:number;form:number;condition:number;value:string;wage_per_min:string;listing_id:string|null;listing_price:string|null;next_training_at:string|null;injured_until?:string|null;suspension_matches?:number;yellow_cards?:number};
+type Athlete=Scouted&{card_rarity?:string;id:string;name:string;age:number;position:string;rating:number;potential:number;attributes:Record<string,number>;morale:number;form:number;condition:number;value:string;wage_per_min:string;listing_id:string|null;listing_price:string|null;next_training_at:string|null;injured_until?:string|null;suspension_matches?:number;yellow_cards?:number};
 type Facility={id:string;kind:string;level:number;completes_at:string|null;target_level:number|null};
 type Employee={id:string;name:string;role:string;skill:number;wage_per_min:string};
 type Match={id:string;own_score:number;opponent_score:number;opponent_name:string;events:{phase:string;text:string;home?:number;away?:number;frames?:number[][]}[];created_at:string};
@@ -35,7 +36,7 @@ const clubSnapshots=new Map<string,{data:ClubData;at:number}>();let snapshotGene
 export function invalidateClubSnapshots(){snapshotGeneration++;clubSnapshots.clear()}
 function clubSnapshot(key:string){const found=clubSnapshots.get(key);if(found&&Date.now()-found.at<15000)return found.data;clubSnapshots.delete(key);return null}
 function rememberClub(key:string,data:ClubData,generation:number){if(generation!==snapshotGeneration)return;clubSnapshots.delete(key);clubSnapshots.set(key,{data,at:Date.now()});if(clubSnapshots.size>8){const first=clubSnapshots.keys().next().value;if(first!==undefined)clubSnapshots.delete(first)}}
-type Listing={watched?:boolean;options?:Terms[];id:string;athlete_id:string;name:string;age:number;position:string;rating:number;potential:number;price:string;value:string;club_name:string;sport:string;wage_per_min:string;own:boolean};
+type Listing=Scouted&{watched?:boolean;options?:Terms[];id:string;athlete_id:string;name:string;age:number;position:string;rating:number;potential:number;price:string;value:string;club_name:string;sport:string;wage_per_min:string;own:boolean};
 const colors={gold:'#f2c14e',text:'#f2f6ff',muted:'#9aaac0',panel:'#0c1a31',border:'#1f3a66',green:'#63d5a4',red:'#ff8b8b'};
 const money=(x:string|number|bigint)=>new Intl.NumberFormat('tr-TR',{maximumFractionDigits:2}).format(Number(x)/100)+' ₺';
 const ROLES:Record<string,string>={coach:'Antrenör',scout:'Scout',doctor:'Doktor',analyst:'Analist'};
@@ -56,8 +57,8 @@ function AthleteCard({a,busy,act,sport}:{a:Athlete;busy:boolean;sport:string;act
  const [open,setOpen]=useState(false),[price,setPrice]=useState(String(Math.floor(Number(a.value)/100)));
  const cooldown=a.next_training_at&&new Date(a.next_training_at).getTime()>Date.now();
  const trainCost=50000n+BigInt(a.rating)*1000n;
- return <Card><Pressable accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>setOpen(v=>!v)} style={s.row}><DynastyCard card={a} compact/><View style={{flex:1,gap:4}}><Text style={s.name}>{a.name}</Text><Text style={s.small}>{a.age} yaş · Potansiyel {a.potential}</Text><Text style={s.gold}>{money(a.value)}</Text>{(a.suspension_matches??0)>0&&<Text style={s.error}>🟥 {a.suspension_matches} resmî maç cezalı</Text>}{(a.yellow_cards??0)>0&&<Text style={s.small}>🟨 {a.yellow_cards}/3 kart</Text>}</View><Text style={s.gold}>{open?'−':'+'}</Text></Pressable>
- {open&&<><View style={s.divider}/><Text style={s.small}>Günlük maaş {money(BigInt(a.wage_per_min)*1440n)}</Text><View style={s.stats}>{Object.entries(a.attributes).map(([k,v])=><Meter key={k} label={STATS[k]||k} value={v}/>)}<Meter label="Moral" value={a.morale}/><Meter label="Form" value={a.form}/><Meter label="Kondisyon" value={a.condition}/></View>
+ return <Card><Pressable accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>setOpen(v=>!v)} style={s.row}><DynastyCard card={a} compact/><View style={{flex:1,gap:4}}><Text style={s.name}>{a.name}</Text><Text style={s.small}>{a.age} yaş · {potentialText(a)}</Text><TraitBadge trait={a.trait}/><Text style={s.gold}>{money(a.value)}</Text>{(a.suspension_matches??0)>0&&<Text style={s.error}>🟥 {a.suspension_matches} resmî maç cezalı</Text>}{(a.yellow_cards??0)>0&&<Text style={s.small}>🟨 {a.yellow_cards}/3 kart</Text>}</View><Text style={s.gold}>{open?'−':'+'}</Text></Pressable>
+ {open&&<><View style={s.divider}/><Text style={s.small}>Günlük maaş {money(BigInt(a.wage_per_min)*1440n)}</Text><View style={s.stats}>{Object.entries(a.attributes).map(([k,v])=><Meter key={k} label={STATS[k]||k} value={v}/>)}<Meter label="Moral" value={a.morale}/><Meter label="Form" value={a.form}/><Meter label="Kondisyon" value={a.condition}/></View><PersonalityPanel a={a}/>
  <Text style={s.small}>Süreli antrenman için kadronun üstündeki Antrenman Merkezi'ni kullan.</Text>
  {cooldown&&<Text style={s.small}>Sonraki: {new Date(a.next_training_at!).toLocaleString('tr-TR')}</Text>}
  {a.listing_id?<><Text style={s.gold}>Pazarda: {money(a.listing_price||a.value)}</Text><Action quiet disabled={busy} title="İlanı kaldır" run={()=>act('/market/'+a.listing_id+'/cancel',{})}/></>:<><Field value={price} set={setPrice} placeholder="Satış fiyatı (₺)" number/><Text style={s.small}>Piyasa değerinin %50–200 aralığı · %5 satış kesintisi</Text><Action quiet disabled={busy||!/^\d{1,9}$/.test(price)||Number(price)<=0} title="Transfer listesine koy" run={()=>confirm('Transfer ilanı','Sporcu '+money(BigInt(price)*100n)+' bedelle satışa çıkacak.',()=>act('/list',{athleteId:a.id,price:(BigInt(price)*100n).toString()}))}/></>}
@@ -108,11 +109,11 @@ export function ClubScreen({sport,token,request,onChanged,initialTab='Genel'}:Pr
  </>
 }
 function FreeAgents({token,request,onChanged,sport}:Props&{sport:string}){
- const [players,setPlayers]=useState<{id:string;name:string;age:number;position:string;rating:number;potential:number;sport:string;signing_fee:string;wage_per_min:string}[]>([]),[open,setOpen]=useState(false);
+ const [players,setPlayers]=useState<(Scouted&{id:string;name:string;age:number;position:string;rating:number;potential:number;sport:string;signing_fee:string;wage_per_min:string})[]>([]),[open,setOpen]=useState(false);
  const {busy,error,setError,run}=useOperation();
  const load=useCallback(async()=>{setPlayers((await request<{athletes:typeof players}>('/free-agents'+(sport?'?sport='+sport:''),token)).athletes)},[sport,request,token]);
  useEffect(()=>{if(open)void load().catch(e=>setError(String(e)))},[open,load]);
- return <><Action quiet title={open?'Serbest sporcuları kapat':'Serbest sporcu pazarı'} run={()=>setOpen(!open)}/>{open&&<><ErrorLine error={error}/>{players.length===0&&<Text style={s.small}>Şu anda serbest sporcu yok.</Text>}{players.map(a=><Card key={a.id}><View style={s.row}><View style={s.portraitFrame}><AthleteFace id={a.id} size={72}/></View><View style={{flex:1}}><Text style={s.name}>{a.name}</Text><Text style={s.small}>{a.position} · Güç {a.rating} · Pot. {a.potential} · {a.age} yaş</Text><Text style={s.gold}>İmza {money(a.signing_fee)}</Text><Text style={s.small}>Günlük maaş {money(BigInt(a.wage_per_min)*1440n)}</Text></View></View><Action disabled={busy} title="90 günlük sözleşme imzala" run={()=>confirm('Serbest sporcu',money(a.signing_fee)+' imza bedeli ve maaş yükümlülüğü.',()=>void run(async()=>{await request('/free-agents/'+a.id+'/sign',token,{});await load();await onChanged()}))}/></Card>)}</>}</>
+ return <><Action quiet title={open?'Serbest sporcuları kapat':'Serbest sporcu pazarı'} run={()=>setOpen(!open)}/>{open&&<><ErrorLine error={error}/>{players.length===0&&<Text style={s.small}>Şu anda serbest sporcu yok.</Text>}{players.map(a=><Card key={a.id}><View style={s.row}><View style={s.portraitFrame}><AthleteFace id={a.id} size={72}/></View><View style={{flex:1}}><Text style={s.name}>{a.name}</Text><Text style={s.small}>{a.position} · Güç {a.rating} · {potentialText(a)} · {a.age} yaş</Text><TraitBadge trait={a.trait}/><Text style={s.gold}>İmza {money(a.signing_fee)}</Text><Text style={s.small}>Günlük maaş {money(BigInt(a.wage_per_min)*1440n)}</Text></View></View><Action disabled={busy} title="90 günlük sözleşme imzala" run={()=>confirm('Serbest sporcu',money(a.signing_fee)+' imza bedeli ve maaş yükümlülüğü.',()=>void run(async()=>{await request('/free-agents/'+a.id+'/sign',token,{});await load();await onChanged()}))}/></Card>)}</>}</>
 }
 export function MarketScreen({token,request,onChanged}:Props){
  return <TransferCentre token={token} request={request} onChanged={onChanged} renderFreeAgents={sport=><FreeAgents token={token} request={request} onChanged={onChanged} sport={sport}/>}/>;

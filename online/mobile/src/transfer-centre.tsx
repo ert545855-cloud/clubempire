@@ -1,6 +1,7 @@
 // Transfer centre: filters, featured targets, side-by-side player comparison and one sheet
 // per listing with every way to sign the player (agent terms, offer, watch list).
 import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {TraitBadge,potentialText,type Scouted} from './personality-view';
 import {ActivityIndicator,Alert,ImageBackground,Modal,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {ART,PORTFOLIO} from './visuals';
 import {boundedStat,comparePrice} from './ui-selectors';
@@ -12,7 +13,7 @@ import {ChipTabs,GoldButton,Icon,Panel,SectionHead,T,shortMoney} from './ui-kit'
 
 type Request=<T>(path:string,token?:string,body?:object)=>Promise<T>;
 type Props={token:string;request:Request;onChanged:()=>Promise<void>;renderFreeAgents:(sport:string)=>React.ReactNode};
-export type Listing={watched?:boolean;options?:Terms[];id:string;athlete_id:string;name:string;age:number;position:string;rating:number;potential:number;price:string;value:string;club_name:string;sport:string;wage_per_min:string;own:boolean;attributes?:Record<string,number>};
+export type Listing=Scouted&{watched?:boolean;options?:Terms[];id:string;athlete_id:string;name:string;age:number;position:string;rating:number;potential:number;price:string;value:string;club_name:string;sport:string;wage_per_min:string;own:boolean;attributes?:Record<string,number>};
 const STATS:Record<string,string>={pace:'Hız',shooting:'Şut',passing:'Pas',dribbling:'Dribbling',defense:'Savunma',physical:'Fizik',stamina:'Dayanıklılık',three_point:'Üçlük',speed:'Hız',rebound:'Ribaund',mechanics:'Mekanik',knowledge:'Oyun bilgisi',teamwork:'Takım oyunu',reflex:'Refleks',discipline:'Disiplin',popularity:'Popülerlik',power:'Güç',technique:'Teknik',experience:'Tecrübe'};
 const money=(x:string|number|bigint)=>new Intl.NumberFormat('tr-TR',{maximumFractionDigits:2}).format(Number(x)/100)+' ₺';
 const AGES=[{v:'',l:'Tümü'},{v:'u21',l:'21 ve altı'},{v:'22-27',l:'22–27'},{v:'28+',l:'28 ve üstü'}];
@@ -122,7 +123,7 @@ export function TransferCentre({token,request,onChanged,renderFreeAgents}:Props)
 
   <Modal visible={!!detail} transparent animationType="slide" onRequestClose={()=>setOpen(null)}><View style={s.backdrop}><View style={[s.sheet,{maxHeight:'88%'}]}><ScrollView contentContainerStyle={{gap:12}}>
    {detail&&<>
-    <View style={{flexDirection:'row',alignItems:'center',gap:12}}><AthleteFace id={detail.athlete_id} size={72}/><View style={{flex:1}}><Text style={s.detailName}>{detail.name}</Text><Text style={s.listMeta}>{detail.position} · {detail.age} yaş · Potansiyel {detail.potential}</Text><Text style={s.listMeta}>{detail.club_name} · {PORTFOLIO.find(i=>i.key===detail.sport)?.name}</Text></View><Text style={s.targetRating}>{detail.rating}</Text></View>
+    <View style={{flexDirection:'row',alignItems:'center',gap:12}}><AthleteFace id={detail.athlete_id} size={72}/><View style={{flex:1}}><Text style={s.detailName}>{detail.name}</Text><Text style={s.listMeta}>{detail.position} · {detail.age} yaş · {potentialText(detail)}</Text><Text style={s.listMeta}>{detail.club_name} · {PORTFOLIO.find(i=>i.key===detail.sport)?.name}</Text><TraitBadge trait={detail.trait}/></View><Text style={s.targetRating}>{detail.rating}</Text></View>
     <View style={{flexDirection:'row',gap:8}}><View style={s.kv}><Text style={s.listMeta}>İlan fiyatı</Text><Text style={s.kvValue}>{money(detail.price)}</Text></View><View style={s.kv}><Text style={s.listMeta}>Günlük maaş</Text><Text style={s.kvValue}>{money(BigInt(detail.wage_per_min)*1440n)}</Text></View></View>
     <Compare a={detail} solo/>
     {busy&&<ActivityIndicator color={T.gold}/>}

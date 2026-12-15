@@ -1,4 +1,5 @@
 import {loadChemistry} from './team-chemistry.ts';
+import {renewalPercent,pickPersonality} from './personality.ts';
 import {isOpsAdmin as admin,hasAdminRole} from './admin-auth.ts';
 import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.ts';
 import {footballSquads} from './match-squad.ts';
@@ -59,7 +60,7 @@ router.post('/career/:sport/renew',async(req,res)=>{
  const {rows:[old]}=await c.query('SELECT * FROM dynasty.athlete_contracts WHERE athlete_id=$1 AND ended_at IS NULL',[a.id]);if(!old)return fail('Sözleşme bulunamadı',404);
  if(old.expires_at.getTime()<=Date.now())return fail('Sözleşme süresi doldu');
  if(old.expires_at.getTime()-Date.now()>30*86400000)return fail('Yenileme son 30 günde açılır');
- const cost=BigInt(a.rating)*BigInt(v.days)*100n,wage=BigInt(Math.ceil(a.rating/5))*5n;
+ const pct=BigInt(renewalPercent(pickPersonality(a),cl.division)),cost=BigInt(a.rating)*BigInt(v.days)*100n*pct/100n,wage=(BigInt(Math.ceil(a.rating/5))*5n*pct+99n)/100n;
  await cashMove(c,id,'contract_renewal',-cost,'renew:'+randomUUID());await c.query('UPDATE dynasty.athlete_contracts SET ended_at=clock_timestamp() WHERE id=$1',[old.id]);
  const {rows:[next]}=await c.query("INSERT INTO dynasty.athlete_contracts(athlete_id,club_id,wage_per_min,expires_at) VALUES($1,$2,$3,greatest(clock_timestamp(),$4::timestamptz)+$5::int*interval '1 day') RETURNING expires_at,wage_per_min",[a.id,cl.id,wage.toString(),old.expires_at,v.days]);await rates(c,id);return next}));
 });

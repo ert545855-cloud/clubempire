@@ -2,6 +2,7 @@ import {terms} from './agents.js';
 import {distress,frozen} from './fiscal.js';
 import {settleMatchDiscipline} from './match-discipline.js';
 import {footballSquads} from './match-squad.js';
+import {ownView,scoutView,viewerOf,trainingBonus,pickPersonality} from './personality.js';
 import {randomInt} from 'node:crypto';
 import {Router} from 'express';
 import {z} from 'zod';
@@ -65,7 +66,7 @@ router.get('/sports/:sport',async(req,res)=>{
   const {rows:facilities}=await c.query('SELECT f.*,u.completes_at,u.target_level FROM dynasty.company_facilities f LEFT JOIN dynasty.facility_upgrades u ON u.facility_id=f.id AND u.completed_at IS NULL WHERE f.club_id=$1 ORDER BY f.kind',[cl.id]);
   const {rows:employees}=await c.query('SELECT * FROM dynasty.employees WHERE club_id=$1 ORDER BY role',[cl.id]);
   const {rows:matches}=await c.query('SELECT * FROM dynasty.practice_matches WHERE club_id=$1 ORDER BY created_at DESC LIMIT 10',[cl.id]);
-  return {club:cl,rules,athletes,facilities,employees,matches};
+  return {club:cl,rules,athletes:athletes.map(ownView),facilities,employees,matches};
  });res.json(result);
 });
 router.post('/sports/:sport/found',async(req,res)=>{
@@ -94,7 +95,7 @@ router.post('/sports/:sport/train',async(req,res)=>{
   if(a.last_trained_at&&clock.now.getTime()-a.last_trained_at.getTime()<hours*3600000)return bad('Antrenman için '+hours+' saat beklemelisin');
   const {rows:[f]}=await c.query("SELECT level FROM dynasty.company_facilities WHERE club_id=$1 AND kind='training'",[cl.id]);
   const {rows:[coach]}=await c.query("SELECT skill FROM dynasty.employees WHERE club_id=$1 AND role='coach'",[cl.id]);
-  const gain=trainingGain(a.rating,a.potential,f.level,coach?.skill??0);if(!gain)return bad('Sporcu potansiyel sınırında');
+  const base=trainingGain(a.rating,a.potential,f.level,coach?.skill??0),gain=Math.min(a.potential-a.rating,base+trainingBonus(pickPersonality(a),base));if(gain<=0)return bad('Sporcu potansiyel sınırında');
   const cost=50000n+BigInt(a.rating)*1000n;
   const {rows:[session]}=await c.query('INSERT INTO dynasty.training_sessions(athlete_id,club_id,cost,gain) VALUES($1,$2,$3,$4) RETURNING id',[a.id,cl.id,cost.toString(),gain]);
   await cashMove(c,id,'training',-cost,'train:'+session.id);
@@ -159,8 +160,9 @@ router.post('/market/:listing/watch',async(req,res)=>{
 });
 router.get('/market',async(req,res)=>{
  const sport=req.query.sport?sportParam.parse(req.query.sport):null;
- const {rows}=await pool.query("SELECT l.id,l.price,l.created_at,a.id AS athlete_id,a.name,a.age,a.position,a.rating,a.potential,a.value,a.attributes,cl.name AS club_name,cl.sport,ac.wage_per_min,(co.owner_id=$1) AS own,EXISTS(SELECT 1 FROM dynasty.shortlist w JOIN dynasty.companies wc ON wc.id=w.company_id WHERE wc.owner_id=$1 AND w.listing_id=l.id) AS watched FROM dynasty.transfer_listings l JOIN dynasty.athletes a ON a.id=l.athlete_id JOIN dynasty.clubs cl ON cl.id=l.seller_club_id JOIN dynasty.companies co ON co.id=cl.company_id JOIN dynasty.users u ON u.id=co.owner_id JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE l.status='open' AND NOT u.suspended AND ($2::text IS NULL OR cl.sport=$2) ORDER BY watched DESC,l.created_at DESC LIMIT 100",[res.locals.user.id,sport]);
- res.json({listings:rows.map(l=>({...l,options:[60,90,120].map(days=>{
+ const {rows}=await pool.query("SELECT l.id,l.price,l.created_at,a.id AS athlete_id,a.name,a.age,a.position,a.rating,a.potential,a.value,a.attributes,a.professionalism,a.ambition,a.temperament,a.loyalty,a.pressure,cl.name AS club_name,cl.sport,ac.wage_per_min,(co.owner_id=$1) AS own,EXISTS(SELECT 1 FROM dynasty.shortlist w JOIN dynasty.companies wc ON wc.id=w.company_id WHERE wc.owner_id=$1 AND w.listing_id=l.id) AS watched FROM dynasty.transfer_listings l JOIN dynasty.athletes a ON a.id=l.athlete_id JOIN dynasty.clubs cl ON cl.id=l.seller_club_id JOIN dynasty.companies co ON co.id=cl.company_id JOIN dynasty.users u ON u.id=co.owner_id JOIN dynasty.athlete_contracts ac ON ac.athlete_id=a.id AND ac.ended_at IS NULL WHERE l.status='open' AND NOT u.suspended AND ($2::text IS NULL OR cl.sport=$2) ORDER BY watched DESC,l.created_at DESC LIMIT 100",[res.locals.user.id,sport]);
+ const viewer=await viewerOf(pool,res.locals.user.id);
+ res.json({listings:rows.map(row=>row.own?ownView(row):scoutView(row,viewer,row.sport,'athlete_id')).map(l=>({...l,options:[60,90,120].map(days=>{
   const t=terms(BigInt(l.price),BigInt(l.wage_per_min),days);
   return {days,agent:String(t.agent),signing:String(t.signing),daily:String(t.salary*1440n),total:String(t.total)};
  })}))});
