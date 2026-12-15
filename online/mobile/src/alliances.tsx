@@ -92,7 +92,7 @@ export function AllianceScreen({token,request,onChanged}:{token:string;request:R
    <SectionHead icon="people" title="İttifaklar"/>
    <Text style={s.body}>Başka başkanlarla ittifak kur. Üyelerin tamamladığı her haftalık görev ortak hedefe sayılır: {d.tiers.map(t=>t.need+' görevde ◆ '+t.gold).join(', ')}, her üyeye.</Text>
    {error?<Text style={s.error}>{error}</Text>:null}
-   {!creating?<Pressable accessibilityRole="button" onPress={()=>setCreating(true)} style={s.primary}><Text style={s.primaryText}>İttifak kur · {(Number(d.createCost)).toLocaleString('tr-TR')} ₺</Text></Pressable>:<View style={{gap:8,marginTop:8}}>
+   {!creating?<Pressable accessibilityRole="button" onPress={()=>setCreating(true)} style={s.primary}><Text style={s.primaryText}>İttifak kur · {(Number(d.createCost)/100).toLocaleString('tr-TR')} ₺</Text></Pressable>:<View style={{gap:8,marginTop:8}}>
     <TextInput placeholder="İttifak adı" placeholderTextColor={T.dim} value={form.name} onChangeText={name=>setForm({...form,name})} style={s.input} maxLength={32}/>
     <TextInput placeholder="Kısaltma (2-4)" placeholderTextColor={T.dim} value={form.tag} onChangeText={tag=>setForm({...form,tag:tag.toUpperCase()})} style={s.input} maxLength={4} autoCapitalize="characters"/>
     <TextInput placeholder="Kısa tanıtım (isteğe bağlı)" placeholderTextColor={T.dim} value={form.description} onChangeText={description=>setForm({...form,description})} style={s.input} maxLength={200}/>
