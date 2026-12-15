@@ -907,6 +907,21 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   assert.ok((await call('/clubs/'+mine+'/public',undefined,meT)).athletes.every(a=>a.potentialRange.exact),'own public profile stays exact');
   const fa=(await call('/free-agents?sport=football',undefined,meT)).athletes;assert.ok(fa.every(a=>keys.every(k=>!(k in a))&&a.potentialRange&&!a.potentialRange.exact));
   console.log('Personality HTTP smoke: own profile, scouted ranges, no personality leak on public and free-agent views');
+  // Season-end ceremony: empty state, then a presented season with my award, watched once.
+  const none=await call('/awards/football',undefined,meT);assert.equal(none.ceremony,null);assert.deepEqual(none.cabinet,[]);assert.equal(none.titles,0);assert.equal(none.names.player,'Sezonun Oyuncusu');
+  const {rows:[old]}=await db.query("INSERT INTO dynasty.seasons(sport,starts_at,ends_at) VALUES('football',now()-interval '700 days',now()-interval '670 days') RETURNING id");
+  try{
+   await db.query('INSERT INTO dynasty.competition_entries(season_id,club_id,division) VALUES($1,$2,3)',[old.id,mine]);await db.query('INSERT INTO dynasty.season_rewards(season_id,club_id,rank,amount) VALUES($1,$2,1,3000000)',[old.id,mine]);
+   await db.query('INSERT INTO dynasty.season_ceremonies(season_id) VALUES($1)',[old.id]);
+   await db.query("INSERT INTO dynasty.season_awards(season_id,division,award,slot,club_id,athlete_id,name,club_name,position,stat,reward) VALUES($1,3,'champion',0,$2,NULL,'Rival Home','Rival Home',NULL,'{\"points\":30}',0),($1,3,'top_scorer',0,$2,$3,'Golcü','Rival Home','ST','{\"goals\":14}',750000)",[old.id,mine,star.id]);
+   const cer=await call('/awards/football',undefined,meT);
+   assert.equal(cer.ceremony.seasonId,old.id);assert.equal(cer.ceremony.seen,false);assert.equal(cer.ceremony.mine.rank,1);assert.equal(cer.ceremony.mine.amount,'3000000');
+   assert.deepEqual(cer.ceremony.awards.map(a=>a.award),['champion','top_scorer']);assert.ok(cer.ceremony.awards.every(a=>a.mine));assert.equal(cer.titles,1);assert.equal(cer.cabinet.length,2);
+   await call('/awards/football/seen',{seasonId:old.id},meT);assert.equal((await call('/awards/football',undefined,meT)).ceremony.seen,true);
+   await call('/awards/football/seen',{seasonId:old.id,extra:1},meT,400);
+   assert.equal((await call('/awards/football',undefined,themT)).ceremony,null,'clubs outside that league see no ceremony');
+  }finally{for(const t of ['season_rewards','competition_entries'])await db.query('DELETE FROM dynasty.'+t+' WHERE season_id=$1',[old.id]);await db.query('DELETE FROM dynasty.seasons WHERE id=$1',[old.id])}
+  console.log('Awards HTTP smoke: empty state, ceremony with my awards and rank, seen once, strict body, league privacy');
  }finally{await db.end()}
 }
 
