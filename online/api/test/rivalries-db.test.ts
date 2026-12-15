@@ -32,6 +32,7 @@ test('database: a finished league derby builds heat once, swings morale/fans and
  const {rows:[hc]}=await pool.query('SELECT fans,reputation FROM dynasty.companies WHERE id=$1',[home.company]);
  assert.equal(Number(hc.fans),home.fans+100+Math.round(150*.7));assert.equal(hc.reputation,home.rep+5+3);
  const {rows:news}=await pool.query("SELECT title,body FROM dynasty.sports_news WHERE event_key=$1",['derby:'+m.id]);assert.equal(news.length,1);assert.match(news[0].body,/son dakika/);
+ const {rows:[report]}=await pool.query("SELECT title,body FROM dynasty.sports_news WHERE event_key=$1",['match:'+m.id]);assert.ok(report,'match report');assert.doesNotMatch(report.body,/Resmî lig sonucu/);assert.match(report.title,/2-1/);
  const {rows:notes}=await pool.query("SELECT body FROM dynasty.notifications WHERE user_id=ANY($1) AND kind='match' ORDER BY body",[[home.user,away.user]]);
  assert.ok(notes.some(n=>n.body.startsWith('DERBİ ZAFERİ'))&&notes.some(n=>n.body.startsWith('Derbi yenilgisi')));
  // Re-processing never double counts the meeting.
