@@ -18,11 +18,11 @@ Bağımsız bir web paneli. Mevcut `dynasty-api`'yi (Supabase Edge Function) ve 
 | Rol | Yetkiler |
 |---|---|
 | Kurucu, Süper yönetici | Hepsi |
-| Oyun yöneticisi | Görüntüleme, rapor, uzaklaştırma, bildirim, sporcu yazma, lig yaptırımı |
-| Ekonomi yöneticisi | Görüntüleme, rapor, para/altın ödülü |
+| Oyun yöneticisi | Görüntüleme, rapor, uzaklaştırma, bildirim, sporcu yazma, lig yaptırımı, duyuru ve etkinlik, topluluk moderasyonu |
+| Ekonomi yöneticisi | Görüntüleme, rapor, para/altın ödülü, duyuru ve etkinlik |
 | Grafik tasarım yöneticisi | Görüntüleme, rapor, sporcu yazma, görsel varlık |
-| Moderatör | Görüntüleme, uzaklaştırma, işaretleme, bildirim |
-| Destek personeli | Görüntüleme, bildirim |
+| Moderatör | Görüntüleme, uzaklaştırma, işaretleme, bildirim, topluluk moderasyonu |
+| Destek personeli | Görüntüleme, bildirim, duyuru ve etkinlik |
 | Analist | Görüntüleme, rapor |
 | Salt okunur | Görüntüleme |
 
@@ -55,6 +55,22 @@ Kurallar:
   - Canlı kart önizlemesiyle tek sporcu oluşturma.
   - Toplu üretim (en fazla 50).
   - CSV içe aktarma; satırlar yazılmadan önce doğrulanır.
+- **Duyurular:**
+  - Oyunun ana ekranının üstünde görünen duyurular. Türler: bilgi, etkinlik, güncelleme, bakım.
+  - Başlangıç ve bitiş zamanı (en fazla 60 gün) ve sabitleme seçeneği.
+  - İsteğe bağlı olarak herkesin gelen kutusuna bildirim gönderilir; bu en fazla saatte bir kez yapılabilir.
+  - Okunma sayısı ve yayından kaldırma.
+- **Moderasyon merkezi:**
+  - Şikâyet edilen topluluk paylaşımları ve sohbet mesajları, en çok şikâyet edilen başta.
+  - Şikâyet edilen haber yorumları.
+  - İttifaklar: yeniden adlandırma, tanıtımı silme, dağıtma; üyelere bildirim gider.
+  - Son kararlar listesi.
+- **Ekonomi merkezi:**
+  - Dolaşımdaki nakit, altın ve borç; seçilen aralıktaki net akış.
+  - Günlük giriş ve çıkış grafiği; kalem bazında kaynaklar ve harcamalar.
+  - Dağıtılan altın; sezon kartı, etkinlik ve ittifak kullanımı.
+  - En zengin şirketler.
+  - Etkinlik planlama ve iptal: ölçüt beyaz listeden seçilir, süre en fazla 14 gün, basamaklar artan sırada.
 - **Ekip ve yetkiler:** rol verme ve kaldırma, rol/yetki tablosu.
 - **İşlem kayıtları:** her yönetici işlemi gerekçesi ve ayrıntısıyla. Kayıtlar silinemez.
 - **Geliştirme takibi:** 12 aşamanın gerçek durumu.
@@ -80,6 +96,11 @@ Ek özellikler: global arama (Ctrl K), bildirim merkezi, canlı sunucu durumu, a
 | POST `athletes/:id/move` `{clubId\|null}`, `athletes/:id/archive` | athletes.write | Taşıma ve arşiv |
 | GET/POST `character-studio` | view / athletes.write | Tek sporcu (mevcut) |
 | GET `roadmap` | view | Geliştirme takibi |
+| GET `announcements`; POST `announcements` `{title,body,kind,pinned,notify,startsAt?,endsAt,reason}`, `announcements/:id/cancel` | view / content.publish | Duyurular |
+| GET `moderation`; POST `moderation/community/:id`, `moderation/news/:id` `{action:hide\|dismiss,reason}` | view / community.moderate | Şikâyet kararları |
+| POST `moderation/alliances/:id` `{action:rename\|clear_description\|disband,...,reason}` | community.moderate | İttifak moderasyonu |
+| GET `economy?days=1\|7\|30\|90` | view | Ekonomi merkezi |
+| POST `events` `{metric,title,description,startsAt,endsAt,tiers,reason}`, `events/:id/cancel` | content.publish | Etkinlik takvimi |
 
 ## Test
 - `npm test` (panel): modüllerin sözdizimini, import yollarını ve sunucu beyaz listesini kontrol eder.

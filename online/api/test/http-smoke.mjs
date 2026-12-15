@@ -142,8 +142,8 @@ await call('/rewards/club/claim',{},seller,409);
 await call('/rewards/holding/claim',{},seller);
 await call('/rewards/train/claim',{},seller);await call('/rewards/practice/claim',{},seller);await call('/rewards/post/claim',{},seller);
 await call('/shop/season_pass/buy',{},seller);
-const pass=await call('/season-pass',undefined,seller);assert.equal(pass.active,true);assert.ok(pass.xp>=125);await call('/season-pass/1/claim',{},seller);await call('/season-pass/1/claim',{},seller,409);
-assert.ok((await call('/season-pass',undefined,seller)).tiers[0].claimed);
+const pass=await call('/season-pass',undefined,seller);assert.equal(pass.active,true);assert.ok(pass.xp>=125);assert.equal(pass.tiers[0].xp,160,'legacy tier 1 is premium level 4');
+if(pass.level>=4){await call('/season-pass/1/claim',{},seller);await call('/season-pass/1/claim',{},seller,409);assert.ok((await call('/season-pass',undefined,seller)).tiers[0].claimed)}else await call('/season-pass/1/claim',{},seller,409);
 await call('/shop/gold_frame/buy',{},seller);
 assert.ok((await call('/shop',undefined,seller)).owned.some(x=>x.sku==='gold_frame'));
 await call('/admin/overview',undefined,buyer,403);
@@ -443,6 +443,14 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   await db.query("UPDATE dynasty.friendly_matches SET started_at=clock_timestamp()-interval '280 seconds' WHERE id=$1",[invite.id]);
   let fin;for(let i=0;i<40;i++){fin=await call('/live-matches/friendly/'+invite.id,undefined,home);if(fin.status==='finished')break;await new Promise(r=>setTimeout(r,1000))}
   assert.equal(fin.status,'finished');assert.equal(fin.can_order,false);
+  // Post-match analysis from each side; outsiders cannot read it.
+  const ah=await call('/live-matches/friendly/'+invite.id+'/analysis',undefined,home),aa=await call('/live-matches/friendly/'+invite.id+'/analysis',undefined,away);
+  assert.equal(ah.available,true);assert.equal(ah.partial,false);assert.equal(ah.my_side,0);assert.equal(aa.my_side,1);
+  assert.deepEqual(ah.score,[fin.home_score,fin.away_score]);assert.equal(ah.stats.possession[0]+ah.stats.possession[1],100);
+  assert.ok(ah.players.length>=22&&ah.verdict.reasons.length>=2&&ah.heat.team[0].length===40);
+  if(fin.home_score!==fin.away_score)assert.notEqual(ah.verdict.result,aa.verdict.result,'each side gets its own verdict');
+  await call('/live-matches/friendly/'+invite.id+'/analysis',undefined,outsider,404);
+  console.log('Match analysis HTTP smoke: both sides, verdict per side, ratings, heat map, privacy');
   assert.ok(fin.events.some(e=>e.incident?.manager&&e.incident.replacement?.id===benchId));
   assert.ok(fin.events.some(e=>e.order?.tactic==='attack'));
   console.log('Live match HTTP smoke: live window, manager substitution and tactic, unchanged history, access control');
@@ -883,6 +891,129 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   assert.equal((await call('/rivalries/football/'+randomUUID(),undefined,meT)).rival,null);
   const league=await call('/leagues/football',undefined,meT);assert.equal(league.rivals[theirs]?.derby,true,'league view carries derby badges per opponent');
   console.log('Rivalries HTTP smoke: empty state, derby label, mirrored records, head-to-head, league badges');
+  // Lifecycle: career stats per club and the legends wall.
+  const lg=await call('/legends/football',undefined,meT);assert.deepEqual(lg.legends,[]);assert.ok(lg.squad.length>=11&&lg.squad.every(p=>typeof p.age==='number'&&'retiring' in p));assert.ok(Date.parse(lg.nextSeasonAt)>Date.now());
+  const star=lg.squad[0];await db.query('INSERT INTO dynasty.athlete_club_stats(athlete_id,club_id,apps,goals,assists,saves,motm,rating_sum) VALUES($1,$2,4,3,1,0,1,30)',[star.id,mine]);
+  await db.query("INSERT INTO dynasty.club_legends(club_id,athlete_id,name,position,apps,goals,assists,saves,motm,avg_rating,peak_rating,title) VALUES($1,$2,'Eski Kaptan','CB',80,6,4,0,5,7.2,84,'Sadakat simgesi')",[mine,lg.squad.at(-1).id]);
+  const lg2=await call('/legends/football',undefined,meT);assert.equal(lg2.legends[0].title,'Sadakat simgesi');const s2=lg2.squad.find(p=>p.id===star.id);assert.equal(s2.apps,4);assert.equal(s2.avg_rating,7.5);
+  assert.equal((await call('/legends/football',undefined,themT)).legends.length,0,'legends are per club');
+  console.log('Lifecycle HTTP smoke: squad career stats, legends wall, per-club privacy');
+  // Personality: owners see the full profile, others only a scouted range and no numbers.
+  const keys=['professionalism','ambition','temperament','loyalty','pressure'];
+  const mySquad=(await call('/sports/football',undefined,meT)).athletes;
+  assert.ok(mySquad.every(a=>a.potentialRange.exact&&keys.every(k=>a.personality[k]>=1&&a.personality[k]<=20)&&a.trait.label));
+  const pub=await call('/clubs/'+mine+'/public',undefined,themT);assert.equal('company_id' in pub.club,false);
+  assert.ok(pub.athletes.length&&pub.athletes.every(a=>a.potentialRange.exact===false&&a.potentialRange.min<=a.potential&&a.potential<=a.potentialRange.max&&keys.every(k=>!(k in a))&&a.trait===null&&!a.personality));
+  assert.ok((await call('/clubs/'+mine+'/public',undefined,meT)).athletes.every(a=>a.potentialRange.exact),'own public profile stays exact');
+  const fa=(await call('/free-agents?sport=football',undefined,meT)).athletes;assert.ok(fa.every(a=>keys.every(k=>!(k in a))&&a.potentialRange&&!a.potentialRange.exact));
+  console.log('Personality HTTP smoke: own profile, scouted ranges, no personality leak on public and free-agent views');
+  // Season-end ceremony: empty state, then a presented season with my award, watched once.
+  const none=await call('/awards/football',undefined,meT);assert.equal(none.ceremony,null);assert.deepEqual(none.cabinet,[]);assert.equal(none.titles,0);assert.equal(none.names.player,'Sezonun Oyuncusu');
+  const {rows:[old]}=await db.query("INSERT INTO dynasty.seasons(sport,starts_at,ends_at) VALUES('football',now()-interval '700 days',now()-interval '670 days') RETURNING id");
+  try{
+   await db.query('INSERT INTO dynasty.competition_entries(season_id,club_id,division) VALUES($1,$2,3)',[old.id,mine]);await db.query('INSERT INTO dynasty.season_rewards(season_id,club_id,rank,amount) VALUES($1,$2,1,3000000)',[old.id,mine]);
+   await db.query('INSERT INTO dynasty.season_ceremonies(season_id) VALUES($1)',[old.id]);
+   await db.query("INSERT INTO dynasty.season_awards(season_id,division,award,slot,club_id,athlete_id,name,club_name,position,stat,reward) VALUES($1,3,'champion',0,$2,NULL,'Rival Home','Rival Home',NULL,'{\"points\":30}',0),($1,3,'top_scorer',0,$2,$3,'Golcü','Rival Home','ST','{\"goals\":14}',750000)",[old.id,mine,star.id]);
+   const cer=await call('/awards/football',undefined,meT);
+   assert.equal(cer.ceremony.seasonId,old.id);assert.equal(cer.ceremony.seen,false);assert.equal(cer.ceremony.mine.rank,1);assert.equal(cer.ceremony.mine.amount,'3000000');
+   assert.deepEqual(cer.ceremony.awards.map(a=>a.award),['champion','top_scorer']);assert.ok(cer.ceremony.awards.every(a=>a.mine));assert.equal(cer.titles,1);assert.equal(cer.cabinet.length,2);
+   await call('/awards/football/seen',{seasonId:old.id},meT);assert.equal((await call('/awards/football',undefined,meT)).ceremony.seen,true);
+   await call('/awards/football/seen',{seasonId:old.id,extra:1},meT,400);
+   assert.equal((await call('/awards/football',undefined,themT)).ceremony,null,'clubs outside that league see no ceremony');
+  }finally{for(const t of ['season_rewards','competition_entries'])await db.query('DELETE FROM dynasty.'+t+' WHERE season_id=$1',[old.id]);await db.query('DELETE FROM dynasty.seasons WHERE id=$1',[old.id])}
+  console.log('Awards HTTP smoke: empty state, ceremony with my awards and rank, seen once, strict body, league privacy');
+  // Continental cup: public state, prize table, analysis only for participants.
+  const cc=await call('/continental/football',undefined,meT);assert.equal(cc.name,'Kıta Kupası');assert.equal(cc.prizes.champion,'5000000');assert.ok(Array.isArray(cc.history));
+  if(cc.edition){assert.equal(cc.edition.entries.length,8);assert.ok(cc.edition.tables.A.length===4&&cc.edition.tables.B.length===4)}else assert.equal(cc.qualified,undefined);
+  await call('/live-matches/continental/'+randomUUID()+'/analysis',undefined,meT,404);
+  await call('/live-matches/continental/'+randomUUID(),undefined,meT,400);
+  console.log('Continental HTTP smoke: state, prizes, analysis-only kind');
+  // Weekly challenges and alliances.
+  const wk=await call('/challenges',undefined,meT);assert.equal(wk.challenges.length,5);assert.ok(wk.week.key&&Date.parse(wk.week.endsAt)>Date.now());
+  const open=wk.challenges.find(x=>!x.done);if(open)await call('/challenges/'+open.code+'/claim',{},meT,409);
+  await call('/challenges/all/claim',{},meT,409);await call('/challenges/nonexistent/claim',{},meT,404);
+  const thirdT=await register('al'+tag);
+  const aTag='Q'+tag.replace(/[^a-z0-9]/gi,'').slice(0,3).toUpperCase();
+  const made=await call('/alliances',{name:'Birlik '+tag,tag:aTag,description:'Test ittifakı',open:true},meT);
+  assert.equal(made.mine.role,'leader');assert.ok(made.mine.invite_code);assert.equal(made.mine.members.length,1);assert.equal(made.mine.tiers.length,3);
+  await call('/alliances',{name:'birlik '+tag,tag:'ZZ'},themT,409);
+  await call('/alliances',{name:'Başka '+tag,tag:'X'},themT,400);
+  const joined=await call('/alliances/'+made.mine.id+'/join',{},themT);assert.equal(joined.mine.members.length,2);assert.equal(joined.mine.invite_code,null,'members do not see the invite code');
+  await call('/alliances/'+made.mine.id+'/join',{},themT,409);
+  await call('/alliances/settings',{open:false},themT,403);
+  const closed=await call('/alliances/settings',{open:false,newCode:true},meT);assert.equal(closed.mine.open,false);assert.notEqual(closed.mine.invite_code,made.mine.invite_code);
+  await call('/alliances/'+made.mine.id+'/join',{},thirdT,403);await call('/alliances/'+made.mine.id+'/join',{code:'WRONG'},thirdT,403);
+  const three=await call('/alliances/'+made.mine.id+'/join',{code:closed.mine.invite_code.toLowerCase()},thirdT);assert.equal(three.mine.members.length,3);
+  const them=three.mine.members.find(x=>x.role==='member'&&!x.me&&x.company_id!==three.mine.members.find(y=>y.me).company_id);
+  const themId=joined.mine.members.find(x=>x.me).company_id,thirdId=three.mine.members.find(x=>x.me).company_id,meId=made.mine.members[0].company_id;assert.ok(them);
+  await call('/alliances/members/'+themId,{action:'promote'},thirdT,403);
+  await call('/alliances/members/'+themId,{action:'promote'},meT);
+  await call('/alliances/members/'+meId,{action:'kick'},themT,403);
+  const kicked=await call('/alliances/members/'+thirdId,{action:'kick'},themT);assert.equal(kicked.mine.members.length,2);
+  assert.equal((await call('/alliances',undefined,thirdT)).mine,null);
+  await call('/alliances/claim/1',{},meT,409);
+  const listed=(await call('/alliances',undefined,thirdT)).list.find(x=>x.id===made.mine.id);assert.equal(listed.members,2);assert.equal(listed.open,false);
+  const left=await call('/alliances/leave',{},meT);assert.equal(left.mine,null);
+  const after=await call('/alliances',undefined,themT);assert.equal(after.mine.role,'leader','leadership passes on');assert.ok(after.mine.feed.some(x=>/liderlik/i.test(x.body)));
+  await call('/alliances/leave',{},themT);assert.equal((await call('/alliances',undefined,themT)).list.some(x=>x.id===made.mine.id),false,'empty alliance is dissolved');
+  console.log('Challenges and alliances HTTP smoke: weekly list, claim guards, create, join, invite code, roles, kick, leave, dissolve');
+  // Season pass v2 and the event centre.
+  const sp=await call('/season-pass',undefined,meT);assert.equal(sp.levels.length,20);assert.equal(sp.xpPerLevel,40);assert.equal(sp.tiers.length,5,'legacy tiers stay for older clients');
+  await call('/season-pass/claim',{level:20,track:'free'},meT,409);await call('/season-pass/claim',{level:1},meT,400);
+  const {rows:[myCo]}=await db.query('SELECT company_id FROM dynasty.clubs WHERE id=$1',[mine]);
+  await db.query("INSERT INTO dynasty.pass_xp(company_id,key,period,xp,source) VALUES($1,'smoke:'||$2,floor(extract(epoch FROM now())/2592000)::text,90,'league')",[myCo.company_id,tag]);
+  const sp2=await call('/season-pass',undefined,meT);assert.ok(sp2.level>=2);assert.ok(sp2.sources.some(x=>x.source==='league'&&x.xp>=90));
+  const cashBefore=BigInt((await call('/me',undefined,meT)).finances.cash);
+  const sp3=await call('/season-pass/claim',{level:1,track:'free'},meT);assert.equal(sp3.levels[0].free.claimed,true);
+  assert.ok(BigInt((await call('/me',undefined,meT)).finances.cash)>cashBefore,'free track pays cash');
+  await call('/season-pass/claim',{level:1,track:'free'},meT,409);await call('/season-pass/claim',{level:1,track:'premium'},meT,403);
+  const sp4=await call('/season-pass/claim',{all:true},meT);assert.ok(sp4.levels.filter(l=>l.level<=sp4.level).every(l=>l.free.claimed));await call('/season-pass/claim',{all:true},meT,409);
+  const ev=await call('/events',undefined,meT);const live=ev.events.find(e=>e.status==='live'&&e.auto);assert.ok(live,'an automatic event is always running');assert.equal(live.tiers.length,3);
+  await call('/events/'+live.id+'/claim/3',{},meT,409);await call('/events/'+randomUUID()+'/claim/1',{},meT,404);
+  const evBody={metric:'friendlies',title:'Smoke etkinliği',description:'Test',startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),tiers:[{need:1,gold:5,cash:'1000',xp:5}]};
+  const E='/operations/admin/events';
+  await call(E,{...evBody,reason:'smoke etkinliği'},meT,403);
+  await call(E,{...evBody,reason:'smoke etkinliği',tiers:[{need:2,gold:5,cash:'1000',xp:5},{need:1,gold:5,cash:'1000',xp:5}]},second.token,400);
+  await call(E,{...evBody,reason:'smoke etkinliği',endsAt:new Date(Date.now()+20*86400000).toISOString()},second.token,400);
+  await call(E,evBody,second.token,400);
+  const made2=await call(E,{...evBody,reason:'smoke etkinliği'},second.token,201);
+  assert.ok((await call('/events',undefined,meT)).events.some(e=>e.id===made2.id&&e.status==='live'));
+  await call(E+'/'+made2.id+'/cancel',{reason:'smoke bitti'},second.token);await call(E+'/'+made2.id+'/cancel',{reason:'smoke bitti'},second.token,404);
+  await call(E+'/'+live.id+'/cancel',{reason:'otomatik iptal'},second.token,404);
+  assert.equal((await call('/events',undefined,meT)).events.some(e=>e.id===made2.id),false,'cancelled events disappear');
+  console.log('Season pass and events HTTP smoke: 20 levels, XP sources, free claim pays, premium needs pass, claim all, live auto event, admin schedule/validate/cancel');
+  // Live ops panel: announcements, moderation, economy.
+  const AN='/operations/admin/announcements',ends=new Date(Date.now()+86400000).toISOString();
+  await call(AN,{title:'Smoke duyurusu',body:'Merhaba başkanlar',endsAt:ends,reason:'smoke duyurusu'},meT,403);
+  await call(AN,{title:'x',body:'Merhaba',endsAt:ends,reason:'smoke duyurusu'},second.token,400);
+  await call(AN,{title:'Smoke duyurusu',body:'Merhaba başkanlar',endsAt:new Date(Date.now()-1000).toISOString(),reason:'smoke duyurusu'},second.token,400);
+  const an=await call(AN,{title:'Smoke duyurusu '+tag,body:'Merhaba başkanlar',kind:'event',endsAt:ends,notify:true,reason:'smoke duyurusu'},second.token,201);assert.ok(an.notified>=1);
+  await call(AN,{title:'İkinci bildirim',body:'Tekrar',endsAt:ends,notify:true,reason:'smoke duyurusu'},second.token,409);
+  const pinnedAn=await call(AN,{title:'Sabit duyuru '+tag,body:'Bakım yok',pinned:true,endsAt:ends,reason:'smoke duyurusu'},second.token,201);assert.equal(pinnedAn.notified,0);
+  let mineAn=(await call('/announcements',undefined,meT)).announcements;assert.ok(mineAn.some(x=>x.id===an.id)&&mineAn[0].pinned);
+  await call('/announcements/'+an.id+'/read',{},meT);await call('/announcements/'+pinnedAn.id+'/read',{},meT);
+  mineAn=(await call('/announcements',undefined,meT)).announcements;assert.equal(mineAn.some(x=>x.id===an.id),false,'read announcements are hidden');assert.ok(mineAn.some(x=>x.id===pinnedAn.id),'pinned ones stay');
+  const list=await call(AN,undefined,second.token);const row=list.announcements.find(x=>x.id===an.id);assert.equal(row.status,'live');assert.ok(row.reads>=1);
+  await call(AN+'/'+an.id+'/cancel',{reason:'smoke bitti'},second.token);await call(AN+'/'+pinnedAn.id+'/cancel',{reason:'smoke bitti'},second.token);
+  assert.equal((await call('/announcements',undefined,meT)).announcements.some(x=>x.id===pinnedAn.id),false);
+  // Moderation: a reported post is hidden from the panel; alliances can be renamed and disbanded.
+  await call('/community/posts',{body:'Şikâyet edilecek paylaşım '+tag},themT,201);
+  const post=(await call('/community/feed?mode=latest&q='+encodeURIComponent('Şikâyet edilecek paylaşım '+tag),undefined,meT)).posts[0];
+  await call('/community/entries/'+post.id+'/report',{reason:'abuse'},meT);
+  const mod=await call('/operations/admin/moderation',undefined,second.token);const rep=mod.community.find(x=>String(x.entry_id)===String(post.id));assert.ok(rep&&rep.reports>=1);
+  await call('/operations/admin/moderation/community/'+post.id,{action:'hide',reason:'kural ihlali'},meT,403);
+  await call('/operations/admin/moderation/community/'+post.id,{action:'hide',reason:'kural ihlali'},second.token);
+  await call('/operations/admin/moderation/community/'+post.id,{action:'hide',reason:'kural ihlali'},second.token,404);
+  const al=await call('/alliances',{name:'Kötü İsim '+tag,tag:'K'+tag.replace(/[^a-z0-9]/gi,'').slice(0,2).toUpperCase(),open:true},themT);
+  await call('/operations/admin/moderation/alliances/'+al.mine.id,{action:'rename',name:'Temiz İsim '+tag,tag:'TMZ',reason:'uygunsuz isim'},second.token);
+  const renamed=await call('/alliances',undefined,themT);assert.equal(renamed.mine.name,'Temiz İsim '+tag);assert.ok(renamed.mine.feed.some(f=>/Yönetim/.test(f.body)));
+  await call('/operations/admin/moderation/alliances/'+al.mine.id,{action:'disband',reason:'kural ihlali'},second.token);
+  assert.equal((await call('/alliances',undefined,themT)).mine,null);
+  assert.ok((await call('/operations/admin/moderation',undefined,second.token)).log.some(x=>x.action==='moderation_alliance_disband'));
+  // Economy centre.
+  const eco=await call('/operations/admin/economy?days=7',undefined,second.token);assert.equal(eco.days,7);assert.ok(BigInt(eco.totals.cash)>0n);assert.ok(eco.flows.length>0&&eco.richest.length>0);assert.ok(eco.events.some(e=>e.auto));
+  await call('/operations/admin/economy?days=3',undefined,second.token,400);await call('/operations/admin/economy',undefined,meT,403);
+  console.log('Live ops HTTP smoke: announcements (validation, notify cooldown, pinned, reads, cancel), moderation (report, hide, rename, disband, log), economy centre');
  }finally{await db.end()}
 }
 
