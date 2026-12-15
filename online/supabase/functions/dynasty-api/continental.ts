@@ -21,6 +21,8 @@ import type {MatchAthlete} from './football-physics.ts';
 export const CUP_NAME='Kıta Kupası';
 export const PRIZES={entry:1000000n,win:300000n,draw:100000n,semi:1500000n,final:2000000n,champion:5000000n};
 const DAY=86400000;
+/** Game money is stored in kuruş; this is the player-facing lira text. */
+export const tl=(k:bigint)=>new Intl.NumberFormat('tr-TR').format(Number(k)/100)+' ₺';
 
 /** Seeds 1..8 snake into two groups so the top two seeds never meet before the final. */
 export function drawGroups<T>(seeded:T[]):{A:T[];B:T[]}{return {A:[seeded[0],seeded[3],seeded[4],seeded[7]],B:[seeded[1],seeded[2],seeded[5],seeded[6]]}}
@@ -66,7 +68,7 @@ export async function ensureContinental(now=Date.now(),only?:{season:string;prev
    await c.query("INSERT INTO dynasty.continental_games(edition_id,stage,grp,matchday,slot,home_id,away_id,scheduled_at) VALUES($1,'group',$2,$3,$4,$5,$6,to_timestamp($7/1000.0))",[ed.id,grp,md,slot,list[h].club_id,list[a].club_id,base+(md-1)*3*DAY])}
   const {rows:owners}=await c.query('SELECT cl.id,cl.company_id,co.owner_id,ce.grp FROM dynasty.continental_entries ce JOIN dynasty.clubs cl ON cl.id=ce.club_id JOIN dynasty.companies co ON co.id=cl.company_id WHERE ce.edition_id=$1 AND cl.ai_strength IS NULL',[ed.id]);
   for(const o of owners){await settle(c,o.company_id);await cashMove(c,o.company_id,'continental_prize',PRIZES.entry,'continental:'+ed.id+':'+o.id+':entry');
-   await c.query("INSERT INTO dynasty.notifications(user_id,kind,body) VALUES($1,'season',$2)",[o.owner_id,CUP_NAME+' '+ed.number+'. turnuvaya katılmaya hak kazandın! Grup '+o.grp+'. Katılım primi 1.000.000 ₺ hesabına yattı.'])}
+   await c.query("INSERT INTO dynasty.notifications(user_id,kind,body) VALUES($1,'season',$2)",[o.owner_id,CUP_NAME+' '+ed.number+'. turnuvaya katılmaya hak kazandın! Grup '+o.grp+'. Katılım primi '+tl(PRIZES.entry)+' hesabına yattı.'])}
   await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'cup','football',$2,$3) ON CONFLICT DO NOTHING",['continental:draw:'+ed.id,CUP_NAME+' '+ed.number+' kuraları çekildi','Geçen sezonun en iyi 8 kulübü iki grupta mücadele edecek. İlk maçlar yarın.']);
   return ed.id as string;
  });
@@ -121,7 +123,7 @@ export async function processContinental(limit=4){
     await c.query("UPDATE dynasty.continental_editions SET status='knockout' WHERE id=$1",[ed.id]);
     const through=[A[0],A[1],B[0],B[1]].map(r=>r.club_id),out=[A[2],A[3],B[2],B[3]].map(r=>r.club_id);
     for(const id of through)await pay(c,id,PRIZES.semi,'continental:'+ed.id+':'+id+':semi');
-    await notifyClubs(c,through,()=>CUP_NAME+': yarı finale kaldın! 1.500.000 ₺ tur primi yattı.');
+    await notifyClubs(c,through,()=>CUP_NAME+': yarı finale kaldın! '+tl(PRIZES.semi)+' tur primi yattı.');
     await notifyClubs(c,out,()=>CUP_NAME+': grupta elendin. Gelecek sezon yeniden dene.');
    }
   }else if(g.stage==='semi'){
@@ -131,7 +133,7 @@ export async function processContinental(limit=4){
     const at=Math.max(Date.now()+3600000,new Date(g.scheduled_at).getTime()+4*DAY);
     await c.query("INSERT INTO dynasty.continental_games(edition_id,stage,matchday,slot,home_id,away_id,scheduled_at) VALUES($1,'final',5,1,$2,$3,to_timestamp($4/1000.0)) ON CONFLICT DO NOTHING",[ed.id,entries[0].club_id,entries[1].club_id,at]);
     for(const e of entries)await pay(c,e.club_id,PRIZES.final,'continental:'+ed.id+':'+e.club_id+':final');
-    await notifyClubs(c,entries.map(e=>e.club_id),()=>CUP_NAME+': finaldesin! 2.000.000 ₺ finalist primi yattı.');
+    await notifyClubs(c,entries.map(e=>e.club_id),()=>CUP_NAME+': finaldesin! '+tl(PRIZES.final)+' finalist primi yattı.');
    }
   }else{
    const loser=winner===h.id?a.id:h.id,champ=winner===h.id?h:a;
@@ -139,7 +141,7 @@ export async function processContinental(limit=4){
    await c.query("UPDATE dynasty.continental_editions SET status='finished',champion_id=$2,finished_at=clock_timestamp() WHERE id=$1",[ed.id,winner]);
    await c.query('UPDATE dynasty.companies SET reputation=least(100,reputation+5) WHERE id=$1 AND EXISTS(SELECT 1 FROM dynasty.clubs WHERE id=$2 AND ai_strength IS NULL)',[champ.company_id,champ.id]);
    await c.query('UPDATE dynasty.athletes SET morale=least(100,morale+12) WHERE club_id=$1',[winner]);
-   await notifyClubs(c,[winner!],()=>CUP_NAME+' ŞAMPİYONU SENSİN! 5.000.000 ₺ ödül, itibar +5.');
+   await notifyClubs(c,[winner!],()=>CUP_NAME+' ŞAMPİYONU SENSİN! '+tl(PRIZES.champion)+' ödül, itibar +5.');
    await notifyClubs(c,[loser],()=>CUP_NAME+' finalini kaybettin. Yine de büyük bir sezondu.');
    await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'cup','football',$2,$3) ON CONFLICT DO NOTHING",['continental:champion:'+ed.id,champ.name+' '+CUP_NAME+' şampiyonu!',ed.number+'. turnuvanın finalinde '+result.home+'-'+result.away+(shootout?' (pen. '+shootout.home+'-'+shootout.away+')':'')+'.']);
   }
