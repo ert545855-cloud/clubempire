@@ -1,5 +1,6 @@
 import {evaluateBoard} from './board.js';
 import {quoteGate,settleGate} from './matchday.js';
+import {recordMeeting,heatBetween,crowdBoost,derbySwing,rivalsOf} from './rivalries.js';
 import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.js';
 import {footballSquads} from './match-squad.js';
 import {LIVE_SECONDS,liveSim} from './live-match.js';
@@ -34,7 +35,8 @@ router.get('/leagues/:sport',async(req,res)=>{
  const {rows:fixtures}=await c.query("SELECT m.id,m.season_id,m.home_id,m.away_id,m.scheduled_at,m.started_at,m.finished_at,m.status,CASE WHEN m.status='finished' THEN m.home_score END AS home_score,CASE WHEN m.status='finished' THEN m.away_score END AS away_score,CASE WHEN m.status='finished' THEN m.events WHEN m.status='live' THEN dynasty.revealed_events(m.events,m.started_at,m.live_seconds) ELSE '[]'::jsonb END AS events,h.name AS home_name,a.name AS away_name FROM dynasty.matches m JOIN dynasty.clubs h ON h.id=m.home_id JOIN dynasty.clubs a ON a.id=m.away_id WHERE m.season_id=$1 AND (h.company_id=$2 OR a.company_id=$2) ORDER BY m.scheduled_at DESC LIMIT 50",[s.id,id]);
  const {rows:[entry]}=await c.query('SELECT e.club_id FROM dynasty.competition_entries e JOIN dynasty.clubs cl ON cl.id=e.club_id WHERE e.season_id=$1 AND cl.company_id=$2',[s.id,id]);
  const {rows:[own]}=await c.query('SELECT id,division FROM dynasty.clubs WHERE company_id=$1 AND sport=$2',[id,sport]);
- return {season:s,standings,fixtures,joined:!!entry,hasClub:!!own,division:own?.division??5};
+ const rivals=own?Object.fromEntries((await rivalsOf(c,own.id,50)).map(r=>[r.opponent.id,{heat:r.heat,label:r.label,derby:r.derby,wins:r.wins,draws:r.draws,losses:r.losses}])):{};
+ return {season:s,standings,fixtures,joined:!!entry,hasClub:!!own,division:own?.division??5,rivals};
  }));
 });
 router.post('/leagues/:sport/join',async(req,res)=>{
@@ -70,20 +72,23 @@ export async function processMatches(){
  const hs=await selectedStrength(c,h.id,h.sport,h.tactic,true),as=await selectedStrength(c,a.id,a.sport,a.tactic,true);
  const strengths=[hs||h.ai_strength||0,as||a.ai_strength||0],squads=await footballSquads(c,h.sport,h.id,a.id,h.tactic,a.tactic,strengths[0],strengths[1],true),result=simulateLeague(h.sport,strengths[0],strengths[1],h.tactic,a.tactic,squads),sim=liveSim(squads,result.seed,strengths,h.ai_strength===null||a.ai_strength===null);
  await consumeMatchBans(c,h.sport,[h.id,a.id]);
- if(h.ai_strength===null)await c.query('UPDATE dynasty.matches SET gate=$2 WHERE id=$1',[m.id,JSON.stringify(await quoteGate(c,h.id))]);
+ if(h.ai_strength===null)await c.query('UPDATE dynasty.matches SET gate=$2 WHERE id=$1',[m.id,JSON.stringify(await quoteGate(c,h.id,crowdBoost(await heatBetween(c,h.id,a.id))))]);
  await c.query("UPDATE dynasty.matches SET status='live',started_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4,sim=$5,live_seconds=$6 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events),sim&&JSON.stringify(sim),sim?LIVE_SECONDS:90]);return;
  }
  const result={home:m.home_score as number,away:m.away_score as number,events:m.events};
  if(m.gate&&h.ai_strength===null)await settleGate(c,h,m.id,m.gate,result.home-result.away);
  await settleMatchDiscipline(c,'league:'+m.id,h.sport,result.events,true);
+ const rivalry=await recordMeeting(c,'league:'+m.id,h.sport,h.id,a.id,result.home,result.away,result.events??[]);
+ if(rivalry?.derby&&result.home!==result.away){const [w,l]=result.home>result.away?[h,a]:[a,h];await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'match',$2,$3,$4) ON CONFLICT DO NOTHING",['derby:'+m.id,h.sport,w.name+' derbiyi kazandı',w.name+' · '+Math.max(result.home,result.away)+' - '+Math.min(result.home,result.away)+' · '+l.name+(rivalry.late?' · son dakika golüyle':'')+' · Rekabet ateşi '+Math.round(rivalry.after)])}
  await c.query("UPDATE dynasty.matches SET status='finished',finished_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);
  for(const [cl,score,opponent] of [[h,result.home,result.away],[a,result.away,result.home]] as const){
- const win=score>opponent,draw=score===opponent;
- await c.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+$2)),form=greatest(0,least(100,form+$3)),condition=greatest(0,condition-$4) WHERE club_id=$1',[cl.id,win?4:draw?1:-3,win?3:draw?0:-2,h.sport==='football'&&result.events.some((e:any)=>e.simulation==='continuous')?0:8]);
+ const win=score>opponent,draw=score===opponent,swing=derbySwing(rivalry?.before??0,win,draw);
+ await c.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+$2)),form=greatest(0,least(100,form+$3)),condition=greatest(0,condition-$4) WHERE club_id=$1',[cl.id,(win?4:draw?1:-3)+swing.morale,win?3:draw?0:-2,h.sport==='football'&&result.events.some((e:any)=>e.simulation==='continuous')?0:8]);
  if(h.sport!=='football'&&randomInt(100)<10)await c.query("UPDATE dynasty.athletes SET injured_until=clock_timestamp()+interval '6 hours' WHERE id=(SELECT id FROM dynasty.athletes WHERE club_id=$1 AND (injured_until IS NULL OR injured_until<=clock_timestamp()) ORDER BY random() LIMIT 1)",[cl.id]);
  await cashMove(c,cl.company_id,'league_income',win?500000n:draw?250000n:100000n,'match:'+m.id);
- await c.query('UPDATE dynasty.companies SET reputation=reputation+$2,fans=fans+$3 WHERE id=$1',[cl.company_id,win?5:2,win?100:30]);
- if(cl.ai_strength===null)await c.query("INSERT INTO dynasty.notifications(user_id,kind,body) VALUES($1,'match',$2)",[cl.owner_id,cl.name+' · '+score+' : '+opponent]);
+ await c.query('UPDATE dynasty.companies SET reputation=reputation+$2,fans=fans+$3 WHERE id=$1',[cl.company_id,(win?5:2)+swing.reputation,(win?100:30)+swing.fans]);
+ if(swing.support)await c.query('UPDATE dynasty.clubs SET support=least(100,greatest(0,support+$2)) WHERE id=$1',[cl.id,swing.support]);
+ if(cl.ai_strength===null)await c.query("INSERT INTO dynasty.notifications(user_id,kind,body) VALUES($1,'match',$2)",[cl.owner_id,(rivalry?.derby?(win?'DERBİ ZAFERİ · ':draw?'Derbi · ':'Derbi yenilgisi · '):'')+cl.name+' · '+score+' : '+opponent]);
  }
  });
  // Closed seasons with every fixture settled: idempotent rank rewards.

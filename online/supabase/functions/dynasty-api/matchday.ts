@@ -7,10 +7,11 @@ import {SPORTS} from './game-rules.ts';
 import {settle} from './economy.ts';
 
 type Settings={ticket:number;suite_price:number;fan_day:boolean;support:number};
-export function gate(s:Settings,level:number,fans:number,sport:string){
+/** boost > 1 for rivalry fixtures (derbies sell out); see rivalries.crowdBoost. */
+export function gate(s:Settings,level:number,fans:number,sport:string,boost=1){
  const capacity=({football:1800,basketball:950,boxing:500,esports:650}[sport]??500)*level;
  const suites=Math.floor(capacity*.04),regular=capacity-suites;
- const interest=(.65+s.support/170)*(s.fan_day?1.22:1);
+ const interest=(.65+s.support/170)*(s.fan_day?1.22:1)*boost;
  const base=capacity*.73+Math.min(capacity*.85,fans*.32);
  const seats=Math.min(regular,Math.round(base*interest*Math.exp(-s.ticket/75)));
  const vip=Math.min(suites,Math.round(base*.052*interest*Math.exp(-s.suite_price/465)));
@@ -18,17 +19,17 @@ export function gate(s:Settings,level:number,fans:number,sport:string){
  const tickets=seats*s.ticket*100,boxes=vip*s.suite_price*100;
  const shop=crowd*(s.fan_day?650:400);
  const expenses=capacity*270+crowd*(s.fan_day?720:300);
- return {...s,level,capacity,seats,vip,crowd,tickets,boxes,shop,expenses,net:tickets+boxes+shop-expenses};
+ return {...s,level,capacity,seats,vip,crowd,tickets,boxes,shop,expenses,net:tickets+boxes+shop-expenses,boost:Math.round(boost*100)/100};
 }
 export type Gate=ReturnType<typeof gate>;
 export function supportDelta(report:Gate,margin:number){
  return (margin>0?4:margin===0?1:-3)+(report.fan_day?3:0)+(report.ticket<=30?2:report.ticket>90?-4:0);
 }
-export async function quoteGate(c:pg.PoolClient,clubId:string){
+export async function quoteGate(c:pg.PoolClient,clubId:string,boost=1){
  const {rows:[s]}=await c.query(`SELECT cl.sport,cl.support,cl.ticket,cl.suite_price,cl.fan_day,co.fans,COALESCE(f.level,1) AS level
  FROM dynasty.clubs cl JOIN dynasty.companies co ON cl.company_id=co.id
  LEFT JOIN dynasty.company_facilities f ON f.club_id=cl.id AND f.kind='arena' WHERE cl.id=$1`,[clubId]);
- return gate(s,s.level,Number(s.fans),s.sport);
+ return gate(s,s.level,Number(s.fans),s.sport,boost);
 }
 export async function settleGate(c:pg.PoolClient,h:{id:string;company_id:string},id:string,g:Gate,margin:number){
  const change=supportDelta(g,margin);
