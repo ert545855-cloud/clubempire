@@ -11,7 +11,7 @@ type Ceremony={seasonId:string;endsAt:string;division:number;seen:boolean;awards
 type Cabinet={season_id:string;ends_at:string;division:number;award:string;name:string;position:string|null;stat:Stat;reward:string};
 export type AwardsData={ceremony:Ceremony|null;cabinet:Cabinet[];titles:number;names:Record<string,string>};
 
-const money=(v:string)=>Number(v).toLocaleString('tr-TR')+' ₺';
+const money=(v:string)=>(Number(v)/100).toLocaleString('tr-TR')+' ₺';
 const seasonName=(iso:string)=>new Date(iso).toLocaleDateString('tr-TR',{month:'long',year:'numeric'})+' sezonu';
 function statLine(a:{award:string;stat:Stat}){
  const s=a.stat;if(a.award==='champion')return (s.points??0)+' puan · '+(s.won??0)+'G '+(s.drawn??0)+'B '+(s.lost??0)+'M · averaj '+((s.gf??0)-(s.ga??0));
