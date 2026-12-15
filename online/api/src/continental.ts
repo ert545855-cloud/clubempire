@@ -16,6 +16,7 @@ import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.js';
 import {penaltyShootout} from './continuous-football.js';
 import {recordAppearances} from './lifecycle.js';
 import {grantMatchXp} from './season-pass.js';
+import {writeMatchReport} from './match-report.js';
 import type {MatchAthlete} from './football-physics.js';
 
 export const CUP_NAME='Kıta Kupası';
@@ -110,7 +111,9 @@ export async function processContinental(limit=4){
   await c.query("UPDATE dynasty.continental_games SET status='finished',started_at=clock_timestamp(),finished_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4,shootout=$5,winner_id=$6 WHERE id=$1",[g.id,result.home,result.away,JSON.stringify(result.events),shootout?JSON.stringify(shootout):null,winner]);
   await grantMatchXp(c,'continental',g.id,h.id,a.id,result.home,result.away);
   const stage=g.stage==='group'?'Grup '+g.grp+' · '+g.matchday+'. hafta':g.stage==='semi'?'Yarı final':'Final';
-  await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'cup','football',$2,$3) ON CONFLICT DO NOTHING",['continental:'+g.id,CUP_NAME+' · '+h.name+' '+result.home+' : '+result.away+' '+a.name,stage+(shootout?' · Penaltılarda '+shootout.home+'-'+shootout.away+' · '+(winner===h.id?h.name:a.name)+' kazandı':'')]);
+  const report=writeMatchReport(result.events as any,[h.name,a.name],[result.home,result.away],{id:g.id,competition:'continental',stage});
+  const pens=shootout?'\n\nPenaltı atışlarında '+(winner===h.id?h.name:a.name)+' '+Math.max(shootout.home,shootout.away)+'-'+Math.min(shootout.home,shootout.away)+' kazandı ve tur atladı.':'';
+  await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'cup','football',$2,$3) ON CONFLICT DO NOTHING",['continental:'+g.id,CUP_NAME+' · '+(shootout?(winner===h.id?h.name:a.name)+' penaltılarla tur atladı':report.title),report.body+pens]);
   if(g.stage==='group'){
    if(winner)await pay(c,winner,PRIZES.win,'continental:'+g.id+':win');else{await pay(c,h.id,PRIZES.draw,'continental:'+g.id+':draw:h');await pay(c,a.id,PRIZES.draw,'continental:'+g.id+':draw:a')}
    const {rows:games}=await c.query("SELECT home_id,away_id,home_score,away_score,status,grp FROM dynasty.continental_games WHERE edition_id=$1 AND stage='group'",[ed.id]);
