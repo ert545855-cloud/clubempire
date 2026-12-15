@@ -12,7 +12,7 @@ type Game={id:string;stage:'group'|'semi'|'final';grp:string|null;matchday:numbe
 type Data={name:string;myClub:string|null;qualified?:boolean;prizes:Record<string,string>;history:{number:number;champion:string;crest:Crest|null;finished_at:string}[];
  edition:null|{id:string;number:number;status:'group'|'knockout'|'finished';champion_id:string|null;entries:Entry[];tables:{A:Row[];B:Row[]};games:Game[]}};
 
-const money=(v:string)=>(Number(v)/1e6).toLocaleString('tr-TR',{maximumFractionDigits:1})+' Mn ₺';
+const money=(v:string)=>{const tl=Number(v)/100;return tl>=1e6?(tl/1e6).toLocaleString('tr-TR',{maximumFractionDigits:1})+' Mn ₺':tl.toLocaleString('tr-TR')+' ₺'};
 const when=(iso:string)=>new Date(iso).toLocaleString('tr-TR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const STATUS={group:'Grup aşaması',knockout:'Eleme turları',finished:'Turnuva bitti'};
 
