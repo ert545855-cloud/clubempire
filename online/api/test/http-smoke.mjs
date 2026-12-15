@@ -891,6 +891,13 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   assert.equal((await call('/rivalries/football/'+randomUUID(),undefined,meT)).rival,null);
   const league=await call('/leagues/football',undefined,meT);assert.equal(league.rivals[theirs]?.derby,true,'league view carries derby badges per opponent');
   console.log('Rivalries HTTP smoke: empty state, derby label, mirrored records, head-to-head, league badges');
+  // Lifecycle: career stats per club and the legends wall.
+  const lg=await call('/legends/football',undefined,meT);assert.deepEqual(lg.legends,[]);assert.ok(lg.squad.length>=11&&lg.squad.every(p=>typeof p.age==='number'&&'retiring' in p));assert.ok(Date.parse(lg.nextSeasonAt)>Date.now());
+  const star=lg.squad[0];await db.query('INSERT INTO dynasty.athlete_club_stats(athlete_id,club_id,apps,goals,assists,saves,motm,rating_sum) VALUES($1,$2,4,3,1,0,1,30)',[star.id,mine]);
+  await db.query("INSERT INTO dynasty.club_legends(club_id,athlete_id,name,position,apps,goals,assists,saves,motm,avg_rating,peak_rating,title) VALUES($1,$2,'Eski Kaptan','CB',80,6,4,0,5,7.2,84,'Sadakat simgesi')",[mine,lg.squad.at(-1).id]);
+  const lg2=await call('/legends/football',undefined,meT);assert.equal(lg2.legends[0].title,'Sadakat simgesi');const s2=lg2.squad.find(p=>p.id===star.id);assert.equal(s2.apps,4);assert.equal(s2.avg_rating,7.5);
+  assert.equal((await call('/legends/football',undefined,themT)).legends.length,0,'legends are per club');
+  console.log('Lifecycle HTTP smoke: squad career stats, legends wall, per-club privacy');
  }finally{await db.end()}
 }
 
