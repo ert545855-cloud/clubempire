@@ -27,6 +27,6 @@ test('other clubs never see personality numbers; the trait needs a good scout; o
  const row={id:'x',rating:60,potential:82,...avg,professionalism:18};
  const weak=scoutView(row,{company:'c',scouts:{football:30}},'football'),good=scoutView(row,{company:'c',scouts:{football:70}},'football');
  for(const v of [weak,good])for(const k of Object.keys(avg))assert.equal(k in v,false);
- assert.equal(weak.trait,null);assert.equal(good.trait?.label,'Örnek profesyonel');assert.equal(good.potentialRange.exact,false);
- const own=ownView(row);assert.equal(own.potential,82);assert.equal(own.potentialRange.exact,true);assert.equal(own.personality.professionalism,18);
+ assert.equal(weak.trait,null);assert.equal(good.trait?.label,'Örnek profesyonel');assert.equal(good.potentialRange!.exact,false);
+ const own=ownView(row);assert.equal(own.potential,82);assert.equal(own.potentialRange!.exact,true);assert.equal(own.personality!.professionalism,18);
 });
