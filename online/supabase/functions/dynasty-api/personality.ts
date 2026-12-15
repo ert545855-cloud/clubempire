@@ -62,15 +62,16 @@ export async function viewerOf(c:pg.Pool|pg.PoolClient,userId:string|undefined):
  return {company:rows[0]?.company??null,scouts:Object.fromEntries(rows.filter(r=>r.sport&&r.skill!=null).map(r=>[r.sport,r.skill]))};
 }
 /** Replaces exact potential and personality on someone else's players with what this viewer's scouts can tell. */
-export function scoutView<T extends Record<string,any>>(row:T,viewer:Viewer,sport:string|null,idKey='id'):T{
+type Viewed={potentialRange?:{min:number;max:number;exact:boolean};trait:{key:string;label:string;text:string}|null;personality?:Personality};
+export function scoutView<T extends Record<string,any>>(row:T,viewer:Viewer,sport:string|null,idKey='id'):T&Viewed{
  const id=String(row[idKey]),skill=sport?viewer.scouts[sport]:undefined,radius=scoutRadius(skill);
  const out:Record<string,any>={...row};
  for(const k of PERSONALITY_KEYS)delete out[k];
  if(typeof row.potential==='number'&&typeof row.rating==='number'){const s=scoutedPotential(id,viewer.company??'anon',row.potential,row.rating,radius);out.potential=s.estimate;out.potentialRange={min:s.min,max:s.max,exact:false}}
  out.trait=(skill??0)>=50&&PERSONALITY_KEYS.every(k=>row[k]!=null)?traitOf(pickPersonality(row)):null;
- return out as T;
+ return out as T&Viewed;
 }
 /** Own players: exact potential and full personality. */
-export function ownView<T extends Record<string,any>>(row:T):T{
+export function ownView<T extends Record<string,any>>(row:T):T&Viewed{
  const p=pickPersonality(row);return {...row,potentialRange:{min:row.potential,max:row.potential,exact:true},personality:p,trait:traitOf(p)};
 }
