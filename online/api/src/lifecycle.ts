@@ -55,7 +55,7 @@ export function legendTitle(s:CareerStats,position:string){
 }
 
 /** Adds one competitive match to per-club career stats, exactly once per match key. */
-export async function recordAppearances(c:pg.PoolClient,key:string,homeId:string,awayId:string,events:FootballEvent[]){
+export async function recordAppearances(c:pg.PoolClient,key:string,homeId:string,awayId:string,events:FootballEvent[],seasonId?:string){
  const done=await c.query('INSERT INTO dynasty.athlete_stat_settlements(match_key) VALUES($1) ON CONFLICT DO NOTHING RETURNING match_key',[key]);if(!done.rowCount)return 0;
  const a=analyzeMatch(events,['',''],null,true);if(!a.available)return 0;
  const players=a.players.filter(p=>p.minutes>0);
@@ -65,7 +65,11 @@ export async function recordAppearances(c:pg.PoolClient,key:string,homeId:string
  for(const p of players){if(!ok.has(p.id))continue;const clubId=p.side===0?homeId:awayId;
   await c.query(`INSERT INTO dynasty.athlete_club_stats(athlete_id,club_id,apps,goals,assists,saves,motm,rating_sum) VALUES($1,$2,1,$3,$4,$5,$6,$7)
    ON CONFLICT(athlete_id,club_id) DO UPDATE SET apps=athlete_club_stats.apps+1,goals=athlete_club_stats.goals+$3,assists=athlete_club_stats.assists+$4,saves=athlete_club_stats.saves+$5,motm=athlete_club_stats.motm+$6,rating_sum=athlete_club_stats.rating_sum+$7,last_at=now()`,
-   [p.id,clubId,p.goals,p.assists,p.saves,a.motm?.id===p.id?1:0,p.rating]);n++}
+   [p.id,clubId,p.goals,p.assists,p.saves,a.motm?.id===p.id?1:0,p.rating]);
+  if(seasonId)await c.query(`INSERT INTO dynasty.athlete_season_stats(season_id,athlete_id,club_id,apps,goals,assists,saves,motm,rating_sum) VALUES($1,$2,$3,1,$4,$5,$6,$7,$8)
+   ON CONFLICT(season_id,athlete_id,club_id) DO UPDATE SET apps=athlete_season_stats.apps+1,goals=athlete_season_stats.goals+$4,assists=athlete_season_stats.assists+$5,saves=athlete_season_stats.saves+$6,motm=athlete_season_stats.motm+$7,rating_sum=athlete_season_stats.rating_sum+$8`,
+   [seasonId,p.id,clubId,p.goals,p.assists,p.saves,a.motm?.id===p.id?1:0,p.rating]);
+  n++}
  return n;
 }
 

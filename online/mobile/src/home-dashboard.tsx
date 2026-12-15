@@ -1,6 +1,7 @@
 // Home dashboard: the president's club at a glance — club card, budget, morale and fans,
 // the next league match, the top of the table and shortcuts to the most used screens.
 import React,{useEffect,useState} from 'react';
+import {CeremonyHost} from './ceremony';
 import {nextClubFixture} from './ui-selectors';
 import {ImageBackground,Pressable,StyleSheet,Text,View,ScrollView} from 'react-native';
 import {ART} from './visuals';
@@ -51,7 +52,7 @@ export function HomeDashboard({token,request,branches,cash,fans,navigate,revisio
  const art=sport==='basketball'?ART.basketball:sport==='boxing'?ART.boxing:sport==='esports'?ART.esports:ART.football;
  const crest=(id:string,n:string)=>crests.get(id)??defaultCrest(n);
 
- return <View style={{gap:14}}>
+ return <View style={{gap:14}}>{sport==='football'&&<CeremonyHost sport={sport} token={token} request={request}/>}
   {owned.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sports}>{owned.map(b=><Pressable key={b.sport} accessibilityRole="tab" accessibilityState={{selected:b.sport===sport}} onPress={()=>{setSport(b.sport);setClub(null);setLeague(null)}} style={[s.sport,b.sport===sport&&s.sportOn]}><Text style={[s.sportText,b.sport===sport&&{color:T.gold}]}>{SPORT[b.sport]}</Text></Pressable>)}</ScrollView>}
 
   <Panel gold pad={0}>
