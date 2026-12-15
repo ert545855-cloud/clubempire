@@ -8,7 +8,6 @@ import {settle} from './economy.ts';
 import {company,cashMove,GameError} from './sports.ts';
 import {CHALLENGES} from './challenges.ts';
 import {grantXp} from './season-pass.ts';
-import {hasAdminRole} from './admin-auth.ts';
 
 export type Tier={need:number;gold:number;cash:string;xp:number};
 const EVENT_MS=3*86400000;
@@ -64,19 +63,4 @@ const tierInput=z.object({need:z.number().int().min(1).max(1000),gold:z.number()
 export const eventInput=z.object({metric:z.enum(METRICS as [string,...string[]]),title:z.string().trim().min(3).max(60),description:z.string().trim().max(300),startsAt:z.string().datetime(),endsAt:z.string().datetime(),tiers:z.array(tierInput).min(1).max(5)}).strict()
  .refine(v=>Date.parse(v.endsAt)>Date.parse(v.startsAt)&&Date.parse(v.endsAt)-Date.parse(v.startsAt)<=14*86400000,'Etkinlik en fazla 14 gün sürebilir')
  .refine(v=>v.tiers.every((t,i)=>i===0||t.need>v.tiers[i-1].need),'Basamak hedefleri artan sırada olmalı');
-/** Admins schedule or cancel events (the operations panel uses these). */
-router.post('/admin/events',async(req,res)=>{
- if(!await hasAdminRole(res.locals.user.id))throw new GameError(403,'Yetki yok');
- const v=eventInput.parse(req.body);
- const {rows:[e]}=await pool.query('INSERT INTO dynasty.game_events(metric,title,description,starts_at,ends_at,tiers,created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',[v.metric,v.title,v.description,v.startsAt,v.endsAt,JSON.stringify(v.tiers),res.locals.user.id]);
- await pool.query('INSERT INTO dynasty.admin_audit(admin_id,action,target,reason) VALUES($1,$2,$3,$4)',[res.locals.user.id,'event_create',e.id,v.title]);
- res.status(201).json({id:e.id});
-});
-router.post('/admin/events/:id/cancel',async(req,res)=>{
- if(!await hasAdminRole(res.locals.user.id))throw new GameError(403,'Yetki yok');
- const id=z.string().uuid().parse(req.params.id),v=z.object({reason:z.string().trim().min(3).max(200)}).strict().parse(req.body);
- const r=await pool.query('UPDATE dynasty.game_events SET cancelled_at=now() WHERE id=$1 AND cancelled_at IS NULL AND NOT auto',[id]);if(!r.rowCount)throw new GameError(404,'Etkinlik bulunamadı');
- await pool.query('INSERT INTO dynasty.admin_audit(admin_id,action,target,reason) VALUES($1,$2,$3,$4)',[res.locals.user.id,'event_cancel',id,v.reason]);
- res.json({ok:true});
-});
 export default router;

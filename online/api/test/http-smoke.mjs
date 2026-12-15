@@ -971,14 +971,49 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   const ev=await call('/events',undefined,meT);const live=ev.events.find(e=>e.status==='live'&&e.auto);assert.ok(live,'an automatic event is always running');assert.equal(live.tiers.length,3);
   await call('/events/'+live.id+'/claim/3',{},meT,409);await call('/events/'+randomUUID()+'/claim/1',{},meT,404);
   const evBody={metric:'friendlies',title:'Smoke etkinliği',description:'Test',startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),tiers:[{need:1,gold:5,cash:'1000',xp:5}]};
-  await call('/admin/events',evBody,meT,403);
-  await call('/admin/events',{...evBody,tiers:[{need:2,gold:5,cash:'1000',xp:5},{need:1,gold:5,cash:'1000',xp:5}]},second.token,400);
-  await call('/admin/events',{...evBody,endsAt:new Date(Date.now()+20*86400000).toISOString()},second.token,400);
-  const made2=await call('/admin/events',evBody,second.token,201);
+  const E='/operations/admin/events';
+  await call(E,{...evBody,reason:'smoke etkinliği'},meT,403);
+  await call(E,{...evBody,reason:'smoke etkinliği',tiers:[{need:2,gold:5,cash:'1000',xp:5},{need:1,gold:5,cash:'1000',xp:5}]},second.token,400);
+  await call(E,{...evBody,reason:'smoke etkinliği',endsAt:new Date(Date.now()+20*86400000).toISOString()},second.token,400);
+  await call(E,evBody,second.token,400);
+  const made2=await call(E,{...evBody,reason:'smoke etkinliği'},second.token,201);
   assert.ok((await call('/events',undefined,meT)).events.some(e=>e.id===made2.id&&e.status==='live'));
-  await call('/admin/events/'+made2.id+'/cancel',{reason:'smoke bitti'},second.token);
+  await call(E+'/'+made2.id+'/cancel',{reason:'smoke bitti'},second.token);await call(E+'/'+made2.id+'/cancel',{reason:'smoke bitti'},second.token,404);
+  await call(E+'/'+live.id+'/cancel',{reason:'otomatik iptal'},second.token,404);
   assert.equal((await call('/events',undefined,meT)).events.some(e=>e.id===made2.id),false,'cancelled events disappear');
   console.log('Season pass and events HTTP smoke: 20 levels, XP sources, free claim pays, premium needs pass, claim all, live auto event, admin schedule/validate/cancel');
+  // Live ops panel: announcements, moderation, economy.
+  const AN='/operations/admin/announcements',ends=new Date(Date.now()+86400000).toISOString();
+  await call(AN,{title:'Smoke duyurusu',body:'Merhaba başkanlar',endsAt:ends,reason:'smoke duyurusu'},meT,403);
+  await call(AN,{title:'x',body:'Merhaba',endsAt:ends,reason:'smoke duyurusu'},second.token,400);
+  await call(AN,{title:'Smoke duyurusu',body:'Merhaba başkanlar',endsAt:new Date(Date.now()-1000).toISOString(),reason:'smoke duyurusu'},second.token,400);
+  const an=await call(AN,{title:'Smoke duyurusu '+tag,body:'Merhaba başkanlar',kind:'event',endsAt:ends,notify:true,reason:'smoke duyurusu'},second.token,201);assert.ok(an.notified>=1);
+  await call(AN,{title:'İkinci bildirim',body:'Tekrar',endsAt:ends,notify:true,reason:'smoke duyurusu'},second.token,409);
+  const pinnedAn=await call(AN,{title:'Sabit duyuru '+tag,body:'Bakım yok',pinned:true,endsAt:ends,reason:'smoke duyurusu'},second.token,201);assert.equal(pinnedAn.notified,0);
+  let mineAn=(await call('/announcements',undefined,meT)).announcements;assert.ok(mineAn.some(x=>x.id===an.id)&&mineAn[0].pinned);
+  await call('/announcements/'+an.id+'/read',{},meT);await call('/announcements/'+pinnedAn.id+'/read',{},meT);
+  mineAn=(await call('/announcements',undefined,meT)).announcements;assert.equal(mineAn.some(x=>x.id===an.id),false,'read announcements are hidden');assert.ok(mineAn.some(x=>x.id===pinnedAn.id),'pinned ones stay');
+  const list=await call(AN,undefined,second.token);const row=list.announcements.find(x=>x.id===an.id);assert.equal(row.status,'live');assert.ok(row.reads>=1);
+  await call(AN+'/'+an.id+'/cancel',{reason:'smoke bitti'},second.token);await call(AN+'/'+pinnedAn.id+'/cancel',{reason:'smoke bitti'},second.token);
+  assert.equal((await call('/announcements',undefined,meT)).announcements.some(x=>x.id===pinnedAn.id),false);
+  // Moderation: a reported post is hidden from the panel; alliances can be renamed and disbanded.
+  await call('/community/posts',{body:'Şikâyet edilecek paylaşım '+tag},themT,201);
+  const post=(await call('/community/feed?mode=latest&q='+encodeURIComponent('Şikâyet edilecek paylaşım '+tag),undefined,meT)).posts[0];
+  await call('/community/entries/'+post.id+'/report',{reason:'abuse'},meT);
+  const mod=await call('/operations/admin/moderation',undefined,second.token);const rep=mod.community.find(x=>String(x.entry_id)===String(post.id));assert.ok(rep&&rep.reports>=1);
+  await call('/operations/admin/moderation/community/'+post.id,{action:'hide',reason:'kural ihlali'},meT,403);
+  await call('/operations/admin/moderation/community/'+post.id,{action:'hide',reason:'kural ihlali'},second.token);
+  await call('/operations/admin/moderation/community/'+post.id,{action:'hide',reason:'kural ihlali'},second.token,404);
+  const al=await call('/alliances',{name:'Kötü İsim '+tag,tag:'K'+tag.replace(/[^a-z0-9]/gi,'').slice(0,2).toUpperCase(),open:true},themT);
+  await call('/operations/admin/moderation/alliances/'+al.mine.id,{action:'rename',name:'Temiz İsim '+tag,tag:'TMZ',reason:'uygunsuz isim'},second.token);
+  const renamed=await call('/alliances',undefined,themT);assert.equal(renamed.mine.name,'Temiz İsim '+tag);assert.ok(renamed.mine.feed.some(f=>/Yönetim/.test(f.body)));
+  await call('/operations/admin/moderation/alliances/'+al.mine.id,{action:'disband',reason:'kural ihlali'},second.token);
+  assert.equal((await call('/alliances',undefined,themT)).mine,null);
+  assert.ok((await call('/operations/admin/moderation',undefined,second.token)).log.some(x=>x.action==='moderation_alliance_disband'));
+  // Economy centre.
+  const eco=await call('/operations/admin/economy?days=7',undefined,second.token);assert.equal(eco.days,7);assert.ok(BigInt(eco.totals.cash)>0n);assert.ok(eco.flows.length>0&&eco.richest.length>0);assert.ok(eco.events.some(e=>e.auto));
+  await call('/operations/admin/economy?days=3',undefined,second.token,400);await call('/operations/admin/economy',undefined,meT,403);
+  console.log('Live ops HTTP smoke: announcements (validation, notify cooldown, pinned, reads, cancel), moderation (report, hide, rename, disband, log), economy centre');
  }finally{await db.end()}
 }
 

@@ -2,7 +2,7 @@
 import {api,ADMIN} from '../api.js';
 import {h,icon,ago,date,skeleton,errorBox,act,dialog,empty} from '../ui.js';
 
-const PERM={view:'Görüntüleme',export:'Rapor dışa aktarma','users.moderate':'Uzaklaştırma ve işaretleme','users.notify':'Oyuncuya bildirim','economy.grant':'Para ve altın ödülü','athletes.write':'Sporcu oluşturma ve düzenleme','assets.write':'Görsel varlık yönetimi','team.manage':'Yetki verme','sanctions.decide':'Lig yaptırımı kararı','config.edit':'Canlı ayar taslağı','config.publish':'Canlı ayar yayını ve bakım modu','support.handle':'Destek taleplerini yanıtlama'};
+const PERM={view:'Görüntüleme',export:'Rapor dışa aktarma','users.moderate':'Uzaklaştırma ve işaretleme','users.notify':'Oyuncuya bildirim','economy.grant':'Para ve altın ödülü','athletes.write':'Sporcu oluşturma ve düzenleme','assets.write':'Görsel varlık yönetimi','team.manage':'Yetki verme','sanctions.decide':'Lig yaptırımı kararı','config.edit':'Canlı ayar taslağı','config.publish':'Canlı ayar yayını ve bakım modu','support.handle':'Destek taleplerini yanıtlama','content.publish':'Duyuru ve etkinlik yayını','community.moderate':'Topluluk moderasyonu'};
 export default async function team(main,ctx){
  const body=h('div',{class:'stack'});
  main.append(h('header',{class:'page-head'},h('div',{},h('h1',{text:'Ekip ve yetkiler'}),h('p',{class:'muted',text:'Yönetim paneline yalnız burada rolü olan hesaplar girebilir. Rol değişince üyenin oturumu kapanır.'})),

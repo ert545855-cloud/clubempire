@@ -64,7 +64,7 @@ jobs:
           for i in $(seq 1 12); do
             body=$(curl -fsS "https://$PROJECT_REF.supabase.co/functions/v1/dynasty-api/health" || true)
             echo "$body"
-            if printf '%s' "$body" | jq -e '.ok == true and .game == "SPORTS DYNASTY" and .schema >= 50' >/dev/null; then
+            if printf '%s' "$body" | jq -e '.ok == true and .game == "SPORTS DYNASTY" and .schema >= 51' >/dev/null; then
               code=$(curl -sS -o /dev/null -w '%{http_code}' -H 'expo-protocol-version: 1' -H 'expo-platform: android' -H 'expo-runtime-version: dynasty-00000000000000000000000000000000' -H 'Accept: multipart/mixed' "https://$PROJECT_REF.supabase.co/functions/v1/dynasty-api/ota/preview" || true)
               if [ "$code" = 204 ]; then exit 0; fi
             fi
