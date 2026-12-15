@@ -9,6 +9,7 @@ import {tx} from './db.js';
 import {company,club} from './sports.js';
 import {SPORTS,RULES,createAthlete,type Sport} from './game-rules.js';
 import {analyzeMatch} from './match-analysis.js';
+import {growthFactor,retireShift,pickPersonality,type Personality} from './personality.js';
 import type {FootballEvent} from './football-physics.js';
 
 const SEASON_MS=30*86400000;
@@ -17,15 +18,17 @@ const clamp=(x:number,a:number,b:number)=>Math.max(a,Math.min(b,x));
 const PHYSICAL=new Set(['pace','stamina','physical','speed','reflexes','power','endurance']);
 
 /** One year of development at the new age. `r` returns [0,1). */
-export function develop(age:number,rating:number,potential:number,r:()=>number=Math.random){
- const gap=Math.max(0,potential-rating);let change=0;
- if(age<=21)change=gap?Math.max(1,Math.round(gap*(.15+r()*.2))):0;
- else if(age<=24)change=gap?Math.round(gap*(.05+r()*.15)):0;
+export function develop(age:number,rating:number,potential:number,r:()=>number=Math.random,p:Partial<Personality>={}){
+ const gap=Math.max(0,potential-rating),g=growthFactor(p,age);let change=0;
+ if(age<=21)change=gap?Math.min(gap,Math.max(1,Math.round(gap*(.15+r()*.2)*g))):0;
+ else if(age<=24)change=gap?Math.min(gap,Math.round(gap*(.05+r()*.15)*g)):0;
  else if(age<=28)change=gap&&r()<.4?1:0;
  else if(age<=30)change=r()<.35?-1:0;
  else if(age<=32)change=-1-Math.floor(r()*2);
  else if(age<=34)change=-2-Math.floor(r()*2);
  else change=-3-Math.floor(r()*3);
+ // Model professionals look after themselves and fade a little slower.
+ if(change<0&&(p.professionalism??10)>=15&&r()<.5)change+=1;
  const next=clamp(rating+change,25,99);
  const nextPotential=age>=31?next:age>=28?Math.max(next,potential-1):Math.max(next,potential);
  // Physical qualities fade first; technique lasts longer.
@@ -33,9 +36,10 @@ export function develop(age:number,rating:number,potential:number,r:()=>number=M
  return {rating:next,potential:nextPotential,change,attr};
 }
 /** Chance to announce retirement this season. Stars play a little longer. */
-export function retireChance(age:number,rating:number){
+export function retireChance(age:number,rating:number,p:Partial<Personality>={}){
+ if(age<33)return 0;
  const base=age<33?0:age===33?.15:age===34?.3:age===35?.5:age===36?.7:1;
- return clamp(base-(rating>=85?.1:0),0,1);
+ return clamp(base-(rating>=85?.1:0)+retireShift(p),0,1);
 }
 export type CareerStats={apps:number;goals:number;assists:number;saves:number;motm:number;rating_sum:number};
 export function isLegend(s:CareerStats){const avg=s.apps?s.rating_sum/s.apps:0;return s.apps>=25||s.goals>=15||(s.apps>=12&&avg>=7.3)||s.motm>=6}
@@ -51,7 +55,7 @@ export function legendTitle(s:CareerStats,position:string){
 }
 
 /** Adds one competitive match to per-club career stats, exactly once per match key. */
-export async function recordAppearances(c:pg.PoolClient,key:string,homeId:string,awayId:string,events:FootballEvent[]){
+export async function recordAppearances(c:pg.PoolClient,key:string,homeId:string,awayId:string,events:FootballEvent[],seasonId?:string){
  const done=await c.query('INSERT INTO dynasty.athlete_stat_settlements(match_key) VALUES($1) ON CONFLICT DO NOTHING RETURNING match_key',[key]);if(!done.rowCount)return 0;
  const a=analyzeMatch(events,['',''],null,true);if(!a.available)return 0;
  const players=a.players.filter(p=>p.minutes>0);
@@ -61,7 +65,11 @@ export async function recordAppearances(c:pg.PoolClient,key:string,homeId:string
  for(const p of players){if(!ok.has(p.id))continue;const clubId=p.side===0?homeId:awayId;
   await c.query(`INSERT INTO dynasty.athlete_club_stats(athlete_id,club_id,apps,goals,assists,saves,motm,rating_sum) VALUES($1,$2,1,$3,$4,$5,$6,$7)
    ON CONFLICT(athlete_id,club_id) DO UPDATE SET apps=athlete_club_stats.apps+1,goals=athlete_club_stats.goals+$3,assists=athlete_club_stats.assists+$4,saves=athlete_club_stats.saves+$5,motm=athlete_club_stats.motm+$6,rating_sum=athlete_club_stats.rating_sum+$7,last_at=now()`,
-   [p.id,clubId,p.goals,p.assists,p.saves,a.motm?.id===p.id?1:0,p.rating]);n++}
+   [p.id,clubId,p.goals,p.assists,p.saves,a.motm?.id===p.id?1:0,p.rating]);
+  if(seasonId)await c.query(`INSERT INTO dynasty.athlete_season_stats(season_id,athlete_id,club_id,apps,goals,assists,saves,motm,rating_sum) VALUES($1,$2,$3,1,$4,$5,$6,$7,$8)
+   ON CONFLICT(season_id,athlete_id,club_id) DO UPDATE SET apps=athlete_season_stats.apps+1,goals=athlete_season_stats.goals+$4,assists=athlete_season_stats.assists+$5,saves=athlete_season_stats.saves+$6,motm=athlete_season_stats.motm+$7,rating_sum=athlete_season_stats.rating_sum+$8`,
+   [seasonId,p.id,clubId,p.goals,p.assists,p.saves,a.motm?.id===p.id?1:0,p.rating]);
+  n++}
  return n;
 }
 
@@ -104,17 +112,17 @@ export async function lifecycleTick(now=Date.now(),only?:string[]){
   const {rows:leaving}=await c.query(`SELECT a.id,a.name,a.position,a.club_id,coalesce(cl.sport,a.free_agent_sport) AS sport,a.rating,a.peak_rating,cl.ai_strength IS NOT NULL AS ai,co.owner_id AS owner,cl.name AS club_name
    FROM dynasty.athletes a LEFT JOIN dynasty.clubs cl ON cl.id=a.club_id LEFT JOIN dynasty.companies co ON co.id=cl.company_id WHERE a.retiring AND a.retired_at IS NULL${scope} FOR UPDATE OF a`,args);
   let legends=0;for(const a of leaving)legends+=await retire(c,a);
-  const {rows:active}=await c.query("SELECT a.id,a.age,a.rating,a.potential,a.attributes,a.value::text AS value,a.peak_rating FROM dynasty.athletes a WHERE a.retired_at IS NULL"+scope+" FOR UPDATE",args);
+  const {rows:active}=await c.query("SELECT a.id,a.age,a.rating,a.potential,a.attributes,a.value::text AS value,a.peak_rating,a.professionalism,a.ambition,a.temperament,a.loyalty,a.pressure FROM dynasty.athletes a WHERE a.retired_at IS NULL"+scope+" FOR UPDATE",args);
   const ids:string[]=[],ages:number[]=[],ratings:number[]=[],potentials:number[]=[],attrs:string[]=[],values:string[]=[],peaks:number[]=[];
-  for(const a of active){const age=a.age+1,d=develop(age,a.rating,a.potential);
+  for(const a of active){const age=a.age+1,d=develop(age,a.rating,a.potential,Math.random,pickPersonality(a));
    const at=Object.fromEntries(Object.entries((a.attributes??{}) as Record<string,number>).map(([k,v])=>[k,typeof v==='number'?clamp(v+d.attr(k),25,99):v]));
    const value=BigInt(a.value)*BigInt(Math.max(10,Math.round(100*(1+.07*d.change)*(age>=31?.85:1))))/100n;
    ids.push(a.id);ages.push(age);ratings.push(d.rating);potentials.push(d.potential);attrs.push(JSON.stringify(at));values.push((value>1000n?value:1000n).toString());peaks.push(Math.max(a.peak_rating??a.rating,d.rating))}
   if(ids.length)await c.query(`UPDATE dynasty.athletes a SET age=v.age,rating=v.rating,potential=v.potential,attributes=v.attributes::jsonb,value=v.value::bigint,peak_rating=v.peak
    FROM unnest($1::uuid[],$2::int[],$3::int[],$4::int[],$5::text[],$6::text[],$7::int[]) AS v(id,age,rating,potential,attributes,value,peak) WHERE a.id=v.id`,[ids,ages,ratings,potentials,attrs,values,peaks]);
-  const {rows:veterans}=await c.query(`SELECT a.id,a.name,a.age,a.rating,co.owner_id AS owner FROM dynasty.athletes a LEFT JOIN dynasty.clubs cl ON cl.id=a.club_id LEFT JOIN dynasty.companies co ON co.id=cl.company_id AND cl.ai_strength IS NULL
+  const {rows:veterans}=await c.query(`SELECT a.id,a.name,a.age,a.rating,a.ambition,a.professionalism,co.owner_id AS owner FROM dynasty.athletes a LEFT JOIN dynasty.clubs cl ON cl.id=a.club_id LEFT JOIN dynasty.companies co ON co.id=cl.company_id AND cl.ai_strength IS NULL
    WHERE a.retired_at IS NULL AND NOT a.retiring AND a.age>=33${scope}`,args);
-  const announced=veterans.filter(v=>Math.random()<retireChance(v.age,v.rating));
+  const announced=veterans.filter(v=>Math.random()<retireChance(v.age,v.rating,v));
   if(announced.length)await c.query('UPDATE dynasty.athletes SET retiring=true WHERE id=ANY($1::uuid[])',[announced.map(v=>v.id)]);
   for(const v of announced)if(v.owner)await c.query("INSERT INTO dynasty.notifications(user_id,kind,body) VALUES($1,'squad',$2)",[v.owner,v.name+' ('+v.age+') bu sezonun sonunda futbolu bırakacağını açıkladı. Yerine oyuncu bulmak için bir sezonun var.']);
   await c.query('UPDATE dynasty.lifecycle_ticks SET aged=$2,retired=$3,announced=$4,regens=$3 WHERE epoch=$1',[epoch,ids.length,leaving.length,announced.length]);

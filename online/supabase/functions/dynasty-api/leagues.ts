@@ -2,6 +2,9 @@ import {evaluateBoard} from './board.ts';
 import {quoteGate,settleGate} from './matchday.ts';
 import {recordMeeting,heatBetween,crowdBoost,derbySwing,rivalsOf} from './rivalries.ts';
 import {recordAppearances} from './lifecycle.ts';
+import {MORALE_SQL} from './personality.ts';
+import {grantMatchXp} from './season-pass.ts';
+import {writeMatchReport} from './match-report.ts';
 import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.ts';
 import {footballSquads} from './match-squad.ts';
 import {LIVE_SECONDS,liveSim} from './live-match.ts';
@@ -83,12 +86,18 @@ export async function processMatches(budget:{starts:number}){
  if(m.gate&&h.ai_strength===null)await settleGate(c,h,m.id,m.gate,result.home-result.away);
  await settleMatchDiscipline(c,'league:'+m.id,h.sport,result.events,true);
  const rivalry=await recordMeeting(c,'league:'+m.id,h.sport,h.id,a.id,result.home,result.away,result.events??[]);
- if(h.sport==='football')await recordAppearances(c,'league:'+m.id,h.id,a.id,result.events??[]);
+ if(h.sport==='football')await recordAppearances(c,'league:'+m.id,h.id,a.id,result.events??[],m.season_id);
+ await grantMatchXp(c,'league',m.id,h.id,a.id,result.home,result.away);
+ // Full match report replaces the one-line result the database trigger wrote.
+ {const {rows:table}=await c.query(tableSQL,[m.season_id]);const {rows:[entry]}=await c.query('SELECT division FROM dynasty.competition_entries WHERE season_id=$1 AND club_id=$2',[m.season_id,h.id]);
+  const peers=table.filter((x:any)=>x.division===(entry?.division??x.division)),pos=(id:string)=>{const i=peers.findIndex((x:any)=>x.id===id);return i<0?null:{rank:i+1,points:peers[i].points,peers:peers.length}};
+  const report=writeMatchReport(result.events??[],[h.name,a.name],[result.home,result.away],{id:m.id,competition:'league',derby:rivalry?.derby?{label:'Derbi',heat:rivalry.before}:null,table:entry?{division:entry.division,home:pos(h.id),away:pos(a.id)}:null},h.sport);
+  await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'match',$2,$3,$4) ON CONFLICT(event_key) DO UPDATE SET title=excluded.title,body=excluded.body",['match:'+m.id,h.sport,report.title,report.body])}
  if(rivalry?.derby&&result.home!==result.away){const [w,l]=result.home>result.away?[h,a]:[a,h];await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'match',$2,$3,$4) ON CONFLICT DO NOTHING",['derby:'+m.id,h.sport,w.name+' derbiyi kazandı',w.name+' · '+Math.max(result.home,result.away)+' - '+Math.min(result.home,result.away)+' · '+l.name+(rivalry.late?' · son dakika golüyle':'')+' · Rekabet ateşi '+Math.round(rivalry.after)])}
  await c.query("UPDATE dynasty.matches SET status='finished',finished_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);
  for(const [cl,score,opponent] of [[h,result.home,result.away],[a,result.away,result.home]] as const){
  const win=score>opponent,draw=score===opponent,swing=derbySwing(rivalry?.before??0,win,draw);
- await c.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+$2)),form=greatest(0,least(100,form+$3)),condition=greatest(0,condition-$4) WHERE club_id=$1',[cl.id,(win?4:draw?1:-3)+swing.morale,win?3:draw?0:-2,h.sport==='football'&&result.events.some((e:any)=>e.simulation==='continuous')?0:8]);
+ await c.query('UPDATE dynasty.athletes SET morale=greatest(0,least(100,morale+'+MORALE_SQL('$2::int','$5::int')+')),form=greatest(0,least(100,form+$3)),condition=greatest(0,condition-$4) WHERE club_id=$1',[cl.id,win?4:draw?1:-3,win?3:draw?0:-2,h.sport==='football'&&result.events.some((e:any)=>e.simulation==='continuous')?0:8,swing.morale]);
  if(h.sport!=='football'&&randomInt(100)<10)await c.query("UPDATE dynasty.athletes SET injured_until=clock_timestamp()+interval '6 hours' WHERE id=(SELECT id FROM dynasty.athletes WHERE club_id=$1 AND (injured_until IS NULL OR injured_until<=clock_timestamp()) ORDER BY random() LIMIT 1)",[cl.id]);
  await cashMove(c,cl.company_id,'league_income',win?500000n:draw?250000n:100000n,'match:'+m.id);
  await c.query('UPDATE dynasty.companies SET reputation=reputation+$2,fans=fans+$3 WHERE id=$1',[cl.company_id,(win?5:2)+swing.reputation,(win?100:30)+swing.fans]);

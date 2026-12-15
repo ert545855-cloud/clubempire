@@ -5,6 +5,7 @@ import {pool,tx} from './db.js';
 import {settle} from './economy.js';
 import {company,club,cashMove,rates,GameError} from './sports.js';
 import {SPORTS} from './game-rules.js';
+import {scoutView,viewerOf} from './personality.js';
 const router=Router(),empty=z.object({}).strict(),uuid=z.string().uuid(),sport=z.enum(SPORTS);
 const fail=(m:string,status=409):never=>{throw new GameError(status,m)};
 const admin=(id:string)=>(process.env.DYNASTY_ADMIN_IDS??'').split(',').map(x=>x.trim()).includes(id);
@@ -23,7 +24,7 @@ export async function releaseExpiredContracts(){
  });
 }
 router.get('/free-agents',async(req,res)=>{
- const v=z.object({sport:sport.optional()}).strict().parse(req.query);const {rows}=await pool.query("SELECT id,name,age,position,rating,potential,value,free_agent_sport AS sport,(value/5)::text AS signing_fee,(ceil(rating::numeric/5)*5)::text AS wage_per_min FROM dynasty.athletes WHERE club_id IS NULL AND ($1::text IS NULL OR free_agent_sport=$1) ORDER BY rating DESC,id LIMIT 50",[v.sport??null]);res.json({athletes:rows});
+ const v=z.object({sport:sport.optional()}).strict().parse(req.query);const {rows}=await pool.query("SELECT id,name,age,position,rating,potential,value,professionalism,ambition,temperament,loyalty,pressure,free_agent_sport AS sport,(value/5)::text AS signing_fee,(ceil(rating::numeric/5)*5)::text AS wage_per_min FROM dynasty.athletes WHERE club_id IS NULL AND ($1::text IS NULL OR free_agent_sport=$1) ORDER BY rating DESC,id LIMIT 50",[v.sport??null]);const viewer=await viewerOf(pool,res.locals.user.id);res.json({athletes:rows.map(r=>scoutView(r,viewer,r.sport))});
 });
 router.post('/free-agents/:id/sign',async(req,res)=>{
  const aid=uuid.parse(req.params.id);empty.parse(req.body);const uid=res.locals.user.id;
@@ -36,22 +37,7 @@ router.post('/free-agents/:id/sign',async(req,res)=>{
  await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'transfer',$2,$3,$4) ON CONFLICT DO NOTHING",['free-agent:'+contract.id,a.free_agent_sport,a.name+' yeni kulübünde',cl.name+' ile 90 günlük serbest oyuncu sözleşmesi · İmza bedeli '+(Number(BigInt(a.value)/5n)/100).toFixed(2)+' oyun ₺']);return {ok:true};
  }));
 });
-const TIERS=[{tier:1,xp:20,sku:'season_badge',name:'Sezon rozeti'},{tier:2,xp:50,sku:'season_silver',name:'Gümüş sezon unvanı'},{tier:3,xp:100,sku:'season_gold',name:'Altın sezon unvanı'},{tier:4,xp:150,sku:'season_platinum',name:'Platin sezon unvanı'},{tier:5,xp:220,sku:'season_champion',name:'Şampiyon sezon unvanı'}];
-async function pass(c:pg.PoolClient,id:string){
- const {rows:[x]}=await c.query("SELECT floor(extract(epoch FROM now())/2592000)::text AS period,to_timestamp((floor(extract(epoch FROM now())/2592000)+1)*2592000) AS ends_at");
- const {rows:[p]}=await c.query("SELECT coalesce(sum(gold),0)::int AS xp FROM dynasty.reward_claims WHERE company_id=$1 AND claimed_at>=to_timestamp($2::bigint*2592000)",[id,x.period]);
- const active=!!(await c.query("SELECT 1 FROM dynasty.entitlements WHERE company_id=$1 AND sku='season_pass' AND expires_at>now()",[id])).rowCount;
- const {rows:claims}=await c.query('SELECT tier FROM dynasty.season_pass_claims WHERE company_id=$1 AND period=$2',[id,x.period]);
- return {period:x.period,endsAt:x.ends_at,xp:p.xp,active,tiers:TIERS.map(t=>({...t,claimed:claims.some(y=>y.tier===t.tier)}))};
-}
-router.get('/season-pass',async(_req,res)=>res.json(await tx(async c=>pass(c,await company(c,res.locals.user.id)))));
-router.post('/season-pass/:tier/claim',async(req,res)=>{
- empty.parse(req.body);const tier=z.coerce.number().int().min(1).max(5).parse(req.params.tier);
- res.json(await tx(async c=>{const id=await company(c,res.locals.user.id);await settle(c,id);const p=await pass(c,id),t=p.tiers.find(x=>x.tier===tier)!;if(!p.active||p.xp<t.xp)return fail('Aktif sezon kartı veya deneyim puanı gerekli');
- if(!(await c.query('INSERT INTO dynasty.season_pass_claims(company_id,period,tier) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING tier',[id,p.period,tier])).rowCount)return fail('Ödül alındı');
- await c.query('INSERT INTO dynasty.entitlements(company_id,sku,expires_at) VALUES($1,$2,$3) ON CONFLICT(company_id,sku) DO UPDATE SET expires_at=excluded.expires_at',[id,t.sku,p.endsAt]);return {ok:true};
- }));
-});
+// The season pass moved to season-pass.ts.
 const commentId=z.string().regex(/^[1-9][0-9]{0,17}$/);
 router.post('/news/comments/:id/report',async(req,res)=>{const id=commentId.parse(req.params.id),v=z.object({reason:z.string().trim().min(3).max(200)}).strict().parse(req.body),uid=res.locals.user.id;
  const q=await pool.query("INSERT INTO dynasty.news_comment_reports(comment_id,reporter_id,reason) SELECT id,$2,$3 FROM dynasty.news_comments WHERE id=$1 AND author_id<>$2 AND NOT hidden ON CONFLICT DO NOTHING RETURNING comment_id",[id,uid,v.reason]);if(!q.rowCount)return fail('Yorum yok veya bildirildi',404);res.json({ok:true});

@@ -8,6 +8,7 @@ import {settle} from './economy.js';
 import {GameError,company,club,cashMove,rates,completeUpgrades,ownedAthlete,athleteNotListed} from './sports.js';
 import {SPORTS,RULES,createAthlete,clubUniqueName,type Sport} from './game-rules.js';
 import {holdingLevel} from './competition-rules.js';
+import {scoutedPotential,scoutRadius} from './personality.js';
 const router=Router();
 const sportParam=z.enum(SPORTS), uuid=z.string().uuid(), empty=z.object({}).strict();
 const fail=(m:string,status=409):never=>{throw new GameError(status,m)};
@@ -23,6 +24,7 @@ router.get('/management/:sport',async(req,res)=>{
   const {rows:[scout]}=await c.query("SELECT id,completes_at,candidate->>'region' AS region,candidate->>'target' AS target,CASE WHEN completes_at<=clock_timestamp() THEN candidate ELSE NULL END AS candidate FROM dynasty.scout_assignments WHERE club_id=$1 AND resolved_at IS NULL",[cl.id]);
   const {rows:athletes}=await c.query('SELECT id,name,condition,injured_until FROM dynasty.athletes WHERE club_id=$1 ORDER BY condition,id',[cl.id]);
   const {rows:staff}=await c.query('SELECT role,skill FROM dynasty.employees WHERE club_id=$1',[cl.id]);
+  if(scout?.candidate){const skill=staff.find((x:{role:string})=>x.role==='scout')?.skill??null,r=scoutedPotential(scout.id,id,scout.candidate.potential,scout.candidate.rating,scoutRadius(skill));scout.candidate={...scout.candidate,potential:r.estimate,potentialRange:{min:r.min,max:r.max,exact:false}}}
   const bonus=await socialBonus(c,res.locals.user.id);return {routes,positions:[...new Set(RULES[sport].positions)],socialBonus:bonus,tactic:cl.tactic,contracts,scout:scout??null,athletes,staff,reputation:co.reputation,sponsors:SPONSORS.map(x=>({...x,payout:(x.payout*BigInt(100+bonus)/100n).toString()}))};
  }));
 });

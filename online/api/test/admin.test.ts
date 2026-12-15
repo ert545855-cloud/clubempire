@@ -9,6 +9,9 @@ test('admin roles: founder and super admin hold every permission, read-only only
  assert.deepEqual(permissionsOf('founder').sort(),[...PERMISSIONS].sort());
  assert.deepEqual(permissionsOf('read_only'),['view']);
  for(const r of ADMIN_ROLES){assert.ok(permissionsOf(r).includes('view'),r);assert.ok(ROLE_LABELS[r],r)}
+ assert.ok(permissionsOf('moderator').includes('community.moderate')&&!permissionsOf('moderator').includes('content.publish'));
+ assert.ok(permissionsOf('economy_admin').includes('content.publish')&&!permissionsOf('economy_admin').includes('community.moderate'));
+ assert.ok(!permissionsOf('analyst').includes('content.publish')&&!permissionsOf('support').includes('community.moderate'));
  assert.ok(!permissionsOf('moderator').includes('economy.grant'));assert.ok(!permissionsOf('economy_admin').includes('team.manage'));
  assert.deepEqual(permissionsOf(null),[]);
 });
