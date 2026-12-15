@@ -4,6 +4,7 @@ import {Router} from 'express';
 import {z} from 'zod';
 import type pg from 'pg';
 import {pool,tx} from './db.js';
+import {settle} from './economy.js';
 import {company,club,cashMove} from './sports.js';
 import {SPORTS} from './game-rules.js';
 import {tableSQL} from './leagues.js';
@@ -63,7 +64,7 @@ export async function presentDueAwards(limit=2,only?:string){
     await c.query('INSERT INTO dynasty.season_awards(season_id,division,award,slot,club_id,athlete_id,name,club_name,position,stat,reward) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
      [s.id,division,w.award,w.slot,w.club_id,w.athlete_id,w.name,w.club_name,w.position,JSON.stringify(w.stat),reward.toString()]);
     if(w.athlete_id)await c.query('UPDATE dynasty.athletes SET morale=least(100,morale+$2),value=value*$3/100 WHERE id=$1 AND club_id=$4',[w.athlete_id,w.award==='best_xi'?5:10,w.award==='best_xi'?102:105,w.club_id]);
-    if(reward>0n&&owner)await cashMove(c,owner.company_id,'season_award',reward,'award:'+s.id+':'+w.award+':'+w.slot);
+    if(reward>0n&&owner){await settle(c,owner.company_id);await cashMove(c,owner.company_id,'season_award',reward,'award:'+s.id+':'+w.award+':'+w.slot)}
     if(w.award!=='best_xi')await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'club',$2,$3,$4) ON CONFLICT DO NOTHING",
      ['award:'+s.id+':'+division+':'+w.award,s.sport,division+'. Lig '+AWARD_NAMES[w.award]+': '+w.name,w.award==='champion'?w.stat.points+' puan · '+w.stat.won+' galibiyet · averaj '+(w.stat.gf-w.stat.ga):w.club_name+' · '+w.stat.apps+' maç · '+w.stat.goals+' gol · '+w.stat.assists+' asist · ort. '+w.stat.rating]);
    }

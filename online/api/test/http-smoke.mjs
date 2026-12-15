@@ -922,6 +922,12 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
    assert.equal((await call('/awards/football',undefined,themT)).ceremony,null,'clubs outside that league see no ceremony');
   }finally{for(const t of ['season_rewards','competition_entries'])await db.query('DELETE FROM dynasty.'+t+' WHERE season_id=$1',[old.id]);await db.query('DELETE FROM dynasty.seasons WHERE id=$1',[old.id])}
   console.log('Awards HTTP smoke: empty state, ceremony with my awards and rank, seen once, strict body, league privacy');
+  // Continental cup: public state, prize table, analysis only for participants.
+  const cc=await call('/continental/football',undefined,meT);assert.equal(cc.name,'Kıta Kupası');assert.equal(cc.prizes.champion,'5000000');assert.ok(Array.isArray(cc.history));
+  if(cc.edition){assert.equal(cc.edition.entries.length,8);assert.ok(cc.edition.tables.A.length===4&&cc.edition.tables.B.length===4)}else assert.equal(cc.qualified,undefined);
+  await call('/live-matches/continental/'+randomUUID()+'/analysis',undefined,meT,404);
+  await call('/live-matches/continental/'+randomUUID(),undefined,meT,400);
+  console.log('Continental HTTP smoke: state, prizes, analysis-only kind');
  }finally{await db.end()}
 }
 
