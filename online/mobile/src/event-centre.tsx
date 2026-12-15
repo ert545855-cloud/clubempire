@@ -9,7 +9,7 @@ type GameEvent={id:string;metric:string;title:string;description:string;starts_a
 type Prize={cash:string|null;gold:number;name:string|null;claimed:boolean};
 type Pass={period:string;endsAt:string;xp:number;level:number;xpPerLevel:number;active:boolean;levels:{level:number;xp:number;free:Prize;premium:Prize}[];sources:{source:string;xp:number}[]};
 
-const money=(v:string)=>Number(v)>=1e6?(Number(v)/1e6).toLocaleString('tr-TR',{maximumFractionDigits:1})+' Mn ₺':(Number(v)/1e3).toLocaleString('tr-TR')+' bin ₺';
+const money=(v:string)=>{const tl=Number(v)/100;return tl>=1e6?(tl/1e6).toLocaleString('tr-TR',{maximumFractionDigits:1})+' Mn ₺':tl>=1e4?(tl/1e3).toLocaleString('tr-TR',{maximumFractionDigits:1})+' bin ₺':tl.toLocaleString('tr-TR')+' ₺'};
 const until=(iso:string)=>{const ms=Date.parse(iso)-Date.now();if(ms<=0)return 'bitti';const d=Math.floor(ms/86400000),h=Math.floor(ms%86400000/3600000),m=Math.floor(ms%3600000/60000);return d?d+'g '+h+'s':h?h+'s '+m+'dk':m+'dk'};
 const SOURCE:Record<string,string>={rewards:'Görev ve giriş ödülleri',league:'Lig maçları',continental:'Kıta Kupası',event:'Etkinlikler'};
 
