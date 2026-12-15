@@ -142,8 +142,8 @@ await call('/rewards/club/claim',{},seller,409);
 await call('/rewards/holding/claim',{},seller);
 await call('/rewards/train/claim',{},seller);await call('/rewards/practice/claim',{},seller);await call('/rewards/post/claim',{},seller);
 await call('/shop/season_pass/buy',{},seller);
-const pass=await call('/season-pass',undefined,seller);assert.equal(pass.active,true);assert.ok(pass.xp>=125);await call('/season-pass/1/claim',{},seller);await call('/season-pass/1/claim',{},seller,409);
-assert.ok((await call('/season-pass',undefined,seller)).tiers[0].claimed);
+const pass=await call('/season-pass',undefined,seller);assert.equal(pass.active,true);assert.ok(pass.xp>=125);assert.equal(pass.tiers[0].xp,160,'legacy tier 1 is premium level 4');
+if(pass.level>=4){await call('/season-pass/1/claim',{},seller);await call('/season-pass/1/claim',{},seller,409);assert.ok((await call('/season-pass',undefined,seller)).tiers[0].claimed)}else await call('/season-pass/1/claim',{},seller,409);
 await call('/shop/gold_frame/buy',{},seller);
 assert.ok((await call('/shop',undefined,seller)).owned.some(x=>x.sku==='gold_frame'));
 await call('/admin/overview',undefined,buyer,403);
@@ -957,6 +957,28 @@ if(process.env.TEST_DATABASE_URL&&process.env.DATABASE_URL===process.env.TEST_DA
   const after=await call('/alliances',undefined,themT);assert.equal(after.mine.role,'leader','leadership passes on');assert.ok(after.mine.feed.some(x=>/liderlik/i.test(x.body)));
   await call('/alliances/leave',{},themT);assert.equal((await call('/alliances',undefined,themT)).list.some(x=>x.id===made.mine.id),false,'empty alliance is dissolved');
   console.log('Challenges and alliances HTTP smoke: weekly list, claim guards, create, join, invite code, roles, kick, leave, dissolve');
+  // Season pass v2 and the event centre.
+  const sp=await call('/season-pass',undefined,meT);assert.equal(sp.levels.length,20);assert.equal(sp.xpPerLevel,40);assert.equal(sp.tiers.length,5,'legacy tiers stay for older clients');
+  await call('/season-pass/claim',{level:20,track:'free'},meT,409);await call('/season-pass/claim',{level:1},meT,400);
+  const {rows:[myCo]}=await db.query('SELECT company_id FROM dynasty.clubs WHERE id=$1',[mine]);
+  await db.query("INSERT INTO dynasty.pass_xp(company_id,key,period,xp,source) VALUES($1,'smoke:'||$2,floor(extract(epoch FROM now())/2592000)::text,90,'league')",[myCo.company_id,tag]);
+  const sp2=await call('/season-pass',undefined,meT);assert.ok(sp2.level>=2);assert.ok(sp2.sources.some(x=>x.source==='league'&&x.xp>=90));
+  const cashBefore=BigInt((await call('/me',undefined,meT)).finances.cash);
+  const sp3=await call('/season-pass/claim',{level:1,track:'free'},meT);assert.equal(sp3.levels[0].free.claimed,true);
+  assert.ok(BigInt((await call('/me',undefined,meT)).finances.cash)>cashBefore,'free track pays cash');
+  await call('/season-pass/claim',{level:1,track:'free'},meT,409);await call('/season-pass/claim',{level:1,track:'premium'},meT,403);
+  const sp4=await call('/season-pass/claim',{all:true},meT);assert.ok(sp4.levels.filter(l=>l.level<=sp4.level).every(l=>l.free.claimed));await call('/season-pass/claim',{all:true},meT,409);
+  const ev=await call('/events',undefined,meT);const live=ev.events.find(e=>e.status==='live'&&e.auto);assert.ok(live,'an automatic event is always running');assert.equal(live.tiers.length,3);
+  await call('/events/'+live.id+'/claim/3',{},meT,409);await call('/events/'+randomUUID()+'/claim/1',{},meT,404);
+  const evBody={metric:'friendlies',title:'Smoke etkinliği',description:'Test',startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),tiers:[{need:1,gold:5,cash:'1000',xp:5}]};
+  await call('/admin/events',evBody,meT,403);
+  await call('/admin/events',{...evBody,tiers:[{need:2,gold:5,cash:'1000',xp:5},{need:1,gold:5,cash:'1000',xp:5}]},second.token,400);
+  await call('/admin/events',{...evBody,endsAt:new Date(Date.now()+20*86400000).toISOString()},second.token,400);
+  const made2=await call('/admin/events',evBody,second.token,201);
+  assert.ok((await call('/events',undefined,meT)).events.some(e=>e.id===made2.id&&e.status==='live'));
+  await call('/admin/events/'+made2.id+'/cancel',{reason:'smoke bitti'},second.token);
+  assert.equal((await call('/events',undefined,meT)).events.some(e=>e.id===made2.id),false,'cancelled events disappear');
+  console.log('Season pass and events HTTP smoke: 20 levels, XP sources, free claim pays, premium needs pass, claim all, live auto event, admin schedule/validate/cancel');
  }finally{await db.end()}
 }
 

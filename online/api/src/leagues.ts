@@ -3,6 +3,7 @@ import {quoteGate,settleGate} from './matchday.js';
 import {recordMeeting,heatBetween,crowdBoost,derbySwing,rivalsOf} from './rivalries.js';
 import {recordAppearances} from './lifecycle.js';
 import {MORALE_SQL} from './personality.js';
+import {grantMatchXp} from './season-pass.js';
 import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.js';
 import {footballSquads} from './match-squad.js';
 import {LIVE_SECONDS,liveSim} from './live-match.js';
@@ -82,6 +83,7 @@ export async function processMatches(){
  await settleMatchDiscipline(c,'league:'+m.id,h.sport,result.events,true);
  const rivalry=await recordMeeting(c,'league:'+m.id,h.sport,h.id,a.id,result.home,result.away,result.events??[]);
  if(h.sport==='football')await recordAppearances(c,'league:'+m.id,h.id,a.id,result.events??[],m.season_id);
+ await grantMatchXp(c,'league',m.id,h.id,a.id,result.home,result.away);
  if(rivalry?.derby&&result.home!==result.away){const [w,l]=result.home>result.away?[h,a]:[a,h];await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'match',$2,$3,$4) ON CONFLICT DO NOTHING",['derby:'+m.id,h.sport,w.name+' derbiyi kazandı',w.name+' · '+Math.max(result.home,result.away)+' - '+Math.min(result.home,result.away)+' · '+l.name+(rivalry.late?' · son dakika golüyle':'')+' · Rekabet ateşi '+Math.round(rivalry.after)])}
  await c.query("UPDATE dynasty.matches SET status='finished',finished_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4 WHERE id=$1",[m.id,result.home,result.away,JSON.stringify(result.events)]);
  for(const [cl,score,opponent] of [[h,result.home,result.away],[a,result.away,result.home]] as const){

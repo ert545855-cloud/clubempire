@@ -15,6 +15,7 @@ import {footballSquads} from './match-squad.js';
 import {consumeMatchBans,settleMatchDiscipline} from './match-discipline.js';
 import {penaltyShootout} from './continuous-football.js';
 import {recordAppearances} from './lifecycle.js';
+import {grantMatchXp} from './season-pass.js';
 import type {MatchAthlete} from './football-physics.js';
 
 export const CUP_NAME='Kıta Kupası';
@@ -105,6 +106,7 @@ export async function processContinental(limit=4){
    shootout={home:so.home,away:so.away,kicks:so.kicks};winner=so.winner===0?h.id:a.id;
   }
   await c.query("UPDATE dynasty.continental_games SET status='finished',started_at=clock_timestamp(),finished_at=clock_timestamp(),home_score=$2,away_score=$3,events=$4,shootout=$5,winner_id=$6 WHERE id=$1",[g.id,result.home,result.away,JSON.stringify(result.events),shootout?JSON.stringify(shootout):null,winner]);
+  await grantMatchXp(c,'continental',g.id,h.id,a.id,result.home,result.away);
   const stage=g.stage==='group'?'Grup '+g.grp+' · '+g.matchday+'. hafta':g.stage==='semi'?'Yarı final':'Final';
   await c.query("INSERT INTO dynasty.sports_news(event_key,kind,sport,title,body) VALUES($1,'cup','football',$2,$3) ON CONFLICT DO NOTHING",['continental:'+g.id,CUP_NAME+' · '+h.name+' '+result.home+' : '+result.away+' '+a.name,stage+(shootout?' · Penaltılarda '+shootout.home+'-'+shootout.away+' · '+(winner===h.id?h.name:a.name)+' kazandı':'')]);
   if(g.stage==='group'){
